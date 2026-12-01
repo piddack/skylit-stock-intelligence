@@ -392,9 +392,9 @@ def resolve_ticker(raw_input: str) -> str:
 
     return q.upper()
 
-@st.cache_data(ttl=300)
+@st.cache_data(ttl=180)
 def fetch_vix_bonds_and_fx():
-    """VIX, 주요 채권 지표 및 원/달러 환율을 조회"""
+    """VIX, 주요 채권 지표 및 원/달러 환율을 실시간에 가깝게 조회"""
     sym_map = {
         "VIX": "^VIX",
         "US10Y": "^TNX",
@@ -424,6 +424,53 @@ def fetch_vix_bonds_and_fx():
         if (out.get("US10Y") and out.get("US3M")) else None
     )
     return out
+
+@st.cache_data(ttl=180)
+def fetch_vix_history(period: str = "6mo") -> pd.Series:
+    """CBOE VIX (^VIX) 일별 추이 시리즈 조회"""
+    try:
+        h = yf.Ticker("^VIX").history(period=period, interval="1d")
+        if h is not None and not h.empty and "Close" in h.columns:
+            return h["Close"].dropna()
+    except Exception:
+        pass
+    return pd.Series(dtype=float)
+
+def build_vix_chart(vix_series: pd.Series) -> go.Figure:
+    fig = go.Figure()
+    if vix_series is not None and not vix_series.empty:
+        ma20_vix = vix_series.rolling(20).mean()
+        fig.add_trace(go.Scatter(
+            x=vix_series.index,
+            y=vix_series,
+            name="CBOE VIX",
+            line=dict(color="#dc2626", width=2.3),
+            fill="tozeroy",
+            fillcolor="rgba(220, 38, 38, 0.08)",
+            hovertemplate="%{x|%Y-%m-%d}<br>VIX: %{y:.2f}<extra></extra>"
+        ))
+        fig.add_trace(go.Scatter(
+            x=vix_series.index,
+            y=ma20_vix,
+            name="VIX 20일선",
+            line=dict(color="#4f46e5", width=1.4, dash="dash"),
+            hovertemplate="%{x|%Y-%m-%d}<br>20일 평균: %{y:.2f}<extra></extra>"
+        ))
+        fig.add_hline(y=20, line_dash="dot", line_color="#d97706", annotation_text="경계(20)", annotation_position="top left")
+        fig.add_hline(y=30, line_dash="dot", line_color="#991b1b", annotation_text="공포(30)", annotation_position="top left")
+
+    fig.update_layout(
+        template="plotly_white",
+        paper_bgcolor="#ffffff",
+        plot_bgcolor="#f8fafc",
+        margin=dict(l=12, r=12, t=24, b=12),
+        height=300,
+        legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="left", x=0),
+        xaxis=dict(showgrid=False),
+        yaxis=dict(showgrid=True, gridcolor="#e2e8f0"),
+        hovermode="x unified"
+    )
+    return fig
 
 def compute_stoch_rsi(close: pd.Series, rsi_len=14, stoch_len=14, smooth_k=3) -> float:
     delta = close.diff()
@@ -855,6 +902,7 @@ with st.spinner("실시간 시세·VIX·채권·수급 지표 불러오는 중..
         st.stop()
 
     vix_bonds = fetch_vix_bonds_and_fx()
+    vix_series = fetch_vix_history("6mo")
     usdkrw = vix_bonds["USDKRW"]["val"] if vix_bonds.get("USDKRW") else None
     kis_flow, kis_price, kis_err = fetch_kis_full_data(market_data["ticker"], kis_key, kis_secret)
     df_global = fetch_global_flows()
@@ -896,7 +944,6 @@ stance_label = (ai_report or {}).get("stance_label", tech["signal_title"])
 core_thesis = (ai_report or {}).get("core_thesis", tech["signal_desc"])
 key_risk = (ai_report or {}).get("key_risk", f"Z-Score {tech['z_score']:+.2f}, StochRSI {tech['stoch_rsi']:.1f} 기준 핵심 지지/저항 이탈 여부에 유의하세요.")
 
-# 메인 화면용 보수적 매수·매도 요약 생성
 upside_pct = ((market_data["target_mean"] / market_data["price"] - 1) * 100) if market_data.get("target_mean") else None
 if tech["z_score"] <= -1.5 and total_score >= 65:
     cons_buy = f"1차({tech['buy_1']:{fmt}}{unit})·2차({tech['buy_2']:{fmt}}{unit}) 분할 매수 유리"
@@ -1025,6 +1072,10 @@ with tab1:
         st.markdown(f"<div class='stat-tile'><div class='stat-tile-lbl'>미 하이일드 채권 (HYG)</div><div class='stat-tile-val'>{hyg_txt}</div><div class='stat-tile-sub'>{hyg_sub}</div><div class='stat-tile-guide'>신용스프레드 안정 여부 확인 (하락 시 신용 경계)</div></div>", unsafe_allow_html=True)
 
     st.write("")
+    st.markdown('<div class="sub-card"><div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:8px;"><strong style="font-size:1.02rem;">📉 CBOE VIX 공포지수 일별 추이 (^VIX)</strong><span class="tag-chip tag-gray">일별 실시간 반영 · 20 경계 / 30 공포</span></div>', unsafe_allow_html=True)
+    st.plotly_chart(build_vix_chart(vix_series), use_container_width=True)
+    st.markdown('</div>', unsafe_allow_html=True)
+
     vix_comment = (ai_report or {}).get("vix_bond_summary", "상단 [AI 심층 리포트] 버튼을 누르면 VIX 및 미국 채권금리·신용스프레드가 위험자산과 해당 종목에 미치는 상세 해설이 생성됩니다.")
     st.markdown(f"<div class='sub-card' style='line-height:1.65; color:#1e293b;'><strong>📌 VIX · 채권 시장 해석:</strong><br>{vix_comment}</div>", unsafe_allow_html=True)
 
