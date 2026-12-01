@@ -263,11 +263,13 @@ def get_secret_or_env(key_name: str) -> str:
         pass
     return str(os.getenv(key_name, "")).strip()
 
-KR_NAME_MAP = {
+STOCK_NAME_MAP = {
+    # 국내 주요 종목 & ETF
     "삼성전자": "005930.KS",
     "sk하이닉스": "000660.KS",
     "하이닉스": "000660.KS",
     "현대차": "005380.KS",
+    "현대자동차": "005380.KS",
     "기아": "000270.KS",
     "naver": "035420.KS",
     "네이버": "035420.KS",
@@ -276,7 +278,35 @@ KR_NAME_MAP = {
     "셀트리온": "068270.KS",
     "kb금융": "105560.KS",
     "신한지주": "055550.KS",
+    "포스코홀딩스": "005490.KS",
+    "삼성바이오로직스": "207940.KS",
+    "한화에어로스페이스": "012450.KS",
+    "두산에너빌리티": "034020.KS",
     "kodex 200타겟위클리커버드콜": "498400.KS",
+    "tiger 미국나스닥100타겟데일리커버드콜": "486290.KS",
+    "tiger 미국나스닥100레버리지": "418660.KS",
+    # 미국 주요 종목 & ETF
+    "아마존": "AMZN",
+    "애플": "AAPL",
+    "엔비디아": "NVDA",
+    "테슬라": "TSLA",
+    "마이크로소프트": "MSFT",
+    "마소": "MSFT",
+    "구글": "GOOGL",
+    "알파벳": "GOOGL",
+    "메타": "META",
+    "페이스북": "META",
+    "브로드컴": "AVGO",
+    "넷플릭스": "NFLX",
+    "팔란티어": "PLTR",
+    "amd": "AMD",
+    "tsmc": "TSM",
+    "아이온큐": "IONQ",
+    "일라이릴리": "LLY",
+    "버크셔해서웨이": "BRK-B",
+    "코스트코": "COST",
+    "스타벅스": "SBUX",
+    "쿠팡": "CPNG",
 }
 
 SECTOR_ETFS = {
@@ -294,13 +324,48 @@ REGION_ETFS = {
     "EZU": "유로존(EZU)",
 }
 
-def resolve_ticker(raw_input: str) -> str:
+@st.cache_data(ttl=86400)
+def resolve_ticker(raw_input: str, gemini_key: str = "") -> str:
     q = raw_input.strip()
-    low = q.lower()
-    if low in KR_NAME_MAP:
-        return KR_NAME_MAP[low]
+    if not q:
+        return "005930.KS"
+
+    low = q.lower().replace(" ", "")
+    compact_map = {k.lower().replace(" ", ""): v for k, v in STOCK_NAME_MAP.items()}
+    if low in compact_map:
+        return compact_map[low]
+
     if q.isdigit() and len(q) == 6:
         return f"{q}.KS"
+
+    if re.fullmatch(r"[A-Za-z0-9.\-^=]+", q):
+        return q.upper()
+
+    # 1차 자동 검색: Yahoo Finance Search API
+    try:
+        search_url = f"https://query2.finance.yahoo.com/v1/finance/search?q={quote(q)}&quotesCount=5&newsCount=0"
+        res = requests.get(search_url, headers={"User-Agent": "Mozilla/5.0"}, timeout=4).json()
+        quotes = res.get("quotes", [])
+        if quotes:
+            return quotes[0]["symbol"]
+    except Exception:
+        pass
+
+    # 2차 자동 검색: Gemini API로 어떤 한글 종목명이든 정확한 야후 파이낸스 티커 변환
+    if gemini_key:
+        try:
+            client = genai.Client(api_key=gemini_key, http_options={"api_version": "v1beta"})
+            resp = client.models.generate_content(
+                model="gemini-2.5-flash",
+                contents=f"한국 투자자가 검색한 종목명 '{q}'의 Yahoo Finance 티커 심볼 하나만 정확히 출력해 줘. 예: 아마존->AMZN, 삼성전자->005930.KS, 에코프로->086520.KQ. 다른 말이나 설명 없이 티커 문자열만 출력해.",
+                config=types.GenerateContentConfig(temperature=0.0),
+            )
+            cand = (resp.text or "").strip().split()[0].strip("`'\".,")
+            if re.fullmatch(r"[A-Za-z0-9.\-^=]+", cand):
+                return cand.upper()
+        except Exception:
+            pass
+
     return q.upper()
 
 def compute_stoch_rsi(close: pd.Series, rsi_len=14, stoch_len=14, smooth_k=3) -> float:
@@ -329,7 +394,6 @@ def build_technical_signals(close: pd.Series, ma20: float, ma60: float, low_52w:
     z_score = ((curr - bb_mid) / bb_std) if bb_std > 1e-9 else 0.0
     stoch_rsi = compute_stoch_rsi(close)
 
-    # 기술적 매수/매도 밴드 계산
     buy_1 = min(curr * 0.985, bb_lower * 1.015) if curr > bb_lower else curr * 0.99
     buy_2 = min(ma20 * 0.985, bb_lower)
     buy_3 = max(ma60 * 0.98, low_52w * 1.02)
@@ -371,7 +435,6 @@ def build_technical_signals(close: pd.Series, ma20: float, ma60: float, low_52w:
 
 @st.cache_data(ttl=600)
 def fetch_global_flows():
-    """미국 섹터 및 글로벌 지역 대표 ETF의 상대 강도(1개월·3개월 수익률, 20일선 이격) 조회"""
     rows = []
     all_map = {**SECTOR_ETFS, **REGION_ETFS}
     for sym, label in all_map.items():
@@ -411,8 +474,7 @@ def fetch_global_flows():
 
     if not rows:
         return pd.DataFrame()
-    df = pd.DataFrame(rows).sort_values(by="_sort", ascending=False).drop(columns=["_sort"])
-    return df
+    return pd.DataFrame(rows).sort_values(by="_sort", ascending=False).drop(columns=["_sort"])
 
 def fetch_korean_news_rss(query: str, limit: int = 8):
     try:
@@ -689,17 +751,17 @@ st.markdown(f"""
 
 s1, s2, s3 = st.columns([3.4, 1.4, 1.0])
 with s1:
-    user_query = st.text_input("종목 검색", value="삼성전자", label_visibility="collapsed", placeholder="종목명 또는 티커 입력 (예: 삼성전자, SK하이닉스, NVDA, GOOGL)")
+    user_query = st.text_input("종목 검색", value="삼성전자", label_visibility="collapsed", placeholder="한글 종목명 또는 티커 입력 (예: 삼성전자, 아마존, 엔비디아, NVDA, 005380)")
 with s2:
     horizon = st.selectbox("투자 시계", ["단기 (1~4주)", "중기 (1~6개월)", "장기 (1년+)"], label_visibility="collapsed")
 with s3:
     st.button("실시간 분석 실행", type="primary", use_container_width=True)
 
-ticker = resolve_ticker(user_query)
+ticker = resolve_ticker(user_query, gemini_key)
 with st.spinner(f"{user_query} ({ticker}) 시세·기술적 타점·글로벌 수급 분석 중..."):
     market_data = fetch_real_market_data(ticker, user_query.strip())
     if not market_data:
-        st.error(f"'{user_query}'({ticker}) 데이터를 찾지 못했습니다.")
+        st.error(f"'{user_query}'({ticker}) 데이터를 찾지 못했습니다. 정확한 종목명 또는 영문 티커(예: AMZN, NVDA, 005930)를 입력해 주세요.")
         st.stop()
 
     kis_flow, kis_price, kis_err = fetch_kis_full_data(market_data["ticker"], kis_key, kis_secret)
