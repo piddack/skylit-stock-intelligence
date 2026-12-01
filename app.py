@@ -872,7 +872,7 @@ def fetch_kis_full_data(ticker: str, app_key: str, app_secret: str):
     except Exception as e:
         return None, None, f"한투 API 통신 오류: {e}"
 
-@st.cache_data(ttl=1800)
+@st.cache_data(ttl=3600)
 def generate_ai_deep_dive(ticker: str, name: str, price: float, currency: str, chg_pct: float,
                           per, pbr, usdkrw, vix_snap: dict, tech: dict, headlines: tuple, horizon: str, gemini_key: str):
     gemini_key = (gemini_key or "").strip()
