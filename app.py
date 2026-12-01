@@ -1,6 +1,7 @@
 import os
 import re
 import json
+import math
 import time
 import xml.etree.ElementTree as ET
 import requests
@@ -435,6 +436,79 @@ def fetch_vix_history(period: str = "6mo") -> pd.Series:
     except Exception:
         pass
     return pd.Series(dtype=float)
+
+def compute_fear_greed_index(vix_val: float | None, vix_series: pd.Series) -> tuple[int, str, str]:
+    """
+    0(극단적 공포) ~ 100(극단적 탐욕) 센티먼트 지수 산출.
+    VIX가 낮을수록 탐욕(높은 점수), VIX가 높을수록 공포(낮은 점수)로 매핑.
+    """
+    if vix_val is None:
+        return 50, "Neutral", "#64748b"
+
+    # VIX 11 이하 -> 95점대(극단적 탐욕), VIX 20 -> 50점(중립), VIX 35 이상 -> 10점대(극단적 공포)
+    base_score = 100.0 - ((vix_val - 11.0) / 26.0) * 85.0
+    if vix_series is not None and len(vix_series) >= 20:
+        ma20 = float(vix_series.tail(20).mean())
+        diff_ratio = (ma20 - vix_val) / max(ma20, 1.0)
+        base_score += diff_ratio * 25.0
+
+    score = int(max(0, min(100, round(base_score))))
+    if score <= 24:
+        label, color = "Extreme Fear", "#dc2626"
+    elif score <= 44:
+        label, color = "Fear", "#ea580c"
+    elif score <= 55:
+        label, color = "Neutral", "#475569"
+    elif score <= 75:
+        label, color = "Greed", "#65a30d"
+    else:
+        label, color = "Extreme Greed", "#16a34a"
+    return score, label, color
+
+def build_fear_greed_gauge_html(score: int, label: str, accent_color: str, vix_val: float | None) -> str:
+    """첨부 이미지 스타일의 반원 게이지 + 바늘 SVG 렌더링"""
+    clamped = max(0, min(100, int(score)))
+    # 0 -> 180도(왼쪽), 50 -> 90도(위), 100 -> 0도(오른쪽)
+    angle_rad = math.radians(180.0 - (clamped / 100.0) * 180.0)
+    cx, cy, r_needle = 180.0, 165.0, 108.0
+    nx = cx + r_needle * math.cos(angle_rad)
+    ny = cy - r_needle * math.sin(angle_rad)
+
+    vix_note = f"VIX {vix_val:.2f} 기준" if vix_val is not None else "실시간 산출"
+
+    return f"""
+    <div style="background:#ffffff; border:1px solid #e2e8f0; border-radius:14px; padding:14px 16px; text-align:center;">
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:4px;">
+            <span style="font-size:0.9rem; font-weight:800; color:#0f172a;">Fear &amp; Greed Index</span>
+            <span style="font-size:0.74rem; font-weight:700; color:#64748b;">{vix_note}</span>
+        </div>
+        <div style="margin-top:4px;">
+            <span style="font-size:0.85rem; font-weight:700; color:#475569;">Now:</span>
+            <span style="font-size:1.05rem; font-weight:800; color:{accent_color}; margin-left:4px;">{label}</span>
+            <span style="display:inline-block; background:#64748b; color:#ffffff; font-weight:800; font-size:0.95rem;
+                         padding:2px 9px; border-radius:999px; margin-left:6px; font-family:'JetBrains Mono', monospace;">{clamped}</span>
+        </div>
+        <svg viewBox="0 0 360 205" style="width:100%; max-width:340px; height:auto; margin:4px auto 0 auto; display:block;">
+            <defs>
+                <linearGradient id="fgArcGrad" x1="0%" y1="0%" x2="100%" y2="0%">
+                    <stop offset="0%" stop-color="#dc2626"/>
+                    <stop offset="25%" stop-color="#f97316"/>
+                    <stop offset="50%" stop-color="#eab308"/>
+                    <stop offset="75%" stop-color="#84cc16"/>
+                    <stop offset="100%" stop-color="#16a34a"/>
+                </linearGradient>
+            </defs>
+            <path d="M 45 165 A 135 135 0 0 1 315 165" fill="none" stroke="url(#fgArcGrad)" stroke-width="18" stroke-linecap="round"/>
+            <text x="180" y="96" text-anchor="middle" font-size="13" font-weight="700" fill="#64748b">50</text>
+            <text x="45" y="184" text-anchor="middle" font-size="11" font-weight="700" fill="#64748b">0</text>
+            <text x="45" y="199" text-anchor="middle" font-size="11" font-weight="800" fill="#dc2626">Extreme Fear</text>
+            <text x="315" y="184" text-anchor="middle" font-size="11" font-weight="700" fill="#64748b">100</text>
+            <text x="315" y="199" text-anchor="middle" font-size="11" font-weight="800" fill="#16a34a">Extreme Greed</text>
+            <line x1="{cx}" y1="{cy}" x2="{nx:.1f}" y2="{ny:.1f}" stroke="#1e293b" stroke-width="4.5" stroke-linecap="round"/>
+            <circle cx="{cx}" cy="{cy}" r="11" fill="#ffffff" stroke="#1e293b" stroke-width="3.5"/>
+        </svg>
+    </div>
+    """
 
 def build_vix_chart(vix_series: pd.Series) -> go.Figure:
     fig = go.Figure()
@@ -1073,8 +1147,17 @@ with tab1:
         st.markdown(f"<div class='stat-tile'><div class='stat-tile-lbl'>미 하이일드 채권 (HYG)</div><div class='stat-tile-val'>{hyg_txt}</div><div class='stat-tile-sub'>{hyg_sub}</div><div class='stat-tile-guide'>신용스프레드 안정 여부 확인 (하락 시 신용 경계)</div></div>", unsafe_allow_html=True)
 
     st.write("")
-    st.markdown('<div class="sub-card"><div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:8px;"><strong style="font-size:1.02rem;">📉 CBOE VIX 공포지수 일별 추이 (^VIX)</strong><span class="tag-chip tag-gray">일별 실시간 반영 · 20 경계 / 30 공포</span></div>', unsafe_allow_html=True)
-    st.plotly_chart(build_vix_chart(vix_series), use_container_width=True)
+
+    vix_now_num = vix_d["val"] if vix_d else None
+    fg_score, fg_label, fg_color = compute_fear_greed_index(vix_now_num, vix_series)
+    fg_html = build_fear_greed_gauge_html(fg_score, fg_label, fg_color, vix_now_num)
+
+    st.markdown('<div class="sub-card"><div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:10px;"><strong style="font-size:1.02rem;">🎯 실시간 공포·탐욕 반원 게이지 &amp; CBOE VIX 추이</strong><span class="tag-chip tag-gray">일별 실시간 반영 · 0 극단공포 ~ 100 극단탐욕</span></div>', unsafe_allow_html=True)
+    g_left, g_right = st.columns([1.05, 1.55])
+    with g_left:
+        st.markdown(fg_html, unsafe_allow_html=True)
+    with g_right:
+        st.plotly_chart(build_vix_chart(vix_series), use_container_width=True)
     st.markdown('</div>', unsafe_allow_html=True)
 
     vix_comment = (ai_report or {}).get("vix_bond_summary", "상단 [AI 심층 리포트] 버튼을 누르면 VIX 및 미국 채권금리·신용스프레드가 위험자산과 해당 종목에 미치는 상세 해설이 생성됩니다.")
