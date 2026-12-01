@@ -341,10 +341,16 @@ def _extract_close_series(df: pd.DataFrame, sym: str) -> pd.Series:
     if isinstance(df.columns, pd.MultiIndex):
         if ("Close", sym) in df.columns:
             return df[("Close", sym)].dropna()
-        if sym in df.columns.get_level_values(1):
-            sub = df.xs(sym, axis=1, level=1)
-            if "Close" in sub.columns:
+        if sym in df.columns.get_level_values(0):
+            sub = df[sym]
+            if isinstance(sub, pd.DataFrame) and "Close" in sub.columns:
                 return sub["Close"].dropna()
+        if sym in df.columns.get_level_values(-1):
+            sub = df.xs(sym, axis=1, level=-1)
+            if isinstance(sub, pd.DataFrame) and "Close" in sub.columns:
+                return sub["Close"].dropna()
+            if isinstance(sub, pd.Series):
+                return sub.dropna()
     if "Close" in df.columns:
         return df["Close"].dropna()
     return pd.Series(dtype=float)
@@ -393,7 +399,7 @@ def resolve_ticker(raw_input: str, gemini_key: str = "") -> str:
 
 @st.cache_data(ttl=300)
 def fetch_vix_bonds_and_fx():
-    """VIX, 주요 채권 지표 및 원/달러 환율을 한 번의 일괄 다운로드로 조회"""
+    """VIX, 주요 채권 지표 및 원/달러 환율을 안정적으로 조회"""
     sym_map = {
         "VIX": "^VIX",
         "US10Y": "^TNX",
@@ -402,20 +408,21 @@ def fetch_vix_bonds_and_fx():
         "HYG": "HYG",
         "USDKRW": "USDKRW=X",
     }
-    tickers_list = list(sym_map.values())
     out = {k: None for k in sym_map}
-    try:
-        raw = yf.download(tickers_list, period="10d", interval="1d", group_by="ticker", threads=True, progress=False)
-        for key, sym in sym_map.items():
-            cl = _extract_close_series(raw, sym)
-            if len(cl) >= 1:
-                last_v = float(cl.iloc[-1])
-                prev_v = float(cl.iloc[-2]) if len(cl) >= 2 else last_v
-                chg_v = last_v - prev_v
-                pct_v = (chg_v / prev_v * 100) if prev_v else 0.0
-                out[key] = {"val": last_v, "chg": chg_v, "pct": pct_v}
-    except Exception:
-        pass
+
+    for key, sym in sym_map.items():
+        try:
+            h = yf.Ticker(sym).history(period="10d", interval="1d")
+            if h is not None and not h.empty and "Close" in h.columns:
+                cl = h["Close"].dropna()
+                if len(cl) >= 1:
+                    last_v = float(cl.iloc[-1])
+                    prev_v = float(cl.iloc[-2]) if len(cl) >= 2 else last_v
+                    chg_v = last_v - prev_v
+                    pct_v = (chg_v / prev_v * 100) if prev_v else 0.0
+                    out[key] = {"val": last_v, "chg": chg_v, "pct": pct_v}
+        except Exception:
+            out[key] = None
 
     out["spread_10y_3m"] = (
         out["US10Y"]["val"] - out["US3M"]["val"]
@@ -490,44 +497,57 @@ def build_technical_signals(close: pd.Series, ma20: float, ma60: float, low_52w:
 
 @st.cache_data(ttl=1800)
 def fetch_global_flows():
-    """글로벌 섹터·지역 대표 ETF 9개를 일괄 다운로드하여 상대 강도 계산"""
+    """글로벌 섹터·지역 대표 ETF 9개를 일괄 다운로드하되 누락 시 개별 폴백"""
     all_map = {**SECTOR_ETFS, **REGION_ETFS}
     syms = list(all_map.keys())
     rows = []
+
+    raw = None
     try:
         raw = yf.download(syms, period="4mo", interval="1d", group_by="ticker", threads=True, progress=False)
-        for sym, label in all_map.items():
-            grp = "업종(Sector)" if sym in SECTOR_ETFS else "지역(Region)"
-            cl = _extract_close_series(raw, sym)
-            if len(cl) < 22:
-                continue
-            last_p = float(cl.iloc[-1])
-            m1_p = float(cl.iloc[-21])
-            m3_p = float(cl.iloc[-63]) if len(cl) >= 63 else float(cl.iloc[0])
-            ma20_p = float(cl.tail(20).mean())
-
-            ret_1m = (last_p / m1_p - 1) * 100
-            ret_3m = (last_p / m3_p - 1) * 100
-            vs_ma20 = (last_p / ma20_p - 1) * 100
-
-            if ret_1m >= 2.0 and vs_ma20 >= 0:
-                flow_status = "자금 유입 우위"
-            elif ret_1m <= -2.0 and vs_ma20 < 0:
-                flow_status = "자금 유출·조정"
-            else:
-                flow_status = "중립·순환 관망"
-
-            rows.append({
-                "구분": grp,
-                "ETF": label,
-                "1개월 수익": f"{ret_1m:+.2f}%",
-                "3개월 수익": f"{ret_3m:+.2f}%",
-                "20일선 괴리": f"{vs_ma20:+.2f}%",
-                "동향 판단": flow_status,
-                "_sort": ret_1m,
-            })
     except Exception:
-        pass
+        raw = None
+
+    for sym, label in all_map.items():
+        grp = "업종(Sector)" if sym in SECTOR_ETFS else "지역(Region)"
+        cl = _extract_close_series(raw, sym) if raw is not None else pd.Series(dtype=float)
+
+        if len(cl) < 22:
+            try:
+                h = yf.Ticker(sym).history(period="4mo", interval="1d")
+                if h is not None and not h.empty and "Close" in h.columns:
+                    cl = h["Close"].dropna()
+            except Exception:
+                pass
+
+        if len(cl) < 22:
+            continue
+
+        last_p = float(cl.iloc[-1])
+        m1_p = float(cl.iloc[-21])
+        m3_p = float(cl.iloc[-63]) if len(cl) >= 63 else float(cl.iloc[0])
+        ma20_p = float(cl.tail(20).mean())
+
+        ret_1m = (last_p / m1_p - 1) * 100
+        ret_3m = (last_p / m3_p - 1) * 100
+        vs_ma20 = (last_p / ma20_p - 1) * 100
+
+        if ret_1m >= 2.0 and vs_ma20 >= 0:
+            flow_status = "자금 유입 우위"
+        elif ret_1m <= -2.0 and vs_ma20 < 0:
+            flow_status = "자금 유출·조정"
+        else:
+            flow_status = "중립·순환 관망"
+
+        rows.append({
+            "구분": grp,
+            "ETF": label,
+            "1개월 수익": f"{ret_1m:+.2f}%",
+            "3개월 수익": f"{ret_3m:+.2f}%",
+            "20일선 괴리": f"{vs_ma20:+.2f}%",
+            "동향 판단": flow_status,
+            "_sort": ret_1m,
+        })
 
     if not rows:
         return pd.DataFrame()
