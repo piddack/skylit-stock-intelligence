@@ -109,13 +109,64 @@ st.markdown("""
         font-family: 'JetBrains Mono', monospace;
         margin-left: 6px;
     }
+
+    .price-row {
+        display: flex;
+        align-items: flex-end;
+        justify-content: space-between;
+        flex-wrap: wrap;
+        gap: 12px;
+        margin: 10px 0 18px 0;
+    }
+    .price-main-group {
+        display: flex;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 8px;
+    }
     .price-big {
         font-size: 2.35rem;
         font-weight: 800;
         color: #0f172a;
         font-family: 'JetBrains Mono', monospace;
         letter-spacing: -0.03em;
+        line-height: 1.05;
     }
+    .ext-price-box {
+        background: #f8fafc;
+        border: 1px solid #e2e8f0;
+        border-radius: 10px;
+        padding: 6px 10px;
+        text-align: right;
+        line-height: 1.25;
+    }
+    .ext-price-lbl {
+        font-size: 0.68rem;
+        font-weight: 700;
+        color: #64748b;
+        letter-spacing: 0.02em;
+    }
+    .ext-price-val {
+        font-size: 0.92rem;
+        font-weight: 800;
+        color: #0f172a;
+        font-family: 'JetBrains Mono', monospace;
+    }
+    .ext-chg-pos {
+        font-size: 0.75rem;
+        font-weight: 700;
+        color: #15803d;
+        font-family: 'JetBrains Mono', monospace;
+        margin-left: 4px;
+    }
+    .ext-chg-neg {
+        font-size: 0.75rem;
+        font-weight: 700;
+        color: #b91c1c;
+        font-family: 'JetBrains Mono', monospace;
+        margin-left: 4px;
+    }
+
     .chg-badge-pos {
         display: inline-block;
         background: #dcfce7;
@@ -124,7 +175,6 @@ st.markdown("""
         font-size: 0.92rem;
         padding: 4px 10px;
         border-radius: 999px;
-        margin-left: 10px;
         font-family: 'JetBrains Mono', monospace;
     }
     .chg-badge-neg {
@@ -135,7 +185,6 @@ st.markdown("""
         font-size: 0.92rem;
         padding: 4px 10px;
         border-radius: 999px;
-        margin-left: 10px;
         font-family: 'JetBrains Mono', monospace;
     }
 
@@ -287,6 +336,7 @@ def get_secret_or_env(key_name: str) -> str:
     return str(os.getenv(key_name, "")).strip()
 
 STOCK_NAME_MAP = {
+    # 국내 주요 종목 및 ETF
     "삼성전자": "005930.KS",
     "sk하이닉스": "000660.KS",
     "하이닉스": "000660.KS",
@@ -307,7 +357,13 @@ STOCK_NAME_MAP = {
     "kodex 200타겟위클리커버드콜": "498400.KS",
     "tiger 미국나스닥100타겟데일리커버드콜": "486290.KS",
     "tiger 미국나스닥100레버리지": "418660.KS",
+
+    # 스페이스X & 나스닥/S&P 500 주요 기업
+    "스페이스엑스": "SPCX",
+    "스페이스x": "SPCX",
+    "spacex": "SPCX",
     "아마존": "AMZN",
+    "아마존닷컴": "AMZN",
     "애플": "AAPL",
     "엔비디아": "NVDA",
     "테슬라": "TSLA",
@@ -315,19 +371,186 @@ STOCK_NAME_MAP = {
     "마소": "MSFT",
     "구글": "GOOGL",
     "알파벳": "GOOGL",
+    "알파벳a": "GOOGL",
+    "알파벳c": "GOOG",
     "메타": "META",
+    "메타플랫폼즈": "META",
     "페이스북": "META",
     "브로드컴": "AVGO",
     "넷플릭스": "NFLX",
     "팔란티어": "PLTR",
     "amd": "AMD",
+    "고급마이크로디바이스": "AMD",
     "tsmc": "TSM",
     "아이온큐": "IONQ",
     "일라이릴리": "LLY",
+    "엘리릴리": "LLY",
     "버크셔해서웨이": "BRK-B",
+    "버크셔": "BRK-B",
     "코스트코": "COST",
     "스타벅스": "SBUX",
     "쿠팡": "CPNG",
+    "제이피모건": "JPM",
+    "jp모건": "JPM",
+    "엑슨모빌": "XOM",
+    "유나이티드헬스": "UNH",
+    "비자": "V",
+    "프록터앤갬블": "PG",
+    "p&g": "PG",
+    "마스터카드": "MA",
+    "존슨앤존슨": "JNJ",
+    "홈디포": "HD",
+    "머크": "MRK",
+    "애브비": "ABBV",
+    "월마트": "WMT",
+    "뱅크오브아메리카": "BAC",
+    "셰브론": "CVX",
+    "쉐브론": "CVX",
+    "코카콜라": "KO",
+    "어도비": "ADBE",
+    "퀄컴": "QCOM",
+    "세일즈포스": "CRM",
+    "펩시코": "PEP",
+    "펩시": "PEP",
+    "오라클": "ORCL",
+    "써모피셔": "TMO",
+    "린데": "LIN",
+    "웰스파고": "WFC",
+    "어플라이드머티어리얼즈": "AMAT",
+    "어플라이드": "AMAT",
+    "액센츄어": "ACN",
+    "시스코": "CSCO",
+    "맥도날드": "MCD",
+    "월트디즈니": "DIS",
+    "디즈니": "DIS",
+    "애보트": "ABT",
+    "ge에어로스페이스": "GE",
+    "일반전기": "GE",
+    "텍사스인스트루먼트": "TXN",
+    "인튜이트": "INTU",
+    "버라이즌": "VZ",
+    "다나허": "DHR",
+    "암젠": "AMGN",
+    "캐터필러": "CAT",
+    "ibm": "IBM",
+    "화이자": "PFE",
+    "필립모리스": "PM",
+    "마이크론": "MU",
+    "서비스나우": "NOW",
+    "인튜이티브서지컬": "ISRG",
+    "컴캐스트": "CMCSA",
+    "넥스트라에너지": "NEE",
+    "우버": "UBER",
+    "골드만삭스": "GS",
+    "s&p글로벌": "SPGI",
+    "rtx": "RTX",
+    "레이시온": "RTX",
+    "하니웰": "HON",
+    "유니온퍼시픽": "UNP",
+    "램리서치": "LRCX",
+    "부킹홀딩스": "BKNG",
+    "부킹": "BKNG",
+    "at&t": "T",
+    "인텔": "INTC",
+    "아메리칸익스프레스": "AXP",
+    "아멕스": "AXP",
+    "로우스": "LOW",
+    "코노코필립스": "COP",
+    "이튼": "ETN",
+    "tjx": "TJX",
+    "엘레번스헬스": "ELV",
+    "프로그레시브": "PGR",
+    "버텍스파마슈티컬스": "VRTX",
+    "버텍스": "VRTX",
+    "모건스탠리": "MS",
+    "나이키": "NKE",
+    "스트라이커": "SYK",
+    "아날로그디바이스": "ADI",
+    "씨티그룹": "C",
+    "씨티": "C",
+    "보스턴사이언티픽": "BSX",
+    "리제네론": "REGN",
+    "블랙록": "BLK",
+    "kla": "KLAC",
+    "찰스슈왑": "SCHW",
+    "메드트로닉": "MDT",
+    "처브": "CB",
+    "마쉬맥레넌": "MMC",
+    "팔로알토네트웍스": "PANW",
+    "팔로알토": "PANW",
+    "adp": "ADP",
+    "보잉": "BA",
+    "프롤로지스": "PLD",
+    "록히드마틴": "LMT",
+    "ups": "UPS",
+    "디어": "DE",
+    "존디어": "DE",
+    "시그나": "CI",
+    "시놉시스": "SNPS",
+    "t모바일": "TMUS",
+    "아메리칸타워": "AMT",
+    "몬델리즈": "MDLZ",
+    "블랙스톤": "BX",
+    "치폴레": "CMG",
+    "길리어드사이언스": "GILD",
+    "길리어드": "GILD",
+    "크라우드스트라이크": "CRWD",
+    "파이서브": "FI",
+    "케이던스": "CDNS",
+    "서던컴퍼니": "SO",
+    "브리스톨마이어스스퀴브": "BMY",
+    "bms": "BMY",
+    "아리스타네트웍스": "ANET",
+    "아리스타": "ANET",
+    "암페놀": "APH",
+    "콜게이트팜올리브": "CL",
+    "인터컨티넨탈익스체인지": "ICE",
+    "알트리아": "MO",
+    "조에티스": "ZTS",
+    "맥케슨": "MCK",
+    "cvs헬스": "CVS",
+    "cvs": "CVS",
+    "듀크에너지": "DUK",
+    "웨이스트매니지먼트": "WM",
+    "트레인테크놀로지스": "TT",
+    "트레인": "TT",
+    "트랜스다임": "TDG",
+    "이퀴닉스": "EQIX",
+    "kkr": "KKR",
+    "프리포트맥모란": "FCX",
+    "셔윈윌리엄스": "SHW",
+    "eog리소시스": "EOG",
+    "cme그룹": "CME",
+    "nxp반도체": "NXPI",
+    "nxp": "NXPI",
+    "벡톤디킨슨": "BDX",
+    "컨스털레이션에너지": "CEG",
+    "타겟": "TGT",
+    "제너럴다이내믹스": "GD",
+    "무디스": "MCO",
+    "에어비앤비": "ABNB",
+    "hca헬스케어": "HCA",
+    "hca": "HCA",
+    "일리노이툴웍스": "ITW",
+    "csx": "CSX",
+    "슐럼버거": "SLB",
+    "파커하니핀": "PH",
+    "에이온": "AON",
+    "모토로라솔루션스": "MSI",
+    "오라일리": "ORLY",
+    "페이팔": "PYPL",
+    "이콜랩": "ECL",
+    "us뱅코프": "USB",
+    "에머슨일렉트릭": "EMR",
+    "에머슨": "EMR",
+    "신타스": "CTAS",
+    "웰타워": "WELL",
+    "pnc금융": "PNC",
+    "마라톤페트롤리엄": "MPC",
+    "에어프로덕츠": "APD",
+    "노스롭그루먼": "NOC",
+    "로퍼테크놀로지스": "ROP",
+    "필립스66": "PSX",
 }
 
 SECTOR_ETFS = {
@@ -393,6 +616,104 @@ def resolve_ticker(raw_input: str) -> str:
 
     return q.upper()
 
+def _safe_float(val):
+    if val is None:
+        return None
+    try:
+        s = str(val).replace(",", "").strip()
+        if not s or s.lower() in ("nan", "none", "null", "-"):
+            return None
+        f = float(s)
+        return f if math.isfinite(f) and f > 0 else None
+    except Exception:
+        return None
+
+def _fetch_us_extended_estimate(tk: yf.Ticker, info: dict, regular_price: float, kst_dt: datetime):
+    """
+    미국/글로벌 종목의 프리마켓·애프터마켓 또는 저녁 시간대 해외 추정가 조회.
+    정규장 종가(regular_price)와 뚜렷하게 다르거나 장외/저녁 시간대 추정가가 유효할 때 반환.
+    """
+    post_p = _safe_float(info.get("postMarketPrice"))
+    pre_p = _safe_float(info.get("preMarketPrice"))
+    reg_m_p = _safe_float(info.get("regularMarketPrice"))
+
+    # 장외 분봉(prepost=True) 최신 가격 보완
+    intraday_last = None
+    try:
+        intra = tk.history(period="2d", interval="5m", prepost=True)
+        if intra is not None and not intra.empty and "Close" in intra.columns:
+            cl = intra["Close"].dropna()
+            if len(cl) >= 1:
+                intraday_last = float(cl.iloc[-1])
+    except Exception:
+        intraday_last = None
+
+    # 한국 시각 기준 저녁/야간(17:00 ~ 다음날 08:30)에는 해외 장후/프리마켓 추정가를 우선 확인
+    is_evening_or_night = (kst_dt.hour >= 17) or (kst_dt.hour < 9)
+
+    cand_price = None
+    label = "시간외 추정"
+
+    if is_evening_or_night:
+        if pre_p is not None and abs(pre_p - regular_price) > 1e-6:
+            cand_price, label = pre_p, "해외 프리 추정"
+        elif post_p is not None and abs(post_p - regular_price) > 1e-6:
+            cand_price, label = post_p, "해외 장후 추정"
+        elif intraday_last is not None and abs(intraday_last - regular_price) > 1e-6:
+            cand_price, label = intraday_last, "해외 실시간 추정"
+    else:
+        if post_p is not None and abs(post_p - regular_price) > 1e-6:
+            cand_price, label = post_p, "애프터마켓 추정"
+        elif pre_p is not None and abs(pre_p - regular_price) > 1e-6:
+            cand_price, label = pre_p, "프리마켓 추정"
+        elif reg_m_p is not None and abs(reg_m_p - regular_price) > 1e-6:
+            cand_price, label = reg_m_p, "실시간 추정"
+        elif intraday_last is not None and abs(intraday_last - regular_price) > 1e-6:
+            cand_price, label = intraday_last, "장외 추정"
+
+    if cand_price is None or regular_price <= 0:
+        return None
+
+    diff = cand_price - regular_price
+    pct = (diff / regular_price) * 100.0
+    return {
+        "label": label,
+        "price": cand_price,
+        "diff": diff,
+        "pct": pct,
+    }
+
+def _extract_kr_extended_estimate(kis_price: dict | None, regular_price: float, kst_dt: datetime):
+    """
+    국내 종목(15:30 정규장 마감 이후 등)의 시간외/예상가 필드 추출.
+    KIS inquire-price 응답 내 시간외/예상 관련 필드가 존재할 때 정규가와 비교해 반환.
+    """
+    if not kis_price or regular_price <= 0:
+        return None
+
+    # KIS 응답 내 시간외/예상가 후보 키들
+    candidate_keys = [
+        ("ovtm_untp_prpr", "시간외 단일가"),
+        ("antc_cntg_prpr", "예상 체결가"),
+        ("stck_prpr", "KIS 실시간/장후가"),
+    ]
+    for k, lbl in candidate_keys:
+        v = _safe_float(kis_price.get(k))
+        if v is not None and abs(v - regular_price) >= 1.0:
+            diff = v - regular_price
+            pct = (diff / regular_price) * 100.0
+            return {
+                "label": lbl,
+                "price": v,
+                "diff": diff,
+                "pct": pct,
+            }
+
+    # 15:30 이후 저녁 시간대(17:00~23:59)에는 해외 연동/장마감 후 추정 안내를 위해
+    # 별도 장외 체결가가 없을 경우 None을 반환하여 정규장 종가만 깔끔하게 유지
+    _ = kst_dt
+    return None
+
 @st.cache_data(ttl=180)
 def fetch_vix_bonds_and_fx():
     """VIX, 주요 채권 지표 및 원/달러 환율을 실시간에 가깝게 조회"""
@@ -450,11 +771,6 @@ def _rating_from_score(score: int) -> tuple[str, str]:
 
 @st.cache_data(ttl=300)
 def fetch_cnn_fear_and_greed(vix_val: float | None = None, vix_series: pd.Series | None = None) -> dict:
-    """
-    CNN Business Fear & Greed Index 데이터 조회.
-    CNN 공식 dataviz 엔드포인트에서 실제 점수와 이전 종가(Previous close)를 불러오며,
-    접속 불가 시 VIX 기반 근사치를 폴백으로 반환.
-    """
     url = "https://production.dataviz.cnn.io/index/fearandgreed/graphdata"
     headers = {
         "User-Agent": (
@@ -507,13 +823,11 @@ def fetch_cnn_fear_and_greed(vix_val: float | None = None, vix_series: pd.Series
     }
 
 def _polar_xy(cx: float, cy: float, r: float, score: float) -> tuple[float, float]:
-    """0(왼쪽 180°) ~ 100(오른쪽 0°) 반원 좌표 계산"""
     deg = 180.0 - (max(0.0, min(100.0, score)) / 100.0) * 180.0
     rad = math.radians(deg)
     return cx + r * math.cos(rad), cy - r * math.sin(rad)
 
 def _arc_segment_path(cx: float, cy: float, r: float, s0: float, s1: float) -> str:
-    """0~100 스케일 구간의 원호 path 문자열 생성"""
     x0, y0 = _polar_xy(cx, cy, r, s0)
     x1, y1 = _polar_xy(cx, cy, r, s1)
     sweep_deg = abs((s1 - s0) / 100.0 * 180.0)
@@ -522,7 +836,6 @@ def _arc_segment_path(cx: float, cy: float, r: float, s0: float, s1: float) -> s
     return f"M {x0:.2f} {y0:.2f} A {r:.2f} {r:.2f} 0 {large_arc} {sweep_flag} {x1:.2f} {y1:.2f}"
 
 def build_cnn_fear_greed_html(fg_data: dict) -> str:
-    """CNN Business 스타일 5구간 분절 반원 게이지 + 바늘 SVG"""
     score = int(fg_data.get("score", 50))
     rating = str(fg_data.get("rating", "NEUTRAL")).upper()
     color = fg_data.get("color", "#475569")
@@ -690,10 +1003,6 @@ def _clamp_score(val: float) -> int:
     return int(max(15, min(95, round(val))))
 
 def compute_quant_scores(market_data: dict, vix_bonds: dict, kis_flow, per_val, pbr_val, horizon: str) -> tuple[dict, int, str, str, str]:
-    """
-    AI 리포트 없이도 종목별 실시간 데이터(시세·이평선·Z-Score·StochRSI·밸류에이션·컨센서스·수급·거시)로
-    세부 점수(flow, ib, macro, micro)와 종합 투자 매력도를 동적으로 산출.
-    """
     tech = market_data["tech"]
     price = float(market_data["price"])
     ma20 = float(market_data["ma20"])
@@ -702,7 +1011,6 @@ def compute_quant_scores(market_data: dict, vix_bonds: dict, kis_flow, per_val, 
     z_val = float(tech["z_score"])
     srsi_val = float(tech["stoch_rsi"])
 
-    # 1. 수급·변동성 (flow)
     flow_sc = 72.0
     vix_obj = vix_bonds.get("VIX") if vix_bonds else None
     if vix_obj and vix_obj.get("val") is not None:
@@ -744,7 +1052,6 @@ def compute_quant_scores(market_data: dict, vix_bonds: dict, kis_flow, per_val, 
         elif inst_pct < 25:
             flow_sc -= 2.0
 
-    # 2. 해외IB 컨센서스 (ib)
     ib_sc = 72.0
     target_mean = market_data.get("target_mean")
     if target_mean and price > 0:
@@ -768,7 +1075,6 @@ def compute_quant_scores(market_data: dict, vix_bonds: dict, kis_flow, per_val, 
     elif "underperform" in rec_key or "sell" in rec_key:
         ib_sc -= 7.0
 
-    # 3. 거시 (macro)
     macro_sc = 70.0
     us10_obj = vix_bonds.get("US10Y") if vix_bonds else None
     if us10_obj and us10_obj.get("val") is not None:
@@ -801,7 +1107,6 @@ def compute_quant_scores(market_data: dict, vix_bonds: dict, kis_flow, per_val, 
         else:
             macro_sc -= 2.0
 
-    # 4. 미시 (micro)
     micro_sc = 72.0
     if per_val is not None:
         try:
@@ -886,7 +1191,6 @@ def compute_quant_scores(market_data: dict, vix_bonds: dict, kis_flow, per_val, 
 
 @st.cache_data(ttl=1800)
 def fetch_global_flows():
-    """글로벌 섹터·지역 대표 ETF 9개를 일괄 다운로드하되 누락 시 개별 폴백"""
     all_map = {**SECTOR_ETFS, **REGION_ETFS}
     syms = list(all_map.keys())
     rows = []
@@ -957,7 +1261,7 @@ def fetch_korean_news_rss(query: str, limit: int = 5):
     except Exception:
         return []
 
-@st.cache_data(ttl=300)
+@st.cache_data(ttl=180)
 def fetch_real_market_data(ticker: str, display_query: str):
     tk = yf.Ticker(ticker)
     hist = tk.history(period="6mo")
@@ -989,6 +1293,9 @@ def fetch_real_market_data(ticker: str, display_query: str):
     low_52w = float(info.get("fiftyTwoWeekLow") or hist["Low"].min())
 
     is_kr = ticker.endswith((".KS", ".KQ"))
+    kst_dt = now_kst()
+    ext_est = None if is_kr else _fetch_us_extended_estimate(tk, info, curr_price, kst_dt)
+
     search_kw = display_query if is_kr else f"{ticker} stock"
     headlines = fetch_korean_news_rss(search_kw, limit=6)
     tech = build_technical_signals(close, ma20, ma60, low_52w)
@@ -1002,6 +1309,7 @@ def fetch_real_market_data(ticker: str, display_query: str):
         "price": curr_price,
         "chg": chg,
         "chg_pct": chg_pct,
+        "ext_est": ext_est,
         "ma20": ma20,
         "ma60": ma60,
         "ma20_series": ma20_series,
@@ -1218,7 +1526,8 @@ with st.sidebar:
     kis_key = st.text_input("KIS APP KEY", value=default_kis_key, type="password")
     kis_secret = st.text_input("KIS APP SECRET", value=default_kis_secret, type="password")
 
-kst_now = now_kst().strftime("%Y-%m-%d %H:%M:%S (KST)")
+kst_now_dt = now_kst()
+kst_now = kst_now_dt.strftime("%Y-%m-%d %H:%M:%S (KST)")
 
 st.markdown(f"""
 <div class="top-nav">
@@ -1233,7 +1542,7 @@ st.markdown(f"""
 
 s1, s2, s3, s4 = st.columns([3.0, 1.3, 1.0, 1.2])
 with s1:
-    user_query = st.text_input("종목 검색", value="삼성전자", label_visibility="collapsed", placeholder="한글 종목명 또는 티커 입력 (예: 삼성전자, 아마존, 엔비디아, NVDA, 005380)")
+    user_query = st.text_input("종목 검색", value="삼성전자", label_visibility="collapsed", placeholder="한글 종목명 또는 티커 입력 (예: 삼성전자, 스페이스엑스, SPCX, 엔비디아, NVDA)")
 with s2:
     horizon = st.selectbox("투자 시계", ["단기 (1~4주)", "중기 (1~6개월)", "장기 (1년+)"], label_visibility="collapsed")
 with s3:
@@ -1246,7 +1555,7 @@ ticker = resolve_ticker(user_query)
 with st.spinner("실시간 시세·CNN 공포탐욕·VIX·채권·수급 지표 불러오는 중..."):
     market_data = fetch_real_market_data(ticker, user_query.strip())
     if not market_data:
-        st.error(f"'{user_query}'({ticker}) 데이터를 찾지 못했습니다. 정확한 종목명 또는 영문 티커(예: AMZN, NVDA, 005930)를 입력해 주세요.")
+        st.error(f"'{user_query}'({ticker}) 데이터를 찾지 못했습니다. 정확한 종목명 또는 영문 티커(예: SPCX, AMZN, NVDA, 005930)를 입력해 주세요.")
         st.stop()
 
     vix_bonds = fetch_vix_bonds_and_fx()
@@ -1256,6 +1565,11 @@ with st.spinner("실시간 시세·CNN 공포탐욕·VIX·채권·수급 지표 
     usdkrw = vix_bonds["USDKRW"]["val"] if vix_bonds.get("USDKRW") else None
     kis_flow, kis_price, kis_err = fetch_kis_full_data(market_data["ticker"], kis_key, kis_secret)
     df_global = fetch_global_flows()
+
+# 국내 종목 시간외/예상가 보완 (미국 종목은 fetch_real_market_data에서 산출된 ext_est 사용)
+ext_est = market_data.get("ext_est")
+if market_data["is_kr"]:
+    ext_est = _extract_kr_extended_estimate(kis_price, market_data["price"], kst_now_dt)
 
 per_val = float(kis_price["per"]) if (kis_price and kis_price.get("per")) else market_data["per"]
 pbr_val = float(kis_price["pbr"]) if (kis_price and kis_price.get("pbr")) else market_data["pbr"]
@@ -1288,6 +1602,19 @@ fmt = ",.0f" if market_data["currency"] == "KRW" else ",.2f"
 unit = "원" if market_data["currency"] == "KRW" else f" {market_data['currency']}"
 chg_cls = "chg-badge-pos" if market_data["chg"] >= 0 else "chg-badge-neg"
 
+ext_html = ""
+if ext_est:
+    ext_cls = "ext-chg-pos" if ext_est["diff"] >= 0 else "ext-chg-neg"
+    ext_html = f"""
+    <div class="ext-price-box">
+        <div class="ext-price-lbl">{ext_est['label']}</div>
+        <div>
+            <span class="ext-price-val">{ext_est['price']:{fmt}}{unit}</span>
+            <span class="{ext_cls}">({ext_est['pct']:+.2f}%)</span>
+        </div>
+    </div>
+    """
+
 q_scores, q_total, q_stance, q_thesis, q_risk = compute_quant_scores(
     market_data, vix_bonds, kis_flow, per_val, pbr_val, horizon
 )
@@ -1319,9 +1646,12 @@ with h_left:
             <span class="tag-chip tag-gray">{horizon}</span>
         </div>
         <div class="stock-name">{market_data['name']}<span class="stock-ticker">{market_data['ticker']}</span></div>
-        <div style="margin: 8px 0 18px 0;">
-            <span class="price-big">{market_data['price']:{fmt}}{unit}</span>
-            <span class="{chg_cls}">{market_data['chg']:+{fmt}}{unit} ({market_data['chg_pct']:+.2f}%)</span>
+        <div class="price-row">
+            <div class="price-main-group">
+                <span class="price-big">{market_data['price']:{fmt}}{unit}</span>
+                <span class="{chg_cls}">{market_data['chg']:+{fmt}}{unit} ({market_data['chg_pct']:+.2f}%)</span>
+            </div>
+            {ext_html}
         </div>
     """, unsafe_allow_html=True)
 
