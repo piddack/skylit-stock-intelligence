@@ -686,6 +686,204 @@ def build_technical_signals(close: pd.Series, ma20: float, ma60: float, low_52w:
         "signal_desc": signal_desc,
     }
 
+def _clamp_score(val: float) -> int:
+    return int(max(15, min(95, round(val))))
+
+def compute_quant_scores(market_data: dict, vix_bonds: dict, kis_flow, per_val, pbr_val, horizon: str) -> tuple[dict, int, str, str, str]:
+    """
+    AI 리포트 없이도 종목별 실시간 데이터(시세·이평선·Z-Score·StochRSI·밸류에이션·컨센서스·수급·거시)로
+    세부 점수(flow, ib, macro, micro)와 종합 투자 매력도를 동적으로 산출.
+    """
+    tech = market_data["tech"]
+    price = float(market_data["price"])
+    ma20 = float(market_data["ma20"])
+    ma60 = float(market_data["ma60"])
+    chg_pct = float(market_data["chg_pct"])
+    z_val = float(tech["z_score"])
+    srsi_val = float(tech["stoch_rsi"])
+
+    # 1. 수급·변동성 (flow)
+    flow_sc = 72.0
+    vix_obj = vix_bonds.get("VIX") if vix_bonds else None
+    if vix_obj and vix_obj.get("val") is not None:
+        v_val = float(vix_obj["val"])
+        if v_val < 16:
+            flow_sc += 5.0
+        elif v_val < 20:
+            flow_sc += 2.0
+        elif v_val >= 30:
+            flow_sc -= 8.0
+        elif v_val >= 22:
+            flow_sc -= 4.0
+
+    if z_val <= -1.5:
+        flow_sc += 5.0
+    elif z_val >= 1.8:
+        flow_sc -= 5.0
+
+    if srsi_val <= 20:
+        flow_sc += 4.0
+    elif srsi_val >= 80:
+        flow_sc -= 4.0
+
+    if kis_flow:
+        frgn_sum = 0.0
+        for row in kis_flow[:5]:
+            try:
+                frgn_sum += float(str(row.get("frgn_ntby_qty", "0")).replace(",", ""))
+            except Exception:
+                pass
+        if frgn_sum > 0:
+            flow_sc += 6.0
+        elif frgn_sum < 0:
+            flow_sc -= 5.0
+    elif market_data.get("inst_held"):
+        inst_pct = float(market_data["inst_held"]) * 100
+        if inst_pct >= 65:
+            flow_sc += 3.0
+        elif inst_pct < 25:
+            flow_sc -= 2.0
+
+    # 2. 해외IB 컨센서스 (ib)
+    ib_sc = 72.0
+    target_mean = market_data.get("target_mean")
+    if target_mean and price > 0:
+        upside = (float(target_mean) / price - 1.0) * 100.0
+        if upside >= 25:
+            ib_sc += 11.0
+        elif upside >= 12:
+            ib_sc += 6.0
+        elif upside >= 0:
+            ib_sc += 2.0
+        elif upside <= -15:
+            ib_sc -= 9.0
+        else:
+            ib_sc -= 4.0
+
+    rec_key = str(market_data.get("rec_key") or "").lower()
+    if "strong_buy" in rec_key:
+        ib_sc += 6.0
+    elif "buy" in rec_key:
+        ib_sc += 4.0
+    elif "underperform" in rec_key or "sell" in rec_key:
+        ib_sc -= 7.0
+
+    # 3. 거시 (macro)
+    macro_sc = 70.0
+    us10_obj = vix_bonds.get("US10Y") if vix_bonds else None
+    if us10_obj and us10_obj.get("val") is not None:
+        y10 = float(us10_obj["val"])
+        if y10 <= 3.8:
+            macro_sc += 4.0
+        elif y10 >= 4.7:
+            macro_sc -= 5.0
+
+    fx_obj = vix_bonds.get("USDKRW") if vix_bonds else None
+    if fx_obj and fx_obj.get("val") is not None:
+        fx_v = float(fx_obj["val"])
+        if market_data.get("is_kr"):
+            if fx_v >= 1420:
+                macro_sc -= 3.0
+            elif fx_v <= 1320:
+                macro_sc += 4.0
+        else:
+            if fx_v >= 1420:
+                macro_sc -= 2.0
+
+    if ma60 > 0:
+        gap60 = (price / ma60 - 1.0) * 100.0
+        if gap60 >= 5.0:
+            macro_sc += 5.0
+        elif gap60 >= 0:
+            macro_sc += 2.0
+        elif gap60 <= -10.0:
+            macro_sc -= 5.0
+        else:
+            macro_sc -= 2.0
+
+    # 4. 미시 (micro)
+    micro_sc = 72.0
+    if per_val is not None:
+        try:
+            p_v = float(per_val)
+            if 0 < p_v <= 10:
+                micro_sc += 7.0
+            elif 10 < p_v <= 20:
+                micro_sc += 4.0
+            elif 20 < p_v <= 35:
+                micro_sc += 0.0
+            elif p_v > 50:
+                micro_sc -= 6.0
+            elif p_v > 35:
+                micro_sc -= 3.0
+        except Exception:
+            pass
+
+    if pbr_val is not None:
+        try:
+            b_v = float(pbr_val)
+            if 0 < b_v < 1.0:
+                micro_sc += 5.0
+            elif b_v <= 2.5:
+                micro_sc += 2.0
+            elif b_v > 8.0:
+                micro_sc -= 4.0
+        except Exception:
+            pass
+
+    if market_data.get("op_margin") is not None:
+        opm = float(market_data["op_margin"]) * 100.0
+        if opm >= 20:
+            micro_sc += 6.0
+        elif opm >= 10:
+            micro_sc += 3.0
+        elif opm < 0:
+            micro_sc -= 6.0
+
+    if ma20 > 0:
+        gap20 = (price / ma20 - 1.0) * 100.0
+        if gap20 >= 2.0:
+            micro_sc += 3.0
+        elif gap20 <= -6.0:
+            micro_sc -= 3.0
+
+    scores = {
+        "flow": _clamp_score(flow_sc),
+        "ib": _clamp_score(ib_sc),
+        "macro": _clamp_score(macro_sc),
+        "micro": _clamp_score(micro_sc),
+    }
+
+    if "단기" in horizon:
+        total = scores["flow"] * 0.35 + scores["micro"] * 0.25 + scores["macro"] * 0.20 + scores["ib"] * 0.20
+    elif "장기" in horizon:
+        total = scores["micro"] * 0.35 + scores["ib"] * 0.30 + scores["macro"] * 0.20 + scores["flow"] * 0.15
+    else:
+        total = scores["flow"] * 0.25 + scores["ib"] * 0.25 + scores["macro"] * 0.25 + scores["micro"] * 0.25
+
+    total_score = _clamp_score(total)
+
+    if total_score >= 78:
+        stance = "적극 분할 매수 우위"
+    elif total_score >= 68:
+        stance = "분할 매수 · 눌림목 유효"
+    elif total_score >= 55:
+        stance = "중립 · 추세·지지 확인"
+    else:
+        stance = "보수적 관망 · 비중 조절"
+
+    gap20_txt = f"{(price / ma20 - 1) * 100:+.1f}%" if ma20 > 0 else "N/A"
+    gap60_txt = f"{(price / ma60 - 1) * 100:+.1f}%" if ma60 > 0 else "N/A"
+    thesis = (
+        f"{market_data['name']}은(는) 20일선 대비 {gap20_txt}, 60일선 대비 {gap60_txt} 위치에 있으며 "
+        f"미시·수급 퀀트 지표(미시 {scores['micro']}점, 수급·변동성 {scores['flow']}점) 기준으로 {stance} 흐름을 보입니다."
+    )
+    risk = (
+        f"현재 Z-Score {z_val:+.2f}σ, StochRSI {srsi_val:.1f}, 전일비 {chg_pct:+.2f}% 수준으로 "
+        f"단기 변동성 확대 및 핵심 지지선({tech['stop_ref']:,.2f}) 이탈 여부에 유의해야 합니다."
+    )
+    return scores, total_score, stance, thesis, risk
+
 @st.cache_data(ttl=1800)
 def fetch_global_flows():
     """글로벌 섹터·지역 대표 ETF 9개를 일괄 다운로드하되 누락 시 개별 폴백"""
@@ -1090,11 +1288,15 @@ fmt = ",.0f" if market_data["currency"] == "KRW" else ",.2f"
 unit = "원" if market_data["currency"] == "KRW" else f" {market_data['currency']}"
 chg_cls = "chg-badge-pos" if market_data["chg"] >= 0 else "chg-badge-neg"
 
-scores = (ai_report or {}).get("scores", {"flow": 75, "ib": 75, "macro": 70, "micro": 75})
-total_score = int((ai_report or {}).get("total_score", 74))
-stance_label = (ai_report or {}).get("stance_label", tech["signal_title"])
-core_thesis = (ai_report or {}).get("core_thesis", tech["signal_desc"])
-key_risk = (ai_report or {}).get("key_risk", f"Z-Score {tech['z_score']:+.2f}, StochRSI {tech['stoch_rsi']:.1f} 기준 핵심 지지/저항 이탈 여부에 유의하세요.")
+q_scores, q_total, q_stance, q_thesis, q_risk = compute_quant_scores(
+    market_data, vix_bonds, kis_flow, per_val, pbr_val, horizon
+)
+
+scores = (ai_report or {}).get("scores", q_scores)
+total_score = int((ai_report or {}).get("total_score", q_total))
+stance_label = (ai_report or {}).get("stance_label", q_stance)
+core_thesis = (ai_report or {}).get("core_thesis", q_thesis)
+key_risk = (ai_report or {}).get("key_risk", q_risk)
 
 upside_pct = ((market_data["target_mean"] / market_data["price"] - 1) * 100) if market_data.get("target_mean") else None
 if tech["z_score"] <= -1.5 and total_score >= 65:
@@ -1125,10 +1327,10 @@ with h_left:
 
     g1, g2, g3, g4 = st.columns(4)
     for col_box, lbl, sc in [
-        (g1, "수급·변동성", scores.get("flow", 75)),
-        (g2, "해외IB 컨센", scores.get("ib", 75)),
-        (g3, "거시(Macro)", scores.get("macro", 70)),
-        (g4, "미시(Micro)", scores.get("micro", 75)),
+        (g1, "수급·변동성", scores.get("flow", q_scores["flow"])),
+        (g2, "해외IB 컨센", scores.get("ib", q_scores["ib"])),
+        (g3, "거시(Macro)", scores.get("macro", q_scores["macro"])),
+        (g4, "미시(Micro)", scores.get("micro", q_scores["micro"])),
     ]:
         sc_clamped = max(10, min(100, int(sc)))
         with col_box:
@@ -1180,7 +1382,7 @@ with h_right:
 st.write("")
 
 if not ai_report and gemini_key:
-    st.caption("💡 빠른 시세·수급·채권·기술적 타점은 즉시 표시됩니다. 상세 해외 IB·글로벌 자금 해설이 필요하면 상단 **AI 심층 리포트** 버튼을 누르세요.")
+    st.caption("💡 종목별 퀀트 점수·시세·수급·채권·기술적 타점은 즉시 계산됩니다. 상세 해외 IB·글로벌 자금 해설이 필요하면 **AI 심층 리포트** 버튼을 누르세요.")
 
 tab1, tab2, tab3, tab4, tab5, tab6 = st.tabs([
     "1. VIX · 채권 & 글로벌 수급",
