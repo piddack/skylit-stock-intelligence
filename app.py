@@ -1065,94 +1065,169 @@ with tab3:
 with tab4:
     st.markdown('<div class="sub-card"><strong style="font-size:1.05rem;">📐 거시(Macro) · 미시(Micro) 핵심 지표 및 해석 가이드</strong></div>', unsafe_allow_html=True)
 
+    def _badge_html(label: str, tone: str = "neutral") -> str:
+        palette = {
+            "pos": ("#dcfce7", "#15803d"),
+            "neg": ("#fee2e2", "#b91c1c"),
+            "warn": ("#fef3c7", "#b45309"),
+            "neutral": ("#e0e7ff", "#3730a3"),
+        }
+        bg, fg = palette.get(tone, palette["neutral"])
+        return (
+            f"<span style='display:inline-block; background:{bg}; color:{fg}; "
+            f"font-size:0.72rem; font-weight:700; padding:2px 8px; border-radius:999px; "
+            f"margin-left:6px; vertical-align:middle;'>{label}</span>"
+        )
+
+    if per_val is None:
+        per_str, per_badge = "-", _badge_html("데이터 없음", "warn")
+    elif per_val <= 12:
+        per_str, per_badge = f"{per_val:.2f}배", _badge_html("저평가 매력", "pos")
+    elif per_val <= 25:
+        per_str, per_badge = f"{per_val:.2f}배", _badge_html("적정·중립", "neutral")
+    else:
+        per_str, per_badge = f"{per_val:.2f}배", _badge_html("고배수·성장 기대", "warn")
+
+    if pbr_val is None:
+        pbr_str, pbr_badge = "-", _badge_html("데이터 없음", "warn")
+    elif pbr_val < 1.0:
+        pbr_str, pbr_badge = f"{pbr_val:.2f}배", _badge_html("장부가치 하회·저평가", "pos")
+    elif pbr_val <= 2.5:
+        pbr_str, pbr_badge = f"{pbr_val:.2f}배", _badge_html("보통·균형", "neutral")
+    else:
+        pbr_str, pbr_badge = f"{pbr_val:.2f}배", _badge_html("고PBR·프리미엄", "warn")
+
+    z_val = tech["z_score"]
+    if z_val <= -1.5:
+        z_badge = _badge_html("과매도·반등 후보", "pos")
+    elif z_val >= 1.5:
+        z_badge = _badge_html("단기 과열 경계", "neg")
+    else:
+        z_badge = _badge_html("평균 회귀 구간", "neutral")
+
+    srsi_val = tech["stoch_rsi"]
+    if srsi_val <= 20:
+        srsi_badge = _badge_html("침체·저점 탐색", "pos")
+    elif srsi_val >= 80:
+        srsi_badge = _badge_html("과열·속도 조절", "neg")
+    else:
+        srsi_badge = _badge_html("중립·모멘텀 확인", "neutral")
+
     m1, m2, m3, m4 = st.columns(4)
     with m1:
-        per_str = f"{per_val:.2f}배" if per_val else "-"
         st.markdown(f"""
         <div class='stat-tile'>
-            <div class='stat-tile-lbl'>PER (주가수익비율)</div>
+            <div class='stat-tile-lbl'>PER (주가수익비율){per_badge}</div>
             <div class='stat-tile-val'>{per_str}</div>
             <div class='stat-tile-sub'>현재 이익 대비 주가 배수</div>
-            <div class='stat-tile-guide'><b>설명:</b> 순이익 1원당 주가가 몇 배인지 보여줍니다. 업종 평균·과거 밴드와 비교해 이익 성장 대비 과열/저평가 여부를 판단합니다.</div>
+            <div class='stat-tile-guide'><b>설명:</b> 순이익 1원당 주가 배수입니다. 낮을수록 이익 대비 부담이 적고, 높을수록 미래 성장 기대가 선반영된 상태입니다.</div>
         </div>
         """, unsafe_allow_html=True)
     with m2:
-        pbr_str = f"{pbr_val:.2f}배" if pbr_val else "-"
         st.markdown(f"""
         <div class='stat-tile'>
-            <div class='stat-tile-lbl'>PBR (주가순자산비율)</div>
+            <div class='stat-tile-lbl'>PBR (주가순자산비율){pbr_badge}</div>
             <div class='stat-tile-val'>{pbr_str}</div>
             <div class='stat-tile-sub'>장부가치 대비 주가 수준</div>
-            <div class='stat-tile-guide'><b>설명:</b> 청산·순자산 대비 주가 수준입니다. ROE(자기자본이익률)가 높을수록 높은 PBR이 정당화되며, 사이클 바닥에선 하단 지지 잣대로 쓰입니다.</div>
+            <div class='stat-tile-guide'><b>설명:</b> 1배 미만은 순자산 대비 저평가 신호가 될 수 있으며, ROE가 높을수록 높은 PBR이 정당화됩니다.</div>
         </div>
         """, unsafe_allow_html=True)
     with m3:
         st.markdown(f"""
         <div class='stat-tile'>
-            <div class='stat-tile-lbl'>Z-Score (20일 종가 기준)</div>
-            <div class='stat-tile-val'>{tech['z_score']:+.2f}σ</div>
+            <div class='stat-tile-lbl'>Z-Score (20일 종가){z_badge}</div>
+            <div class='stat-tile-val'>{z_val:+.2f}σ</div>
             <div class='stat-tile-sub'>20일 평균 대비 표준편차 위치</div>
-            <div class='stat-tile-guide'><b>설명:</b> +2σ 이상이면 단기 급등 과열, -2σ 이하이면 단기 급락 과매도권입니다. 평균회귀(볼린저 중심선 복귀) 확률을 가늠합니다.</div>
+            <div class='stat-tile-guide'><b>설명:</b> -1.5σ 이하는 단기 과매도 눌림목, +1.5σ 이상은 단기 과열 및 차익실현 압력 구간으로 봅니다.</div>
         </div>
         """, unsafe_allow_html=True)
     with m4:
         st.markdown(f"""
         <div class='stat-tile'>
-            <div class='stat-tile-lbl'>StochRSI (14, 3, 14)</div>
-            <div class='stat-tile-val'>{tech['stoch_rsi']:.1f}</div>
+            <div class='stat-tile-lbl'>StochRSI (14, 3, 14){srsi_badge}</div>
+            <div class='stat-tile-val'>{srsi_val:.1f}</div>
             <div class='stat-tile-sub'>0~100 모멘텀 과열/침체 지표</div>
-            <div class='stat-tile-guide'><b>설명:</b> RSI의 상대 위치를 다시 정규화한 단기 타이밍 지표입니다. 20 이하 침체 구간에서 반등 전환, 80 이상 과열권에서 탄력 둔화를 살핍니다.</div>
+            <div class='stat-tile-guide'><b>설명:</b> 20 이하 침체권에서 반등 여부, 80 이상 과열권에서 상승 탄력 둔화 여부를 점검하는 단기 지표입니다.</div>
         </div>
         """, unsafe_allow_html=True)
 
     st.write("")
+
+    if usdkrw is None:
+        fx_str, fx_badge = "-", _badge_html("조회 대기", "neutral")
+    elif usdkrw >= 1400:
+        fx_str, fx_badge = f"{usdkrw:,.2f}원", _badge_html("고환율 부담·수출 우위", "warn")
+    elif usdkrw >= 1330:
+        fx_str, fx_badge = f"{usdkrw:,.2f}원", _badge_html("중립·변동성 주시", "neutral")
+    else:
+        fx_str, fx_badge = f"{usdkrw:,.2f}원", _badge_html("환율 안정·수급 우호", "pos")
+
+    gap20 = (market_data["price"] / market_data["ma20"] - 1) * 100
+    ma20_badge = _badge_html("20일선 상회·지지", "pos") if gap20 >= 0 else _badge_html("20일선 하회·저항", "neg")
+
+    gap60 = (market_data["price"] / market_data["ma60"] - 1) * 100
+    ma60_badge = _badge_html("중기 상승 추세", "pos") if gap60 >= 0 else _badge_html("중기 조정·회복 필요", "neg")
+
+    if market_data["is_kr"] and eps_val:
+        sub_val = f"{int(float(eps_val)):,}원"
+        sub_lbl = "EPS (주당순이익)"
+        sub_badge = _badge_html("이익 체력 확인", "neutral")
+        sub_gd = "<b>설명:</b> 한 주당 벌어들이는 순이익 규모로, 이익 증가 추세가 이어지는지가 핵심입니다."
+    elif market_data.get("op_margin"):
+        opm_pct = market_data["op_margin"] * 100
+        sub_val = f"{opm_pct:.1f}%"
+        sub_lbl = "영업이익률 (OPM)"
+        if opm_pct >= 15:
+            sub_badge = _badge_html("고수익·우량 마진", "pos")
+        elif opm_pct >= 5:
+            sub_badge = _badge_html("보통 마진", "neutral")
+        else:
+            sub_badge = _badge_html("저마진·원가 압박", "warn")
+        sub_gd = "<b>설명:</b> 매출 대비 영업이익 비중으로, 본업의 가격결정력과 원가 경쟁력을 보여줍니다."
+    else:
+        high_pos_pct = (market_data["price"] / market_data["high_52w"] - 1) * 100 if market_data["high_52w"] else 0.0
+        sub_val = f"{market_data['high_52w']:{fmt}}{unit}"
+        sub_lbl = "52주 최고가"
+        if high_pos_pct >= -5:
+            sub_badge = _badge_html("고점 근접·돌파/차익", "warn")
+        elif high_pos_pct <= -25:
+            sub_badge = _badge_html("고점 대비 깊은 조정", "neutral")
+        else:
+            sub_badge = _badge_html("연간 레인지 중간", "neutral")
+        sub_gd = f"<b>설명:</b> 52주 고점 대비 현재 위치({high_pos_pct:+.1f}%)와 52주 저점({market_data['low_52w']:{fmt}}{unit})을 함께 봅니다."
+
     m5, m6, m7, m8 = st.columns(4)
     with m5:
-        fx_str = f"{usdkrw:,.2f}원" if usdkrw else "-"
         st.markdown(f"""
         <div class='stat-tile'>
-            <div class='stat-tile-lbl'>USD / KRW 원·달러 환율</div>
+            <div class='stat-tile-lbl'>USD / KRW 환율{fx_badge}</div>
             <div class='stat-tile-val'>{fx_str}</div>
             <div class='stat-tile-sub'>외국인 수급·환차익 변수</div>
-            <div class='stat-tile-guide'><b>설명:</b> 원화 약세(환율 상승)는 외국인 환차손 우려로 수급에 부담이 될 수 있으나, 수출기업 원화 환산 매출에는 우호적일 수 있습니다.</div>
+            <div class='stat-tile-guide'><b>설명:</b> 원화 약세 시 외국인 수급 부담이 생길 수 있으나 수출주 원화 환산 매출에는 유리할 수 있습니다.</div>
         </div>
         """, unsafe_allow_html=True)
     with m6:
-        gap20 = (market_data["price"] / market_data["ma20"] - 1) * 100
         st.markdown(f"""
         <div class='stat-tile'>
-            <div class='stat-tile-lbl'>20일 이동평균선 & 이격</div>
+            <div class='stat-tile-lbl'>20일 이평선 & 이격{ma20_badge}</div>
             <div class='stat-tile-val'>{market_data['ma20']:{fmt}}{unit}</div>
             <div class='stat-tile-sub'>현재가 이격도 {gap20:+.2f}%</div>
-            <div class='stat-tile-guide'><b>설명:</b> 약 한 달(20거래일) 평균 추세선입니다. 상승 추세에서는 눌림목 지지선으로, 하락 추세에서는 단기 저항선으로 작동합니다.</div>
+            <div class='stat-tile-guide'><b>설명:</b> 단기(약 1개월) 추세선으로, 지지선 안착 여부와 단기 과열·눌림목 위치를 가늠합니다.</div>
         </div>
         """, unsafe_allow_html=True)
     with m7:
-        gap60 = (market_data["price"] / market_data["ma60"] - 1) * 100
         st.markdown(f"""
         <div class='stat-tile'>
-            <div class='stat-tile-lbl'>60일 이동평균선 & 이격</div>
+            <div class='stat-tile-lbl'>60일 이평선 & 이격{ma60_badge}</div>
             <div class='stat-tile-val'>{market_data['ma60']:{fmt}}{unit}</div>
             <div class='stat-tile-sub'>현재가 이격도 {gap60:+.2f}%</div>
-            <div class='stat-tile-guide'><b>설명:</b> 분기(약 3개월) 중기 추세 기준선입니다. 중기 추세 유지 여부와 핵심 손절·리스크 관리 기준선을 설정할 때 활용합니다.</div>
+            <div class='stat-tile-guide'><b>설명:</b> 중기(약 3개월) 추세선으로, 중기 방향성과 핵심 리스크 관리 기준선을 잡을 때 봅니다.</div>
         </div>
         """, unsafe_allow_html=True)
     with m8:
-        if market_data["is_kr"] and eps_val:
-            sub_val = f"{int(float(eps_val)):,}원"
-            sub_lbl = "EPS (주당순이익)"
-            sub_gd = "<b>설명:</b> 한 주당 벌어들이는 순이익 규모입니다. 이익 체력의 절대 수준과 분기별 개선 폭을 확인합니다."
-        elif market_data.get("op_margin"):
-            sub_val = f"{market_data['op_margin']*100:.1f}%"
-            sub_lbl = "영업이익률 (OPM)"
-            sub_gd = "<b>설명:</b> 매출에서 영업이익이 차지하는 비율로, 본업의 가격결정력과 원가 통제력을 보여줍니다."
-        else:
-            sub_val = f"{market_data['high_52w']:{fmt}}{unit}"
-            sub_lbl = "52주 최고가"
-            sub_gd = f"<b>설명:</b> 최근 1년 최고가 대비 현재 위치(저점 {market_data['low_52w']:{fmt}}{unit})를 통해 연간 레인지 상·하단을 파악합니다."
         st.markdown(f"""
         <div class='stat-tile'>
-            <div class='stat-tile-lbl'>{sub_lbl}</div>
+            <div class='stat-tile-lbl'>{sub_lbl}{sub_badge}</div>
             <div class='stat-tile-val'>{sub_val}</div>
             <div class='stat-tile-sub'>52주 범위 {market_data['low_52w']:{fmt}} ~ {market_data['high_52w']:{fmt}}</div>
             <div class='stat-tile-guide'>{sub_gd}</div>
