@@ -518,7 +518,6 @@ def _arc_segment_path(cx: float, cy: float, r: float, s0: float, s1: float) -> s
     x1, y1 = _polar_xy(cx, cy, r, s1)
     sweep_deg = abs((s1 - s0) / 100.0 * 180.0)
     large_arc = 1 if sweep_deg > 180.0 else 0
-    # s0 -> s1 증가 시 반시계(시계방향 화면 좌표 기준 sweep=1)
     sweep_flag = 1 if s1 >= s0 else 0
     return f"M {x0:.2f} {y0:.2f} A {r:.2f} {r:.2f} 0 {large_arc} {sweep_flag} {x1:.2f} {y1:.2f}"
 
@@ -531,7 +530,6 @@ def build_cnn_fear_greed_html(fg_data: dict) -> str:
     source_lbl = fg_data.get("source", "CNN Business")
 
     cx, cy, r = 190.0, 168.0, 122.0
-    # CNN 5구간: 0~25(Extreme Fear), 25~45(Fear), 45~55(Neutral), 55~75(Greed), 75~100(Extreme Greed)
     segments = [
         (0.0, 24.4, "#ef4444", "EXTREME\nFEAR"),
         (25.6, 44.4, "#f97316", "FEAR"),
@@ -544,16 +542,14 @@ def build_cnn_fear_greed_html(fg_data: dict) -> str:
     for a, b, col, _lbl in segments:
         active_boost = ""
         if (a <= score <= b + 1.0) or (a - 1.0 <= score <= b):
-            active_boost = f" filter='drop-shadow(0px 2px 5px rgba(15,23,42,0.22))'"
+            active_boost = " filter='drop-shadow(0px 2px 5px rgba(15,23,42,0.22))'"
         d = _arc_segment_path(cx, cy, r, a, b)
         paths_svg.append(
             f"<path d='{d}' fill='none' stroke='{col}' stroke-width='26' stroke-linecap='butt'{active_boost}/>"
         )
 
-    # 바늘 끝점
     nx, ny = _polar_xy(cx, cy, r - 12.0, float(score))
 
-    # 눈금 숫자 좌표 (0, 25, 50, 75, 100)
     tick_labels = []
     for t_val in [0, 25, 50, 75, 100]:
         tx, ty = _polar_xy(cx, cy, r + 24.0, float(t_val))
@@ -938,7 +934,7 @@ def generate_ai_deep_dive(ticker: str, name: str, price: float, currency: str, c
         api_key=gemini_key,
         http_options={"api_version": "v1beta"}
     )
-    models_to_try = ["gemini-2.5-flash", "gemini-2.0-flash"]
+    models_to_try = ["gemini-3.8-flash", "gemini-2.5-flash"]
     last_err = ""
 
     for model_name in models_to_try:
