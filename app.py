@@ -437,76 +437,155 @@ def fetch_vix_history(period: str = "6mo") -> pd.Series:
         pass
     return pd.Series(dtype=float)
 
-def compute_fear_greed_index(vix_val: float | None, vix_series: pd.Series) -> tuple[int, str, str]:
-    """
-    0(극단적 공포) ~ 100(극단적 탐욕) 센티먼트 지수 산출.
-    VIX가 낮을수록 탐욕(높은 점수), VIX가 높을수록 공포(낮은 점수)로 매핑.
-    """
-    if vix_val is None:
-        return 50, "Neutral", "#64748b"
+def _rating_from_score(score: int) -> tuple[str, str]:
+    if score < 25:
+        return "EXTREME FEAR", "#dc2626"
+    if score < 45:
+        return "FEAR", "#ea580c"
+    if score <= 55:
+        return "NEUTRAL", "#475569"
+    if score <= 75:
+        return "GREED", "#65a30d"
+    return "EXTREME GREED", "#16a34a"
 
-    # VIX 11 이하 -> 95점대(극단적 탐욕), VIX 20 -> 50점(중립), VIX 35 이상 -> 10점대(극단적 공포)
-    base_score = 100.0 - ((vix_val - 11.0) / 26.0) * 85.0
-    if vix_series is not None and len(vix_series) >= 20:
-        ma20 = float(vix_series.tail(20).mean())
-        diff_ratio = (ma20 - vix_val) / max(ma20, 1.0)
-        base_score += diff_ratio * 25.0
+@st.cache_data(ttl=300)
+def fetch_cnn_fear_and_greed(vix_val: float | None = None, vix_series: pd.Series | None = None) -> dict:
+    """
+    CNN Business Fear & Greed Index 데이터 조회.
+    CNN 공식 dataviz 엔드포인트에서 실제 점수와 이전 종가(Previous close)를 불러오며,
+    접속 불가 시 VIX 기반 근사치를 폴백으로 반환.
+    """
+    url = "https://production.dataviz.cnn.io/index/fearandgreed/graphdata"
+    headers = {
+        "User-Agent": (
+            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
+            "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36"
+        ),
+        "Accept": "application/json, text/plain, */*",
+        "Referer": "https://www.cnn.com/markets/fear-and-greed",
+    }
+    try:
+        resp = requests.get(url, headers=headers, timeout=4.0)
+        if resp.status_code == 200:
+            data = resp.json()
+            fg = data.get("fear_and_greed") or {}
+            raw_score = fg.get("score")
+            if raw_score is not None:
+                score = int(round(float(raw_score)))
+                score = max(0, min(100, score))
+                rating_raw = str(fg.get("rating") or "").strip().upper()
+                if not rating_raw:
+                    rating_raw, _ = _rating_from_score(score)
+                _, color = _rating_from_score(score)
+                prev_close = fg.get("previous_close")
+                prev_str = f"{float(prev_close):.0f}" if prev_close is not None else "-"
+                return {
+                    "score": score,
+                    "rating": rating_raw,
+                    "color": color,
+                    "prev_close": prev_str,
+                    "source": "CNN Business",
+                }
+    except Exception:
+        pass
 
-    score = int(max(0, min(100, round(base_score))))
-    if score <= 24:
-        label, color = "Extreme Fear", "#dc2626"
-    elif score <= 44:
-        label, color = "Fear", "#ea580c"
-    elif score <= 55:
-        label, color = "Neutral", "#475569"
-    elif score <= 75:
-        label, color = "Greed", "#65a30d"
+    if vix_val is not None:
+        base_score = 100.0 - ((vix_val - 11.0) / 26.0) * 85.0
+        if vix_series is not None and len(vix_series) >= 20:
+            ma20 = float(vix_series.tail(20).mean())
+            base_score += ((ma20 - vix_val) / max(ma20, 1.0)) * 25.0
+        score = int(max(0, min(100, round(base_score))))
     else:
-        label, color = "Extreme Greed", "#16a34a"
-    return score, label, color
+        score = 50
+    rating_txt, color = _rating_from_score(score)
+    return {
+        "score": score,
+        "rating": rating_txt,
+        "color": color,
+        "prev_close": "-",
+        "source": "VIX 추정 폴백",
+    }
 
-def build_fear_greed_gauge_html(score: int, label: str, accent_color: str, vix_val: float | None) -> str:
-    """첨부 이미지 스타일의 반원 게이지 + 바늘 SVG 렌더링"""
-    clamped = max(0, min(100, int(score)))
-    # 0 -> 180도(왼쪽), 50 -> 90도(위), 100 -> 0도(오른쪽)
-    angle_rad = math.radians(180.0 - (clamped / 100.0) * 180.0)
-    cx, cy, r_needle = 180.0, 165.0, 108.0
-    nx = cx + r_needle * math.cos(angle_rad)
-    ny = cy - r_needle * math.sin(angle_rad)
+def _polar_xy(cx: float, cy: float, r: float, score: float) -> tuple[float, float]:
+    """0(왼쪽 180°) ~ 100(오른쪽 0°) 반원 좌표 계산"""
+    deg = 180.0 - (max(0.0, min(100.0, score)) / 100.0) * 180.0
+    rad = math.radians(deg)
+    return cx + r * math.cos(rad), cy - r * math.sin(rad)
 
-    vix_note = f"VIX {vix_val:.2f} 기준" if vix_val is not None else "실시간 산출"
+def _arc_segment_path(cx: float, cy: float, r: float, s0: float, s1: float) -> str:
+    """0~100 스케일 구간의 원호 path 문자열 생성"""
+    x0, y0 = _polar_xy(cx, cy, r, s0)
+    x1, y1 = _polar_xy(cx, cy, r, s1)
+    sweep_deg = abs((s1 - s0) / 100.0 * 180.0)
+    large_arc = 1 if sweep_deg > 180.0 else 0
+    # s0 -> s1 증가 시 반시계(시계방향 화면 좌표 기준 sweep=1)
+    sweep_flag = 1 if s1 >= s0 else 0
+    return f"M {x0:.2f} {y0:.2f} A {r:.2f} {r:.2f} 0 {large_arc} {sweep_flag} {x1:.2f} {y1:.2f}"
+
+def build_cnn_fear_greed_html(fg_data: dict) -> str:
+    """CNN Business 스타일 5구간 분절 반원 게이지 + 바늘 SVG"""
+    score = int(fg_data.get("score", 50))
+    rating = str(fg_data.get("rating", "NEUTRAL")).upper()
+    color = fg_data.get("color", "#475569")
+    prev_close = fg_data.get("prev_close", "-")
+    source_lbl = fg_data.get("source", "CNN Business")
+
+    cx, cy, r = 190.0, 168.0, 122.0
+    # CNN 5구간: 0~25(Extreme Fear), 25~45(Fear), 45~55(Neutral), 55~75(Greed), 75~100(Extreme Greed)
+    segments = [
+        (0.0, 24.4, "#ef4444", "EXTREME\nFEAR"),
+        (25.6, 44.4, "#f97316", "FEAR"),
+        (45.6, 54.4, "#cbd5e1", "NEUTRAL"),
+        (55.6, 74.4, "#84cc16", "GREED"),
+        (75.6, 100.0, "#22c55e", "EXTREME\nGREED"),
+    ]
+
+    paths_svg = []
+    for a, b, col, _lbl in segments:
+        active_boost = ""
+        if (a <= score <= b + 1.0) or (a - 1.0 <= score <= b):
+            active_boost = f" filter='drop-shadow(0px 2px 5px rgba(15,23,42,0.22))'"
+        d = _arc_segment_path(cx, cy, r, a, b)
+        paths_svg.append(
+            f"<path d='{d}' fill='none' stroke='{col}' stroke-width='26' stroke-linecap='butt'{active_boost}/>"
+        )
+
+    # 바늘 끝점
+    nx, ny = _polar_xy(cx, cy, r - 12.0, float(score))
+
+    # 눈금 숫자 좌표 (0, 25, 50, 75, 100)
+    tick_labels = []
+    for t_val in [0, 25, 50, 75, 100]:
+        tx, ty = _polar_xy(cx, cy, r + 24.0, float(t_val))
+        tick_labels.append(
+            f"<text x='{tx:.1f}' y='{ty + 4:.1f}' text-anchor='middle' "
+            f"font-size='11' font-weight='700' fill='#64748b'>{t_val}</text>"
+        )
 
     return f"""
     <div style="background:#ffffff; border:1px solid #e2e8f0; border-radius:14px; padding:14px 16px; text-align:center;">
-        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:4px;">
-            <span style="font-size:0.9rem; font-weight:800; color:#0f172a;">Fear &amp; Greed Index</span>
-            <span style="font-size:0.74rem; font-weight:700; color:#64748b;">{vix_note}</span>
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:2px;">
+            <span style="font-size:0.9rem; font-weight:800; color:#0f172a;">CNN Fear &amp; Greed Index</span>
+            <span style="font-size:0.72rem; font-weight:700; color:#4f46e5; background:#eef2ff; padding:2px 8px; border-radius:999px;">{source_lbl}</span>
         </div>
-        <div style="margin-top:4px;">
-            <span style="font-size:0.85rem; font-weight:700; color:#475569;">Now:</span>
-            <span style="font-size:1.05rem; font-weight:800; color:{accent_color}; margin-left:4px;">{label}</span>
-            <span style="display:inline-block; background:#64748b; color:#ffffff; font-weight:800; font-size:0.95rem;
-                         padding:2px 9px; border-radius:999px; margin-left:6px; font-family:'JetBrains Mono', monospace;">{clamped}</span>
+        <div style="margin-top:6px;">
+            <span style="font-size:0.78rem; font-weight:700; color:#64748b; letter-spacing:0.04em;">{rating}</span>
         </div>
-        <svg viewBox="0 0 360 205" style="width:100%; max-width:340px; height:auto; margin:4px auto 0 auto; display:block;">
-            <defs>
-                <linearGradient id="fgArcGrad" x1="0%" y1="0%" x2="100%" y2="0%">
-                    <stop offset="0%" stop-color="#dc2626"/>
-                    <stop offset="25%" stop-color="#f97316"/>
-                    <stop offset="50%" stop-color="#eab308"/>
-                    <stop offset="75%" stop-color="#84cc16"/>
-                    <stop offset="100%" stop-color="#16a34a"/>
-                </linearGradient>
-            </defs>
-            <path d="M 45 165 A 135 135 0 0 1 315 165" fill="none" stroke="url(#fgArcGrad)" stroke-width="18" stroke-linecap="round"/>
-            <text x="180" y="96" text-anchor="middle" font-size="13" font-weight="700" fill="#64748b">50</text>
-            <text x="45" y="184" text-anchor="middle" font-size="11" font-weight="700" fill="#64748b">0</text>
-            <text x="45" y="199" text-anchor="middle" font-size="11" font-weight="800" fill="#dc2626">Extreme Fear</text>
-            <text x="315" y="184" text-anchor="middle" font-size="11" font-weight="700" fill="#64748b">100</text>
-            <text x="315" y="199" text-anchor="middle" font-size="11" font-weight="800" fill="#16a34a">Extreme Greed</text>
-            <line x1="{cx}" y1="{cy}" x2="{nx:.1f}" y2="{ny:.1f}" stroke="#1e293b" stroke-width="4.5" stroke-linecap="round"/>
-            <circle cx="{cx}" cy="{cy}" r="11" fill="#ffffff" stroke="#1e293b" stroke-width="3.5"/>
+        <div style="font-size:2.05rem; font-weight:800; color:#0f172a; line-height:1.1; font-family:'JetBrains Mono', monospace; margin:2px 0 4px 0;">
+            {score}
+        </div>
+        <svg viewBox="0 0 380 215" style="width:100%; max-width:350px; height:auto; margin:0 auto; display:block;">
+            {''.join(paths_svg)}
+            {''.join(tick_labels)}
+            <text x="42" y="196" text-anchor="start" font-size="10" font-weight="800" fill="#dc2626">EXTREME FEAR</text>
+            <text x="338" y="196" text-anchor="end" font-size="10" font-weight="800" fill="#16a34a">EXTREME GREED</text>
+            <line x1="{cx}" y1="{cy}" x2="{nx:.1f}" y2="{ny:.1f}" stroke="#0f172a" stroke-width="4.5" stroke-linecap="round"/>
+            <circle cx="{cx}" cy="{cy}" r="9" fill="{color}" stroke="#0f172a" stroke-width="2.5"/>
         </svg>
+        <div style="font-size:0.76rem; color:#64748b; border-top:1px solid #f1f5f9; padding-top:8px; margin-top:4px; display:flex; justify-content:space-between;">
+            <span>Previous close</span>
+            <strong style="color:#0f172a; font-family:'JetBrains Mono', monospace;">{prev_close}</strong>
+        </div>
     </div>
     """
 
@@ -952,7 +1031,7 @@ st.markdown(f"""
     <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
         <span class="brand-title">📊 Skylit Stock Intelligence</span>
         <span class="live-pill">● LIVE QUANT & MACRO</span>
-        <span style="font-size:0.78rem; color:#94a3b8;">VIX·채권·글로벌 수급 · 해외 IB 상세 · 거시/미시 지표 · 기술적 매수/매도</span>
+        <span style="font-size:0.78rem; color:#94a3b8;">CNN 공포탐욕·VIX·채권·글로벌 수급 · 해외 IB 상세 · 거시/미시 지표 · 기술적 매수/매도</span>
     </div>
     <div class="meta-pill">기준: {kst_now}</div>
 </div>
@@ -970,7 +1049,7 @@ with s4:
 
 ticker = resolve_ticker(user_query)
 
-with st.spinner("실시간 시세·VIX·채권·수급 지표 불러오는 중..."):
+with st.spinner("실시간 시세·CNN 공포탐욕·VIX·채권·수급 지표 불러오는 중..."):
     market_data = fetch_real_market_data(ticker, user_query.strip())
     if not market_data:
         st.error(f"'{user_query}'({ticker}) 데이터를 찾지 못했습니다. 정확한 종목명 또는 영문 티커(예: AMZN, NVDA, 005930)를 입력해 주세요.")
@@ -978,6 +1057,8 @@ with st.spinner("실시간 시세·VIX·채권·수급 지표 불러오는 중..
 
     vix_bonds = fetch_vix_bonds_and_fx()
     vix_series = fetch_vix_history("6mo")
+    vix_now_num = vix_bonds["VIX"]["val"] if vix_bonds.get("VIX") else None
+    cnn_fg = fetch_cnn_fear_and_greed(vix_now_num, vix_series)
     usdkrw = vix_bonds["USDKRW"]["val"] if vix_bonds.get("USDKRW") else None
     kis_flow, kis_price, kis_err = fetch_kis_full_data(market_data["ticker"], kis_key, kis_secret)
     df_global = fetch_global_flows()
@@ -1122,7 +1203,7 @@ with tab1:
     hyg_d = vix_bonds.get("HYG")
     spr_val = vix_bonds.get("spread_10y_3m")
 
-    st.markdown('<div class="sub-card"><span class="tag-chip">VOLATILITY & BONDS</span><strong style="font-size:1.05rem;">실시간 VIX 지수 및 주요 채권 지표</strong></div>', unsafe_allow_html=True)
+    st.markdown('<div class="sub-card"><span class="tag-chip">SENTIMENT · VOLATILITY & BONDS</span><strong style="font-size:1.05rem;">CNN 공포·탐욕 지수, VIX 및 주요 채권 지표</strong></div>', unsafe_allow_html=True)
 
     b1, b2, b3, b4, b5 = st.columns(5)
     with b1:
@@ -1148,14 +1229,12 @@ with tab1:
 
     st.write("")
 
-    vix_now_num = vix_d["val"] if vix_d else None
-    fg_score, fg_label, fg_color = compute_fear_greed_index(vix_now_num, vix_series)
-    fg_html = build_fear_greed_gauge_html(fg_score, fg_label, fg_color, vix_now_num)
+    cnn_html = build_cnn_fear_greed_html(cnn_fg)
 
-    st.markdown('<div class="sub-card"><div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:10px;"><strong style="font-size:1.02rem;">🎯 실시간 공포·탐욕 반원 게이지 &amp; CBOE VIX 추이</strong><span class="tag-chip tag-gray">일별 실시간 반영 · 0 극단공포 ~ 100 극단탐욕</span></div>', unsafe_allow_html=True)
+    st.markdown('<div class="sub-card"><div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:10px;"><strong style="font-size:1.02rem;">🎯 CNN Fear &amp; Greed 게이지 &amp; CBOE VIX 추이</strong><span class="tag-chip tag-gray">0 극단공포 ~ 100 극단탐욕</span></div>', unsafe_allow_html=True)
     g_left, g_right = st.columns([1.05, 1.55])
     with g_left:
-        st.markdown(fg_html, unsafe_allow_html=True)
+        st.markdown(cnn_html, unsafe_allow_html=True)
     with g_right:
         st.plotly_chart(build_vix_chart(vix_series), use_container_width=True)
     st.markdown('</div>', unsafe_allow_html=True)
