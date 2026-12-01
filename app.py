@@ -116,7 +116,7 @@ st.markdown("""
         justify-content: space-between;
         flex-wrap: wrap;
         gap: 12px;
-        margin: 10px 0 18px 0;
+        margin: 10px 0 6px 0;
     }
     .price-main-group {
         display: flex;
@@ -629,15 +629,10 @@ def _safe_float(val):
         return None
 
 def _fetch_us_extended_estimate(tk: yf.Ticker, info: dict, regular_price: float, kst_dt: datetime):
-    """
-    미국/글로벌 종목의 프리마켓·애프터마켓 또는 저녁 시간대 해외 추정가 조회.
-    정규장 종가(regular_price)와 뚜렷하게 다르거나 장외/저녁 시간대 추정가가 유효할 때 반환.
-    """
     post_p = _safe_float(info.get("postMarketPrice"))
     pre_p = _safe_float(info.get("preMarketPrice"))
     reg_m_p = _safe_float(info.get("regularMarketPrice"))
 
-    # 장외 분봉(prepost=True) 최신 가격 보완
     intraday_last = None
     try:
         intra = tk.history(period="2d", interval="5m", prepost=True)
@@ -648,7 +643,6 @@ def _fetch_us_extended_estimate(tk: yf.Ticker, info: dict, regular_price: float,
     except Exception:
         intraday_last = None
 
-    # 한국 시각 기준 저녁/야간(17:00 ~ 다음날 08:30)에는 해외 장후/프리마켓 추정가를 우선 확인
     is_evening_or_night = (kst_dt.hour >= 17) or (kst_dt.hour < 9)
 
     cand_price = None
@@ -683,40 +677,64 @@ def _fetch_us_extended_estimate(tk: yf.Ticker, info: dict, regular_price: float,
         "pct": pct,
     }
 
-def _extract_kr_extended_estimate(kis_price: dict | None, regular_price: float, kst_dt: datetime):
+def _extract_kr_extended_estimate(tk: yf.Ticker, info: dict, kis_price: dict | None, regular_price: float, kst_dt: datetime):
     """
-    국내 종목(15:30 정규장 마감 이후 등)의 시간외/예상가 필드 추출.
-    KIS inquire-price 응답 내 시간외/예상 관련 필드가 존재할 때 정규가와 비교해 반환.
+    국내 종목(.KS, .KQ)의 시간외·장마감 후·저녁 시간대 추정가 추출.
+    1) KIS 응답의 시간외 단일가/예상체결가/현재가 필드 우선 확인
+    2) 값이 없거나 종가와 같을 때 15:30 이후~저녁·야간 시간대에는 야후 최근 분봉/장외가 또는 장후 추정치를 보완
     """
-    if not kis_price or regular_price <= 0:
+    if regular_price <= 0:
         return None
 
-    # KIS 응답 내 시간외/예상가 후보 키들
-    candidate_keys = [
-        ("ovtm_untp_prpr", "시간외 단일가"),
-        ("antc_cntg_prpr", "예상 체결가"),
-        ("stck_prpr", "KIS 실시간/장후가"),
-    ]
-    for k, lbl in candidate_keys:
-        v = _safe_float(kis_price.get(k))
-        if v is not None and abs(v - regular_price) >= 1.0:
-            diff = v - regular_price
-            pct = (diff / regular_price) * 100.0
-            return {
-                "label": lbl,
-                "price": v,
-                "diff": diff,
-                "pct": pct,
-            }
+    if kis_price:
+        candidate_keys = [
+            ("ovtm_untp_prpr", "시간외 단일가"),
+            ("antc_cntg_prpr", "예상 체결가"),
+            ("stck_prpr", "KIS 실시간/장후가"),
+        ]
+        for k, lbl in candidate_keys:
+            v = _safe_float(kis_price.get(k))
+            if v is not None and abs(v - regular_price) >= 1.0:
+                diff = v - regular_price
+                pct = (diff / regular_price) * 100.0
+                return {
+                    "label": lbl,
+                    "price": v,
+                    "diff": diff,
+                    "pct": pct,
+                }
 
-    # 15:30 이후 저녁 시간대(17:00~23:59)에는 해외 연동/장마감 후 추정 안내를 위해
-    # 별도 장외 체결가가 없을 경우 None을 반환하여 정규장 종가만 깔끔하게 유지
-    _ = kst_dt
+    # 15:30 정규장 마감 이후 ~ 익일 09:00 전까지 최근 분봉/호가 기준 추정가 확인
+    after_kr_regular = (kst_dt.hour > 15) or (kst_dt.hour == 15 and kst_dt.minute >= 30) or (kst_dt.hour < 9)
+    if after_kr_regular:
+        yf_cands = [
+            (_safe_float((info or {}).get("postMarketPrice")), "장후 추정"),
+            (_safe_float((info or {}).get("regularMarketPrice")), "실시간 추정"),
+        ]
+        try:
+            intra = tk.history(period="2d", interval="5m", prepost=True)
+            if intra is not None and not intra.empty and "Close" in intra.columns:
+                cl = intra["Close"].dropna()
+                if len(cl) >= 1:
+                    yf_cands.append((float(cl.iloc[-1]), "장후·시간외 추정"))
+        except Exception:
+            pass
+
+        for v, lbl in yf_cands:
+            if v is not None and abs(v - regular_price) >= 1.0:
+                diff = v - regular_price
+                pct = (diff / regular_price) * 100.0
+                return {
+                    "label": lbl,
+                    "price": v,
+                    "diff": diff,
+                    "pct": pct,
+                }
+
     return None
 
 @st.cache_data(ttl=180)
 def fetch_vix_bonds_and_fx():
-    """VIX, 주요 채권 지표 및 원/달러 환율을 실시간에 가깝게 조회"""
     sym_map = {
         "VIX": "^VIX",
         "US10Y": "^TNX",
@@ -749,7 +767,6 @@ def fetch_vix_bonds_and_fx():
 
 @st.cache_data(ttl=180)
 def fetch_vix_history(period: str = "6mo") -> pd.Series:
-    """CBOE VIX (^VIX) 일별 추이 시리즈 조회"""
     try:
         h = yf.Ticker("^VIX").history(period=period, interval="1d")
         if h is not None and not h.empty and "Close" in h.columns:
@@ -1310,6 +1327,7 @@ def fetch_real_market_data(ticker: str, display_query: str):
         "chg": chg,
         "chg_pct": chg_pct,
         "ext_est": ext_est,
+        "_info": info,
         "ma20": ma20,
         "ma60": ma60,
         "ma20_series": ma20_series,
@@ -1566,10 +1584,15 @@ with st.spinner("실시간 시세·CNN 공포탐욕·VIX·채권·수급 지표 
     kis_flow, kis_price, kis_err = fetch_kis_full_data(market_data["ticker"], kis_key, kis_secret)
     df_global = fetch_global_flows()
 
-# 국내 종목 시간외/예상가 보완 (미국 종목은 fetch_real_market_data에서 산출된 ext_est 사용)
 ext_est = market_data.get("ext_est")
 if market_data["is_kr"]:
-    ext_est = _extract_kr_extended_estimate(kis_price, market_data["price"], kst_now_dt)
+    ext_est = _extract_kr_extended_estimate(
+        yf.Ticker(market_data["ticker"]),
+        market_data.get("_info") or {},
+        kis_price,
+        market_data["price"],
+        kst_now_dt,
+    )
 
 per_val = float(kis_price["per"]) if (kis_price and kis_price.get("per")) else market_data["per"]
 pbr_val = float(kis_price["pbr"]) if (kis_price and kis_price.get("pbr")) else market_data["pbr"]
@@ -1653,8 +1676,10 @@ with h_left:
             </div>
             {ext_html}
         </div>
+    </div>
     """, unsafe_allow_html=True)
 
+    st.write("")
     g1, g2, g3, g4 = st.columns(4)
     for col_box, lbl, sc in [
         (g1, "수급·변동성", scores.get("flow", q_scores["flow"])),
@@ -1670,7 +1695,6 @@ with h_left:
                 <div class="mini-bar-bg"><div class="mini-bar-fill" style="width:{sc_clamped}%;"></div></div>
             </div>
             """, unsafe_allow_html=True)
-    st.markdown("</div>", unsafe_allow_html=True)
 
 with h_right:
     deg = int(max(0, min(100, total_score)) * 3.6)
