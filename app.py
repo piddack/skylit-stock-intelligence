@@ -1,29 +1,27 @@
 import os
 import re
-import json
 import math
-import time
 import xml.etree.ElementTree as ET
-import requests
+from datetime import datetime, timedelta
+from urllib.parse import quote
+from zoneinfo import ZoneInfo
+
 import numpy as np
 import pandas as pd
-import yfinance as yf
-import streamlit as st
 import plotly.graph_objects as go
-from datetime import datetime
-from zoneinfo import ZoneInfo
-from urllib.parse import quote
-from google import genai
-from google.genai import types
+import requests
+import streamlit as st
+import yfinance as yf
 
 st.set_page_config(
     page_title="Skylit Stock Intelligence",
     page_icon="📈",
     layout="wide",
-    initial_sidebar_state="collapsed"
+    initial_sidebar_state="collapsed",
 )
 
-st.markdown("""
+st.markdown(
+    """
 <style>
 @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;700&display=swap');
 html, body, [class*="css"] { font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif; }
@@ -66,10 +64,14 @@ button[data-baseweb="tab"][aria-selected="true"] { background-color: #4f46e5 !im
 .stat-tile-sub { font-size: 0.78rem; color: #475569; margin-top: 4px; }
 .stat-tile-guide { font-size: 0.8rem; color: #334155; background: #ffffff; border-top: 1px dashed #cbd5e1; padding-top: 8px; margin-top: 10px; line-height: 1.5; }
 </style>
-""", unsafe_allow_html=True)
+""",
+    unsafe_allow_html=True,
+)
+
 
 def now_kst() -> datetime:
     return datetime.now(ZoneInfo("Asia/Seoul"))
+
 
 def get_secret_or_env(key_name: str) -> str:
     try:
@@ -80,6 +82,7 @@ def get_secret_or_env(key_name: str) -> str:
     except Exception:
         pass
     return str(os.getenv(key_name, "")).strip()
+
 
 STOCK_NAME_MAP = {
     "삼성전자": "005930.KS",
@@ -102,9 +105,6 @@ STOCK_NAME_MAP = {
     "kodex 200타겟위클리커버드콜": "498400.KS",
     "tiger 미국나스닥100타겟데일리커버드콜": "486290.KS",
     "tiger 미국나스닥100레버리지": "418660.KS",
-    "스페이스엑스": "SPCX",
-    "스페이스x": "SPCX",
-    "spacex": "SPCX",
     "아마존": "AMZN",
     "아마존닷컴": "AMZN",
     "애플": "AAPL",
@@ -118,182 +118,40 @@ STOCK_NAME_MAP = {
     "알파벳c": "GOOG",
     "메타": "META",
     "메타플랫폼즈": "META",
-    "페이스북": "META",
     "브로드컴": "AVGO",
     "넷플릭스": "NFLX",
     "팔란티어": "PLTR",
     "amd": "AMD",
-    "고급마이크로디바이스": "AMD",
     "tsmc": "TSM",
     "아이온큐": "IONQ",
     "일라이릴리": "LLY",
-    "엘리릴리": "LLY",
     "버크셔해서웨이": "BRK-B",
-    "버크셔": "BRK-B",
     "코스트코": "COST",
-    "스타벅스": "SBUX",
     "쿠팡": "CPNG",
     "제이피모건": "JPM",
-    "jp모건": "JPM",
     "엑슨모빌": "XOM",
     "유나이티드헬스": "UNH",
     "비자": "V",
-    "프록터앤갬블": "PG",
-    "p&g": "PG",
     "마스터카드": "MA",
     "존슨앤존슨": "JNJ",
     "홈디포": "HD",
     "머크": "MRK",
-    "애브비": "ABBV",
     "월마트": "WMT",
-    "뱅크오브아메리카": "BAC",
-    "셰브론": "CVX",
-    "쉐브론": "CVX",
-    "코카콜라": "KO",
-    "어도비": "ADBE",
-    "퀄컴": "QCOM",
-    "세일즈포스": "CRM",
-    "펩시코": "PEP",
-    "펩시": "PEP",
     "오라클": "ORCL",
-    "써모피셔": "TMO",
-    "린데": "LIN",
-    "웰스파고": "WFC",
-    "어플라이드머티어리얼즈": "AMAT",
-    "어플라이드": "AMAT",
-    "액센츄어": "ACN",
-    "시스코": "CSCO",
-    "맥도날드": "MCD",
-    "월트디즈니": "DIS",
-    "디즈니": "DIS",
-    "애보트": "ABT",
-    "ge에어로스페이스": "GE",
-    "일반전기": "GE",
-    "텍사스인스트루먼트": "TXN",
-    "인튜이트": "INTU",
-    "버라이즌": "VZ",
-    "다나허": "DHR",
-    "암젠": "AMGN",
-    "캐터필러": "CAT",
-    "ibm": "IBM",
-    "화이자": "PFE",
-    "필립모리스": "PM",
     "마이크론": "MU",
     "서비스나우": "NOW",
-    "인튜이티브서지컬": "ISRG",
-    "컴캐스트": "CMCSA",
-    "넥스트라에너지": "NEE",
     "우버": "UBER",
     "골드만삭스": "GS",
-    "s&p글로벌": "SPGI",
-    "rtx": "RTX",
-    "레이시온": "RTX",
-    "하니웰": "HON",
-    "유니온퍼시픽": "UNP",
-    "램리서치": "LRCX",
-    "부킹홀딩스": "BKNG",
-    "부킹": "BKNG",
-    "at&t": "T",
     "인텔": "INTC",
     "아메리칸익스프레스": "AXP",
-    "아멕스": "AXP",
-    "로우스": "LOW",
-    "코노코필립스": "COP",
-    "이튼": "ETN",
-    "tjx": "TJX",
-    "엘레번스헬스": "ELV",
-    "프로그레시브": "PGR",
-    "버텍스파마슈티컬스": "VRTX",
-    "버텍스": "VRTX",
     "모건스탠리": "MS",
     "나이키": "NKE",
-    "스트라이커": "SYK",
-    "아날로그디바이스": "ADI",
-    "씨티그룹": "C",
-    "씨티": "C",
-    "보스턴사이언티픽": "BSX",
-    "리제네론": "REGN",
-    "블랙록": "BLK",
-    "kla": "KLAC",
-    "찰스슈왑": "SCHW",
-    "메드트로닉": "MDT",
-    "처브": "CB",
-    "마쉬맥레넌": "MMC",
     "팔로알토네트웍스": "PANW",
-    "팔로알토": "PANW",
-    "adp": "ADP",
     "보잉": "BA",
-    "프롤로지스": "PLD",
     "록히드마틴": "LMT",
-    "ups": "UPS",
-    "디어": "DE",
-    "존디어": "DE",
-    "시그나": "CI",
-    "시놉시스": "SNPS",
-    "t모바일": "TMUS",
-    "아메리칸타워": "AMT",
-    "몬델리즈": "MDLZ",
-    "블랙스톤": "BX",
-    "치폴레": "CMG",
-    "길리어드사이언스": "GILD",
-    "길리어드": "GILD",
     "크라우드스트라이크": "CRWD",
-    "파이서브": "FI",
-    "케이던스": "CDNS",
-    "서던컴퍼니": "SO",
-    "브리스톨마이어스스퀴브": "BMY",
-    "bms": "BMY",
     "아리스타네트웍스": "ANET",
-    "아리스타": "ANET",
-    "암페놀": "APH",
-    "콜게이트팜올리브": "CL",
-    "인터컨티넨탈익스체인지": "ICE",
-    "알트리아": "MO",
-    "조에티스": "ZTS",
-    "맥케슨": "MCK",
-    "cvs헬스": "CVS",
-    "cvs": "CVS",
-    "듀크에너지": "DUK",
-    "웨이스트매니지먼트": "WM",
-    "트레인테크놀로지스": "TT",
-    "트레인": "TT",
-    "트랜스다임": "TDG",
-    "이퀴닉스": "EQIX",
-    "kkr": "KKR",
-    "프리포트맥모란": "FCX",
-    "셔윈윌리엄스": "SHW",
-    "eog리소시스": "EOG",
-    "cme그룹": "CME",
-    "nxp반도체": "NXPI",
-    "nxp": "NXPI",
-    "벡톤디킨슨": "BDX",
-    "컨스털레이션에너지": "CEG",
-    "타겟": "TGT",
-    "제너럴다이내믹스": "GD",
-    "무디스": "MCO",
-    "에어비앤비": "ABNB",
-    "hca헬스케어": "HCA",
-    "hca": "HCA",
-    "일리노이툴웍스": "ITW",
-    "csx": "CSX",
-    "슐럼버거": "SLB",
-    "파커하니핀": "PH",
-    "에이온": "AON",
-    "모토로라솔루션스": "MSI",
-    "오라일리": "ORLY",
     "페이팔": "PYPL",
-    "이콜랩": "ECL",
-    "us뱅코프": "USB",
-    "에머슨일렉트릭": "EMR",
-    "에머슨": "EMR",
-    "신타스": "CTAS",
-    "웰타워": "WELL",
-    "pnc금융": "PNC",
-    "마라톤페트롤리엄": "MPC",
-    "에어프로덕츠": "APD",
-    "노스롭그루먼": "NOC",
-    "로퍼테크놀로지스": "ROP",
-    "필립스66": "PSX",
 }
 
 SECTOR_ETFS = {
@@ -310,6 +168,7 @@ REGION_ETFS = {
     "EWJ": "일본(EWJ)",
     "EZU": "유로존(EZU)",
 }
+
 
 def _extract_close_series(df: pd.DataFrame, sym: str) -> pd.Series:
     if df is None or df.empty:
@@ -330,6 +189,7 @@ def _extract_close_series(df: pd.DataFrame, sym: str) -> pd.Series:
     if "Close" in df.columns:
         return df["Close"].dropna()
     return pd.Series(dtype=float)
+
 
 @st.cache_data(ttl=86400)
 def resolve_ticker(raw_input: str) -> str:
@@ -359,6 +219,7 @@ def resolve_ticker(raw_input: str) -> str:
 
     return q.upper()
 
+
 def _safe_float(val):
     if val is None:
         return None
@@ -371,6 +232,7 @@ def _safe_float(val):
     except Exception:
         return None
 
+
 def _safe_signed_float(val):
     if val is None:
         return None
@@ -382,6 +244,7 @@ def _safe_signed_float(val):
         return f if math.isfinite(f) else None
     except Exception:
         return None
+
 
 def _fetch_us_extended_estimate(tk: yf.Ticker, info: dict, regular_price: float, kst_dt: datetime):
     post_p = _safe_float(info.get("postMarketPrice"))
@@ -399,7 +262,6 @@ def _fetch_us_extended_estimate(tk: yf.Ticker, info: dict, regular_price: float,
         intraday_last = None
 
     is_evening_or_night = (kst_dt.hour >= 17) or (kst_dt.hour < 9)
-
     cand_price = None
     label = "시간외 추정"
 
@@ -425,34 +287,24 @@ def _fetch_us_extended_estimate(tk: yf.Ticker, info: dict, regular_price: float,
 
     diff = cand_price - regular_price
     pct = (diff / regular_price) * 100.0
-    return {
-        "label": label,
-        "price": cand_price,
-        "diff": diff,
-        "pct": pct,
-    }
+    return {"label": label, "price": cand_price, "diff": diff, "pct": pct}
+
 
 def _extract_kr_extended_estimate(tk: yf.Ticker, info: dict, kis_price: dict | None, regular_price: float, kst_dt: datetime):
     if regular_price <= 0:
         return None
 
     if kis_price:
-        candidate_keys = [
+        for k, lbl in [
             ("ovtm_untp_prpr", "시간외 단일가"),
             ("antc_cntg_prpr", "예상 체결가"),
             ("stck_prpr", "KIS 장후/시간외가"),
-        ]
-        for k, lbl in candidate_keys:
+        ]:
             v = _safe_float(kis_price.get(k))
             if v is not None and abs(v - regular_price) >= 1.0:
                 diff = v - regular_price
                 pct = (diff / regular_price) * 100.0
-                return {
-                    "label": lbl,
-                    "price": v,
-                    "diff": diff,
-                    "pct": pct,
-                }
+                return {"label": lbl, "price": v, "diff": diff, "pct": pct}
 
     after_kr_regular = (kst_dt.hour > 15) or (kst_dt.hour == 15 and kst_dt.minute >= 30) or (kst_dt.hour < 9)
     if after_kr_regular:
@@ -473,14 +325,10 @@ def _extract_kr_extended_estimate(tk: yf.Ticker, info: dict, kis_price: dict | N
             if v is not None and abs(v - regular_price) >= 1.0:
                 diff = v - regular_price
                 pct = (diff / regular_price) * 100.0
-                return {
-                    "label": lbl,
-                    "price": v,
-                    "diff": diff,
-                    "pct": pct,
-                }
+                return {"label": lbl, "price": v, "diff": diff, "pct": pct}
 
     return None
+
 
 @st.cache_data(ttl=180)
 def fetch_vix_bonds_and_fx():
@@ -510,9 +358,11 @@ def fetch_vix_bonds_and_fx():
 
     out["spread_10y_3m"] = (
         out["US10Y"]["val"] - out["US3M"]["val"]
-        if (out.get("US10Y") and out.get("US3M")) else None
+        if (out.get("US10Y") and out.get("US3M"))
+        else None
     )
     return out
+
 
 @st.cache_data(ttl=180)
 def fetch_vix_history(period: str = "6mo") -> pd.Series:
@@ -524,6 +374,7 @@ def fetch_vix_history(period: str = "6mo") -> pd.Series:
         pass
     return pd.Series(dtype=float)
 
+
 def _rating_from_score(score: int) -> tuple[str, str]:
     if score < 25:
         return "EXTREME FEAR", "#dc2626"
@@ -534,6 +385,7 @@ def _rating_from_score(score: int) -> tuple[str, str]:
     if score <= 75:
         return "GREED", "#65a30d"
     return "EXTREME GREED", "#16a34a"
+
 
 @st.cache_data(ttl=300)
 def fetch_cnn_fear_and_greed(vix_val: float | None = None, vix_series: pd.Series | None = None) -> dict:
@@ -553,8 +405,7 @@ def fetch_cnn_fear_and_greed(vix_val: float | None = None, vix_series: pd.Series
             fg = data.get("fear_and_greed") or {}
             raw_score = fg.get("score")
             if raw_score is not None:
-                score = int(round(float(raw_score)))
-                score = max(0, min(100, score))
+                score = max(0, min(100, int(round(float(raw_score)))))
                 rating_raw = str(fg.get("rating") or "").strip().upper()
                 if not rating_raw:
                     rating_raw, _ = _rating_from_score(score)
@@ -588,10 +439,12 @@ def fetch_cnn_fear_and_greed(vix_val: float | None = None, vix_series: pd.Series
         "source": "VIX 추정 폴백",
     }
 
+
 def _polar_xy(cx: float, cy: float, r: float, score: float) -> tuple[float, float]:
     deg = 180.0 - (max(0.0, min(100.0, score)) / 100.0) * 180.0
     rad = math.radians(deg)
     return cx + r * math.cos(rad), cy - r * math.sin(rad)
+
 
 def _arc_segment_path(cx: float, cy: float, r: float, s0: float, s1: float) -> str:
     x0, y0 = _polar_xy(cx, cy, r, s0)
@@ -600,6 +453,7 @@ def _arc_segment_path(cx: float, cy: float, r: float, s0: float, s1: float) -> s
     large_arc = 1 if sweep_deg > 180.0 else 0
     sweep_flag = 1 if s1 >= s0 else 0
     return f"M {x0:.2f} {y0:.2f} A {r:.2f} {r:.2f} 0 {large_arc} {sweep_flag} {x1:.2f} {y1:.2f}"
+
 
 def build_cnn_fear_greed_html(fg_data: dict) -> str:
     score = int(fg_data.get("score", 50))
@@ -628,7 +482,6 @@ def build_cnn_fear_greed_html(fg_data: dict) -> str:
         )
 
     nx, ny = _polar_xy(cx, cy, r - 12.0, float(score))
-
     tick_labels = []
     for t_val in [0, 25, 50, 75, 100]:
         tx, ty = _polar_xy(cx, cy, r + 24.0, float(t_val))
@@ -659,26 +512,31 @@ def build_cnn_fear_greed_html(fg_data: dict) -> str:
         f'</div>'
     )
 
+
 def build_vix_chart(vix_series: pd.Series) -> go.Figure:
     fig = go.Figure()
     if vix_series is not None and not vix_series.empty:
         ma20_vix = vix_series.rolling(20).mean()
-        fig.add_trace(go.Scatter(
-            x=vix_series.index,
-            y=vix_series,
-            name="CBOE VIX",
-            line=dict(color="#dc2626", width=2.3),
-            fill="tozeroy",
-            fillcolor="rgba(220, 38, 38, 0.08)",
-            hovertemplate="%{x|%Y-%m-%d}<br>VIX: %{y:.2f}<extra></extra>"
-        ))
-        fig.add_trace(go.Scatter(
-            x=vix_series.index,
-            y=ma20_vix,
-            name="VIX 20일선",
-            line=dict(color="#4f46e5", width=1.4, dash="dash"),
-            hovertemplate="%{x|%Y-%m-%d}<br>20일 평균: %{y:.2f}<extra></extra>"
-        ))
+        fig.add_trace(
+            go.Scatter(
+                x=vix_series.index,
+                y=vix_series,
+                name="CBOE VIX",
+                line=dict(color="#dc2626", width=2.3),
+                fill="tozeroy",
+                fillcolor="rgba(220, 38, 38, 0.08)",
+                hovertemplate="%{x|%Y-%m-%d}<br>VIX: %{y:.2f}<extra></extra>",
+            )
+        )
+        fig.add_trace(
+            go.Scatter(
+                x=vix_series.index,
+                y=ma20_vix,
+                name="VIX 20일선",
+                line=dict(color="#4f46e5", width=1.4, dash="dash"),
+                hovertemplate="%{x|%Y-%m-%d}<br>20일 평균: %{y:.2f}<extra></extra>",
+            )
+        )
         fig.add_hline(y=20, line_dash="dot", line_color="#d97706", annotation_text="경계(20)", annotation_position="top left")
         fig.add_hline(y=30, line_dash="dot", line_color="#991b1b", annotation_text="공포(30)", annotation_position="top left")
 
@@ -691,9 +549,10 @@ def build_vix_chart(vix_series: pd.Series) -> go.Figure:
         legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="left", x=0),
         xaxis=dict(showgrid=False),
         yaxis=dict(showgrid=True, gridcolor="#e2e8f0"),
-        hovermode="x unified"
+        hovermode="x unified",
     )
     return fig
+
 
 def compute_stoch_rsi(close: pd.Series, rsi_len=14, stoch_len=14, smooth_k=3) -> float:
     delta = close.diff()
@@ -707,6 +566,7 @@ def compute_stoch_rsi(close: pd.Series, rsi_len=14, stoch_len=14, smooth_k=3) ->
     k_line = stoch.rolling(smooth_k).mean()
     val = k_line.iloc[-1]
     return float(val) if pd.notna(val) else 50.0
+
 
 def build_technical_signals(close: pd.Series, ma20: float, ma60: float, low_52w: float):
     curr = float(close.iloc[-1])
@@ -760,10 +620,37 @@ def build_technical_signals(close: pd.Series, ma20: float, ma60: float, low_52w:
         "signal_desc": signal_desc,
     }
 
+
 def _clamp_score(val: float) -> int:
     return int(max(15, min(95, round(val))))
 
-def compute_quant_scores(market_data: dict, vix_bonds: dict, kis_flow, per_val, pbr_val, horizon: str) -> tuple[dict, int, str, str, str]:
+
+@st.cache_data(ttl=900)
+def fetch_finnhub_recommendations(ticker: str, finnhub_key: str) -> list[dict]:
+    api_key = (finnhub_key or "").strip()
+    if not api_key or ticker.endswith((".KS", ".KQ")):
+        return []
+    try:
+        url = f"https://finnhub.io/api/v1/stock/recommendation?symbol={quote(ticker)}&token={quote(api_key)}"
+        resp = requests.get(url, timeout=4.0)
+        if resp.status_code == 200:
+            data = resp.json()
+            if isinstance(data, list) and data:
+                return data[:6]
+    except Exception:
+        pass
+    return []
+
+
+def compute_quant_scores(
+    market_data: dict,
+    vix_bonds: dict,
+    kis_flow,
+    per_val,
+    pbr_val,
+    horizon: str,
+    fh_recs: list[dict] | None = None,
+) -> tuple[dict, int, str, str, str]:
     tech = market_data["tech"]
     price = float(market_data["price"])
     ma20 = float(market_data["ma20"])
@@ -814,27 +701,45 @@ def compute_quant_scores(market_data: dict, vix_bonds: dict, kis_flow, per_val, 
             flow_sc -= 2.0
 
     ib_sc = 72.0
+    if fh_recs:
+        latest = fh_recs[0]
+        sb = int(latest.get("strongBuy") or 0)
+        b = int(latest.get("buy") or 0)
+        h = int(latest.get("hold") or 0)
+        s = int(latest.get("sell") or 0)
+        ss = int(latest.get("strongSell") or 0)
+        tot_r = sb + b + h + s + ss
+        if tot_r > 0:
+            buy_ratio = (sb + b) / tot_r
+            sell_ratio = (s + ss) / tot_r
+            if buy_ratio >= 0.75:
+                ib_sc += 10.0
+            elif buy_ratio >= 0.55:
+                ib_sc += 5.0
+            elif sell_ratio >= 0.30:
+                ib_sc -= 8.0
+
     target_mean = market_data.get("target_mean")
     if target_mean and price > 0:
         upside = (float(target_mean) / price - 1.0) * 100.0
         if upside >= 25:
-            ib_sc += 11.0
+            ib_sc += 8.0
         elif upside >= 12:
-            ib_sc += 6.0
+            ib_sc += 5.0
         elif upside >= 0:
             ib_sc += 2.0
         elif upside <= -15:
-            ib_sc -= 9.0
+            ib_sc -= 8.0
         else:
-            ib_sc -= 4.0
+            ib_sc -= 3.0
 
     rec_key = str(market_data.get("rec_key") or "").lower()
     if "strong_buy" in rec_key:
-        ib_sc += 6.0
-    elif "buy" in rec_key:
         ib_sc += 4.0
+    elif "buy" in rec_key:
+        ib_sc += 2.0
     elif "underperform" in rec_key or "sell" in rec_key:
-        ib_sc -= 7.0
+        ib_sc -= 6.0
 
     macro_sc = 70.0
     us10_obj = vix_bonds.get("US10Y") if vix_bonds else None
@@ -950,6 +855,7 @@ def compute_quant_scores(market_data: dict, vix_bonds: dict, kis_flow, per_val, 
     )
     return scores, total_score, stance, thesis, risk
 
+
 @st.cache_data(ttl=1800)
 def fetch_global_flows():
     all_map = {**SECTOR_ETFS, **REGION_ETFS}
@@ -993,22 +899,25 @@ def fetch_global_flows():
         else:
             flow_status = "중립·순환 관망"
 
-        rows.append({
-            "구분": grp,
-            "ETF": label,
-            "1개월 수익": f"{ret_1m:+.2f}%",
-            "3개월 수익": f"{ret_3m:+.2f}%",
-            "20일선 괴리": f"{vs_ma20:+.2f}%",
-            "동향 판단": flow_status,
-            "_sort": ret_1m,
-        })
+        rows.append(
+            {
+                "구분": grp,
+                "ETF": label,
+                "1개월 수익": f"{ret_1m:+.2f}%",
+                "3개월 수익": f"{ret_3m:+.2f}%",
+                "20일선 괴리": f"{vs_ma20:+.2f}%",
+                "동향 판단": flow_status,
+                "_sort": ret_1m,
+            }
+        )
 
     if not rows:
         return pd.DataFrame()
     return pd.DataFrame(rows).sort_values(by="_sort", ascending=False).drop(columns=["_sort"])
 
+
 @st.cache_data(ttl=1800)
-def fetch_korean_news_rss(query: str, limit: int = 5):
+def fetch_korean_news_rss(query: str, limit: int = 8) -> list[str]:
     try:
         url = f"https://news.google.com/rss/search?q={quote(query)}&hl=ko&gl=KR&ceid=KR:ko"
         res = requests.get(url, timeout=2.5)
@@ -1022,8 +931,62 @@ def fetch_korean_news_rss(query: str, limit: int = 5):
     except Exception:
         return []
 
+
+@st.cache_data(ttl=900)
+def fetch_finnhub_news(ticker: str, finnhub_key: str, limit: int = 8) -> list[str]:
+    api_key = (finnhub_key or "").strip()
+    if not api_key or ticker.endswith((".KS", ".KQ")):
+        return []
+    end_d = now_kst().strftime("%Y-%m-%d")
+    start_d = (now_kst() - timedelta(days=7)).strftime("%Y-%m-%d")
+    try:
+        url = (
+            f"https://finnhub.io/api/v1/company-news"
+            f"?symbol={quote(ticker)}&from={start_d}&to={end_d}&token={quote(api_key)}"
+        )
+        resp = requests.get(url, timeout=4.0)
+        if resp.status_code == 200:
+            arr = resp.json()
+            if isinstance(arr, list):
+                out = []
+                for item in arr[:limit]:
+                    hl = str(item.get("headline") or "").strip()
+                    src = str(item.get("source") or "").strip()
+                    if hl:
+                        out.append(f"[{src}] {hl}" if src else hl)
+                return out
+    except Exception:
+        pass
+    return []
+
+
+def classify_headlines_pos_neg(headlines: list[str]) -> tuple[list[str], list[str]]:
+    pos_kw = [
+        "상승", "급등", "호재", "돌파", "신고가", "흑자", "실적 개선", "수주", "확대", "매수",
+        "surge", "soar", "jump", "rally", "beat", "upgrade", "bullish", "record", "gain", "growth",
+    ]
+    neg_kw = [
+        "하락", "급락", "악재", "이탈", "신저가", "적자", "실적 부진", "감소", "축소", "리콜", "소송", "관세", "우려", "매도",
+        "drop", "plunge", "fall", "miss", "downgrade", "bearish", "loss", "cut", "lawsuit", "tariff", "risk", "warn",
+    ]
+    pos_list, neg_list = [], []
+    for h in headlines:
+        low = h.lower()
+        p_hit = any(k in low for k in pos_kw)
+        n_hit = any(k in low for k in neg_kw)
+        if p_hit and not n_hit:
+            pos_list.append(h)
+        elif n_hit and not p_hit:
+            neg_list.append(h)
+        elif p_hit:
+            pos_list.append(h)
+        elif n_hit:
+            neg_list.append(h)
+    return pos_list[:5], neg_list[:5]
+
+
 @st.cache_data(ttl=120)
-def fetch_real_market_data(ticker: str, display_query: str):
+def fetch_real_market_data(ticker: str, display_query: str, finnhub_key: str = ""):
     tk = yf.Ticker(ticker)
     hist = tk.history(period="6mo")
     if hist.empty and ticker.endswith(".KS"):
@@ -1057,8 +1020,12 @@ def fetch_real_market_data(ticker: str, display_query: str):
     kst_dt = now_kst()
     ext_est = None if is_kr else _fetch_us_extended_estimate(tk, info, curr_price, kst_dt)
 
-    search_kw = display_query if is_kr else f"{ticker} stock"
-    headlines = fetch_korean_news_rss(search_kw, limit=6)
+    if is_kr:
+        headlines = fetch_korean_news_rss(display_query, limit=8)
+    else:
+        fh_news = fetch_finnhub_news(ticker, finnhub_key, limit=8)
+        headlines = fh_news if fh_news else fetch_korean_news_rss(f"{ticker} stock", limit=8)
+
     tech = build_technical_signals(close, ma20, ma60, low_52w)
 
     return {
@@ -1091,9 +1058,10 @@ def fetch_real_market_data(ticker: str, display_query: str):
         "inst_held": info.get("heldPercentInstitutions"),
         "short_ratio": info.get("shortRatio"),
         "hist": hist,
-        "headlines": headlines[:6],
+        "headlines": headlines[:8],
         "tech": tech,
     }
+
 
 @st.cache_data(ttl=3600, show_spinner=False)
 def _get_kis_access_token(app_key: str, app_secret: str) -> tuple[str | None, str | None]:
@@ -1107,7 +1075,7 @@ def _get_kis_access_token(app_key: str, app_secret: str) -> tuple[str | None, st
         token_res = requests.post(
             f"{base}/oauth2/tokenP",
             json={"grant_type": "client_credentials", "appkey": app_key, "appsecret": app_secret},
-            timeout=4
+            timeout=4,
         ).json()
         access_token = token_res.get("access_token")
         if not access_token:
@@ -1115,6 +1083,7 @@ def _get_kis_access_token(app_key: str, app_secret: str) -> tuple[str | None, st
         return access_token, None
     except Exception as e:
         return None, f"한투 토큰 통신 오류: {e}"
+
 
 def _request_kis_quotations(code: str, access_token: str, app_key: str, app_secret: str):
     base = "https://openapi.koreainvestment.com:9443"
@@ -1129,16 +1098,21 @@ def _request_kis_quotations(code: str, access_token: str, app_key: str, app_secr
     h_inv = {**common_headers, "tr_id": "FHKST01010900"}
     res_inv = requests.get(
         f"{base}/uapi/domestic-stock/v1/quotations/inquire-investor",
-        headers=h_inv, params=params, timeout=4
+        headers=h_inv,
+        params=params,
+        timeout=4,
     ).json()
 
     h_prc = {**common_headers, "tr_id": "FHKST01010100"}
     res_prc = requests.get(
         f"{base}/uapi/domestic-stock/v1/quotations/inquire-price",
-        headers=h_prc, params=params, timeout=4
+        headers=h_prc,
+        params=params,
+        timeout=4,
     ).json()
 
     return res_inv, res_prc
+
 
 @st.cache_data(ttl=30, show_spinner=False)
 def fetch_kis_full_data(ticker: str, app_key: str, app_secret: str):
@@ -1169,96 +1143,6 @@ def fetch_kis_full_data(ticker: str, app_key: str, app_secret: str):
     except Exception as e:
         return None, None, f"한투 API 통신 오류: {e}"
 
-@st.cache_data(ttl=3600)
-def generate_ai_deep_dive(ticker: str, name: str, price: float, currency: str, chg_pct: float,
-                          per, pbr, usdkrw, vix_snap: dict, tech: dict, headlines: tuple, horizon: str, gemini_key: str):
-    gemini_key = (gemini_key or "").strip()
-    if not gemini_key:
-        return None, "Gemini API Key가 입력되지 않았습니다."
-
-    kst_str = now_kst().strftime("%Y-%m-%d %H:%M KST")
-    vix_val = vix_snap["VIX"]["val"] if (vix_snap and vix_snap.get("VIX")) else None
-    us10y_val = vix_snap["US10Y"]["val"] if (vix_snap and vix_snap.get("US10Y")) else None
-
-    prompt = f"""
-    현재 기준 시각은 {kst_str}이다. '{name} ({ticker})' 종목을 분석해 줘. 투자 시계는 '{horizon}'이다.
-    [시장·변동성·금리 데이터]
-    - 현재가: {price:,.2f} {currency} (전일비 {chg_pct:+.2f}%)
-    - VIX 지수: {vix_val}, 미국 10년물 국채금리: {us10y_val}%, 원/달러 환율: {usdkrw}
-    - PER: {per}, PBR: {pbr}
-    - Z-Score(20일): {tech.get('z_score'):.2f}, StochRSI(14,3,14): {tech.get('stoch_rsi'):.1f}
-    - 볼린저밴드(20,2): 하단 {tech.get('bb_lower'):,.2f} / 중심 {tech.get('bb_mid'):,.2f} / 상단 {tech.get('bb_upper'):,.2f}
-    - 최근 수집 뉴스: {list(headlines)}
-
-    구글 검색을 활용해 아래 항목을 구체적이고 심층적으로 작성해 줘:
-    1) VIX 및 미국/글로벌 채권금리·신용스프레드가 주식시장과 해당 종목에 미치는 영향
-    2) 외국인이 미국·해외 주식시장에서 어느 지역과 업종에 돈을 넣고 빼는지
-    3) 해외 주요 IB(골드만삭스, 모건스탠리, JP모건, UBS 등)의 최근 투자의견 변화, 목표주가 컨센서스, 밸류에이션·실적 근거, 기관 체크포인트
-    4) 거시(Macro) 및 미시(Micro) 핵심 요점
-
-    반드시 아래 JSON 형식으로만 한국어로 답변해 줘. 다른 텍스트나 마크다운은 쓰지 마.
-
-    {{
-      "total_score": 75,
-      "stance_label": "분할 매수 유효",
-      "scores": {{
-        "flow": 76,
-        "ib": 78,
-        "macro": 68,
-        "micro": 76
-      }},
-      "core_thesis": "핵심 상승 동력 2문장 요약",
-      "key_risk": "핵심 경계 리스크 2문장 요약",
-      "vix_bond_summary": "VIX 지수 수준과 미 국채금리/장단기 스프레드·크레딧 흐름이 위험자산 선호도에 미치는 영향 상세 해설 (3~4문장)",
-      "flow_badge": "외국인 수급·업종 로테이션 핵심 요약",
-      "foreign_flow_detail": "종목 수급뿐 아니라 외국인이 미국·해외 시장에서 어느 업종·지역에 자금을 넣고 빼는지 상세 해설 (4문장)",
-      "ib_target_summary": "주요 해외 IB 평균 목표가, 투자의견 분포 및 최근 상향/하향 동향 요약",
-      "ib_rating_shift": "최근 해외 IB 투자의견 및 목표가 리비전 변화 요약 (2~3문장)",
-      "ib_valuation_driver": "해외 IB가 주목하는 밸류에이션 적정성과 실적/마진 핵심 동인 (3~4문장)",
-      "ib_watchlist": "기관 투자자 관점에서 앞으로 확인할 핵심 촉매 및 리스크 변수 (2~3문장)",
-      "macro_micro": "거시 환경(금리·환율·경기)과 미시 펀더멘털(실적·수요·경쟁력) 요약 (3~4문장)",
-      "positive_news": ["긍정적 촉매 1", "긍정적 촉매 2", "긍정적 촉매 3"],
-      "negative_news": ["부정적 리스크 1", "부정적 리스크 2", "부정적 리스크 3"],
-      "scenarios": {{
-        "bull": "강세 시나리오 조건 및 목표 구간",
-        "base": "기본 시나리오 조건 및 대응 전략",
-        "bear": "약세 시나리오 및 리스크 관리 기준"
-      }}
-    }}
-    """
-
-    client = genai.Client(
-        api_key=gemini_key,
-        http_options={"api_version": "v1beta"}
-    )
-    models_to_try = ["gemini-3.8-flash", "gemini-2.5-flash"]
-    last_err = ""
-
-    for model_name in models_to_try:
-        for attempt in range(2):
-            try:
-                resp = client.models.generate_content(
-                    model=model_name,
-                    contents=prompt,
-                    config=types.GenerateContentConfig(
-                        tools=[{"google_search": {}}],
-                        temperature=0.2,
-                    ),
-                )
-                raw_text = (resp.text or "").strip()
-                match = re.search(r"\{.*\}", raw_text, re.DOTALL)
-                if not match:
-                    return None, f"AI 응답 파싱 실패: {raw_text[:200]}"
-                parsed = json.loads(match.group(0))
-                return parsed, None
-            except Exception as e:
-                last_err = str(e)
-                if "503" in last_err or "UNAVAILABLE" in last_err:
-                    time.sleep(1.2 * (attempt + 1))
-                    continue
-                break
-
-    return None, f"Gemini API 호출 오류: {last_err}"
 
 def build_price_chart(data: dict) -> go.Figure:
     hist = data["hist"]
@@ -1267,30 +1151,51 @@ def build_price_chart(data: dict) -> go.Figure:
     hover_tpl = "%{x|%Y-%m-%d}<br>종가: %{y:" + fmt + "} " + data["currency"] + "<extra></extra>"
     fig = go.Figure()
 
-    fig.add_trace(go.Scatter(
-        x=hist.index, y=tech["bb_upper_s"], name="볼린저 상단(+2σ)",
-        line=dict(color="rgba(148, 163, 184, 0.55)", width=1.1, dash="dot"),
-        hoverinfo="skip"
-    ))
-    fig.add_trace(go.Scatter(
-        x=hist.index, y=tech["bb_lower_s"], name="볼린저 하단(-2σ)",
-        line=dict(color="rgba(148, 163, 184, 0.55)", width=1.1, dash="dot"),
-        fill="tonexty", fillcolor="rgba(148, 163, 184, 0.10)",
-        hoverinfo="skip"
-    ))
-    fig.add_trace(go.Scatter(
-        x=hist.index, y=hist["Close"], name="종가",
-        line=dict(color="#4f46e5", width=2.4),
-        hovertemplate=hover_tpl
-    ))
-    fig.add_trace(go.Scatter(
-        x=hist.index, y=data["ma20_series"], name="20일선",
-        line=dict(color="#f59e0b", width=1.5, dash="dash")
-    ))
-    fig.add_trace(go.Scatter(
-        x=hist.index, y=data["ma60_series"], name="60일선",
-        line=dict(color="#10b981", width=1.5, dash="dashdot")
-    ))
+    fig.add_trace(
+        go.Scatter(
+            x=hist.index,
+            y=tech["bb_upper_s"],
+            name="볼린저 상단(+2σ)",
+            line=dict(color="rgba(148, 163, 184, 0.55)", width=1.1, dash="dot"),
+            hoverinfo="skip",
+        )
+    )
+    fig.add_trace(
+        go.Scatter(
+            x=hist.index,
+            y=tech["bb_lower_s"],
+            name="볼린저 하단(-2σ)",
+            line=dict(color="rgba(148, 163, 184, 0.55)", width=1.1, dash="dot"),
+            fill="tonexty",
+            fillcolor="rgba(148, 163, 184, 0.10)",
+            hoverinfo="skip",
+        )
+    )
+    fig.add_trace(
+        go.Scatter(
+            x=hist.index,
+            y=hist["Close"],
+            name="종가",
+            line=dict(color="#4f46e5", width=2.4),
+            hovertemplate=hover_tpl,
+        )
+    )
+    fig.add_trace(
+        go.Scatter(
+            x=hist.index,
+            y=data["ma20_series"],
+            name="20일선",
+            line=dict(color="#f59e0b", width=1.5, dash="dash"),
+        )
+    )
+    fig.add_trace(
+        go.Scatter(
+            x=hist.index,
+            y=data["ma60_series"],
+            name="60일선",
+            line=dict(color="#10b981", width=1.5, dash="dashdot"),
+        )
+    )
 
     fig.update_layout(
         template="plotly_white",
@@ -1301,19 +1206,46 @@ def build_price_chart(data: dict) -> go.Figure:
         legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="left", x=0),
         xaxis=dict(showgrid=False),
         yaxis=dict(showgrid=True, gridcolor="#e2e8f0"),
-        hovermode="x unified"
+        hovermode="x unified",
     )
     return fig
 
-default_gemini = get_secret_or_env("GEMINI_API_KEY")
+
+def build_ib_recs_chart(fh_recs: list[dict]) -> go.Figure:
+    rows = list(reversed(fh_recs))
+    periods = [str(r.get("period", "")) for r in rows]
+    series_spec = [
+        ("strongBuy", "Strong Buy", "#15803d"),
+        ("buy", "Buy", "#22c55e"),
+        ("hold", "Hold", "#f59e0b"),
+        ("sell", "Sell", "#f97316"),
+        ("strongSell", "Strong Sell", "#dc2626"),
+    ]
+    fig = go.Figure()
+    for key, lbl, col in series_spec:
+        vals = [int(r.get(key) or 0) for r in rows]
+        fig.add_trace(go.Bar(name=lbl, x=periods, y=vals, marker_color=col))
+    fig.update_layout(
+        barmode="stack",
+        template="plotly_white",
+        paper_bgcolor="#ffffff",
+        plot_bgcolor="#f8fafc",
+        margin=dict(l=12, r=12, t=24, b=12),
+        height=270,
+        legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="left", x=0),
+    )
+    return fig
+
+
+default_finnhub = get_secret_or_env("FINNHUB_API_KEY")
 default_kis_key = get_secret_or_env("KIS_APP_KEY")
 default_kis_secret = get_secret_or_env("KIS_APP_SECRET")
 
 with st.sidebar:
     st.markdown("### 🔑 API 키 설정")
-    if default_gemini and default_kis_key and default_kis_secret:
+    if default_finnhub or (default_kis_key and default_kis_secret):
         st.success("Secrets 키가 자동 연결되었습니다.")
-    gemini_key = st.text_input("Gemini API Key", value=default_gemini, type="password")
+    finnhub_key = st.text_input("Finnhub API Key (무료)", value=default_finnhub, type="password")
     kis_key = st.text_input("KIS APP KEY", value=default_kis_key, type="password")
     kis_secret = st.text_input("KIS APP SECRET", value=default_kis_secret, type="password")
 
@@ -1324,34 +1256,39 @@ top_nav_html = (
     f'<div class="top-nav">'
     f'<div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">'
     f'<span class="brand-title">📊 Skylit Stock Intelligence</span>'
-    f'<span class="live-pill">● LIVE QUANT & MACRO</span>'
-    f'<span style="font-size:0.78rem; color:#94a3b8;">CNN 공포탐욕·VIX·채권·글로벌 수급 · 해외 IB 상세 · 거시/미시 지표 · 기술적 매수/매도</span>'
+    f'<span class="live-pill">● FINNHUB · KIS · QUANT</span>'
+    f'<span style="font-size:0.78rem; color:#94a3b8;">CNN 공포탐욕·VIX·채권·글로벌 수급 · Finnhub IB 등급 · 거시/미시 지표 · 기술적 타점</span>'
     f'</div>'
     f'<div class="meta-pill">기준: {kst_now}</div>'
     f'</div>'
 )
 st.markdown(top_nav_html, unsafe_allow_html=True)
 
-s1, s2, s3, s4 = st.columns([3.0, 1.3, 1.0, 1.2])
+s1, s2, s3 = st.columns([3.4, 1.3, 1.2])
 with s1:
-    user_query = st.text_input("종목 검색", value="삼성전자", label_visibility="collapsed", placeholder="한글 종목명 또는 티커 입력 (예: 삼성전자, 스페이스엑스, SPCX, 엔비디아, NVDA)")
+    user_query = st.text_input(
+        "종목 검색",
+        value="삼성전자",
+        label_visibility="collapsed",
+        placeholder="한글 종목명 또는 티커 입력 (예: 삼성전자, 엔비디아, NVDA, 아마존, AMZN)",
+    )
 with s2:
     horizon = st.selectbox("투자 시계", ["단기 (1~4주)", "중기 (1~6개월)", "장기 (1년+)"], label_visibility="collapsed")
 with s3:
     quick_btn = st.button("빠른 시세 조회", type="primary", use_container_width=True)
-with s4:
-    run_ai_btn = st.button("AI 심층 리포트", use_container_width=True)
 
 if quick_btn:
     fetch_real_market_data.clear()
     fetch_kis_full_data.clear()
+    fetch_finnhub_recommendations.clear()
+    fetch_finnhub_news.clear()
 
 ticker = resolve_ticker(user_query)
 
-with st.spinner("실시간 시세·CNN 공포탐욕·VIX·채권·수급 지표 불러오는 중..."):
-    market_data = fetch_real_market_data(ticker, user_query.strip())
+with st.spinner("실시간 시세·Finnhub IB/뉴스·KIS 수급·VIX·채권 지표 불러오는 중..."):
+    market_data = fetch_real_market_data(ticker, user_query.strip(), finnhub_key)
     if not market_data:
-        st.error(f"'{user_query}'({ticker}) 데이터를 찾지 못했습니다. 정확한 종목명 또는 영문 티커(예: SPCX, AMZN, NVDA, 005930)를 입력해 주세요.")
+        st.error(f"'{user_query}'({ticker}) 데이터를 찾지 못했습니다. 정확한 종목명 또는 영문 티커(예: AMZN, NVDA, 005930)를 입력해 주세요.")
         st.stop()
 
     vix_bonds = fetch_vix_bonds_and_fx()
@@ -1360,6 +1297,7 @@ with st.spinner("실시간 시세·CNN 공포탐욕·VIX·채권·수급 지표 
     cnn_fg = fetch_cnn_fear_and_greed(vix_now_num, vix_series)
     usdkrw = vix_bonds["USDKRW"]["val"] if vix_bonds.get("USDKRW") else None
     kis_flow, kis_price, kis_err = fetch_kis_full_data(market_data["ticker"], kis_key, kis_secret)
+    fh_recs = fetch_finnhub_recommendations(market_data["ticker"], finnhub_key)
     df_global = fetch_global_flows()
 
 kis_curr = _safe_float(kis_price.get("stck_prpr")) if kis_price else None
@@ -1378,10 +1316,7 @@ if market_data["is_kr"] and kis_curr is not None and (kst_now_dt.hour >= 9):
 
 ext_est = market_data.get("ext_est")
 if market_data["is_kr"]:
-    is_kr_regular_hours = (
-        (9 <= kst_now_dt.hour < 15)
-        or (kst_now_dt.hour == 15 and kst_now_dt.minute < 30)
-    )
+    is_kr_regular_hours = (9 <= kst_now_dt.hour < 15) or (kst_now_dt.hour == 15 and kst_now_dt.minute < 30)
     if kis_curr is not None and is_kr_regular_hours:
         ext_est = None
     else:
@@ -1398,24 +1333,6 @@ pbr_val = float(kis_price["pbr"]) if (kis_price and kis_price.get("pbr")) else m
 eps_val = kis_price.get("eps") if kis_price else None
 frgn_rate = kis_price.get("hts_frgn_ehrt") if kis_price else None
 tech = market_data["tech"]
-
-ai_cache_key = f"{market_data['ticker']}_{horizon}"
-if "ai_reports" not in st.session_state:
-    st.session_state["ai_reports"] = {}
-
-if run_ai_btn and gemini_key:
-    with st.spinner("Gemini 해외 IB·글로벌 수급 심층 리포트 생성 중..."):
-        rep, err = generate_ai_deep_dive(
-            market_data["ticker"], market_data["name"], market_data["price"], market_data["currency"],
-            market_data["chg_pct"], per_val, pbr_val, usdkrw,
-            vix_bonds, tech, tuple(market_data["headlines"]), horizon, gemini_key
-        )
-        if err:
-            st.error(err)
-        elif rep:
-            st.session_state["ai_reports"][ai_cache_key] = rep
-
-ai_report = st.session_state["ai_reports"].get(ai_cache_key)
 
 if kis_err:
     st.warning(kis_err)
@@ -1435,15 +1352,9 @@ if ext_est:
         f'</div>'
     )
 
-q_scores, q_total, q_stance, q_thesis, q_risk = compute_quant_scores(
-    market_data, vix_bonds, kis_flow, per_val, pbr_val, horizon
+q_scores, total_score, stance_label, core_thesis, key_risk = compute_quant_scores(
+    market_data, vix_bonds, kis_flow, per_val, pbr_val, horizon, fh_recs
 )
-
-scores = (ai_report or {}).get("scores", q_scores)
-total_score = int((ai_report or {}).get("total_score", q_total))
-stance_label = (ai_report or {}).get("stance_label", q_stance)
-core_thesis = (ai_report or {}).get("core_thesis", q_thesis)
-key_risk = (ai_report or {}).get("key_risk", q_risk)
 
 upside_pct = ((market_data["target_mean"] / market_data["price"] - 1) * 100) if market_data.get("target_mean") else None
 if tech["z_score"] <= -1.5 and total_score >= 65:
@@ -1454,7 +1365,10 @@ else:
     cons_buy = f"반등 확인 후 20일선({market_data['ma20']:{fmt}}{unit}) 안착 또는 1차 매수가({tech['buy_1']:{fmt}}{unit}) 지지 시 소액 분할"
 
 upside_note = f" (컨센서스 목표가 여력 {upside_pct:+.1f}%)" if upside_pct is not None else ""
-cons_sell = f"1차 익절 {tech['sell_1']:{fmt}}{unit}·2차 {tech['sell_2']:{fmt}}{unit} 단계적 차익실현, 손절·관망 기준 {tech['stop_ref']:{fmt}}{unit} 이탈 시 비중 축소{upside_note}"
+cons_sell = (
+    f"1차 익절 {tech['sell_1']:{fmt}}{unit}·2차 {tech['sell_2']:{fmt}}{unit} 단계적 차익실현, "
+    f"손절·관망 기준 {tech['stop_ref']:{fmt}}{unit} 이탈 시 비중 축소{upside_note}"
+)
 
 mkt_tag = market_data["ticker"].split(".")[-1] if "." in market_data["ticker"] else "US"
 hero_left_html = (
@@ -1478,14 +1392,13 @@ hero_left_html = (
 h_left, h_right = st.columns([1.05, 1.35])
 with h_left:
     st.markdown(hero_left_html, unsafe_allow_html=True)
-
     st.write("")
     g1, g2, g3, g4 = st.columns(4)
     for col_box, lbl, sc in [
-        (g1, "수급·변동성", scores.get("flow", q_scores["flow"])),
-        (g2, "해외IB 컨센", scores.get("ib", q_scores["ib"])),
-        (g3, "거시(Macro)", scores.get("macro", q_scores["macro"])),
-        (g4, "미시(Micro)", scores.get("micro", q_scores["micro"])),
+        (g1, "수급·변동성", q_scores["flow"]),
+        (g2, "해외IB 컨센", q_scores["ib"]),
+        (g3, "거시(Macro)", q_scores["macro"]),
+        (g4, "미시(Micro)", q_scores["micro"]),
     ]:
         sc_clamped = max(10, min(100, int(sc)))
         with col_box:
@@ -1538,17 +1451,16 @@ with h_right:
 
 st.write("")
 
-if not ai_report and gemini_key:
-    st.caption("💡 종목별 퀀트 점수·시세·수급·채권·기술적 타점은 즉시 계산됩니다. 상세 해외 IB·글로벌 자금 해설이 필요하면 **AI 심층 리포트** 버튼을 누르세요.")
-
-tab1, tab2, tab3, tab4, tab5, tab6 = st.tabs([
-    "1. VIX · 채권 & 글로벌 수급",
-    "2. 종목 수급 (외국인·기관)",
-    "3. 해외 기관 분석 (상세)",
-    "4. 거시·미시 지표 상세",
-    "5. 최근 뉴스 (호재 vs 악재)",
-    "6. 기술적 매수/매도 & 시나리오"
-])
+tab1, tab2, tab3, tab4, tab5, tab6 = st.tabs(
+    [
+        "1. VIX · 채권 & 글로벌 수급",
+        "2. 종목 수급 (외국인·기관)",
+        "3. 해외 기관 분석 (Finnhub·컨센서스)",
+        "4. 거시·미시 지표 상세",
+        "5. 최근 뉴스 (호재 vs 악재)",
+        "6. 기술적 매수/매도 & 시나리오",
+    ]
+)
 
 with tab1:
     vix_d = vix_bonds.get("VIX")
@@ -1558,7 +1470,10 @@ with tab1:
     hyg_d = vix_bonds.get("HYG")
     spr_val = vix_bonds.get("spread_10y_3m")
 
-    st.markdown('<div class="sub-card"><span class="tag-chip">SENTIMENT · VOLATILITY & BONDS</span><strong style="font-size:1.05rem;">CNN 공포·탐욕 지수, VIX 및 주요 채권 지표</strong></div>', unsafe_allow_html=True)
+    st.markdown(
+        '<div class="sub-card"><span class="tag-chip">SENTIMENT · VOLATILITY & BONDS</span><strong style="font-size:1.05rem;">CNN 공포·탐욕 지수, VIX 및 주요 채권 지표</strong></div>',
+        unsafe_allow_html=True,
+    )
 
     b1, b2, b3, b4, b5 = st.columns(5)
     with b1:
@@ -1583,10 +1498,11 @@ with tab1:
         st.markdown(f"<div class='stat-tile'><div class='stat-tile-lbl'>미 하이일드 채권 (HYG)</div><div class='stat-tile-val'>{hyg_txt}</div><div class='stat-tile-sub'>{hyg_sub}</div><div class='stat-tile-guide'>신용스프레드 안정 여부 확인 (하락 시 신용 경계)</div></div>", unsafe_allow_html=True)
 
     st.write("")
-
     cnn_html = build_cnn_fear_greed_html(cnn_fg)
-
-    st.markdown('<div class="sub-card"><div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;"><strong style="font-size:1.02rem;">🎯 CNN Fear &amp; Greed 게이지 &amp; CBOE VIX 추이</strong><span class="tag-chip tag-gray">0 극단공포 ~ 100 극단탐욕</span></div></div>', unsafe_allow_html=True)
+    st.markdown(
+        '<div class="sub-card"><div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;"><strong style="font-size:1.02rem;">🎯 CNN Fear &amp; Greed 게이지 &amp; CBOE VIX 추이</strong><span class="tag-chip tag-gray">0 극단공포 ~ 100 극단탐욕</span></div></div>',
+        unsafe_allow_html=True,
+    )
     g_left, g_right = st.columns([1.05, 1.55])
     with g_left:
         st.markdown(cnn_html, unsafe_allow_html=True)
@@ -1594,12 +1510,22 @@ with tab1:
         st.plotly_chart(build_vix_chart(vix_series), use_container_width=True)
 
     st.write("")
-    vix_comment = (ai_report or {}).get("vix_bond_summary", "상단 [AI 심층 리포트] 버튼을 누르면 VIX 및 미국 채권금리·신용스프레드가 위험자산과 해당 종목에 미치는 상세 해설이 생성됩니다.")
-    st.markdown(f"<div class='sub-card' style='line-height:1.65; color:#1e293b;'><strong>📌 VIX · 채권 시장 해석:</strong><br>{vix_comment}</div>", unsafe_allow_html=True)
+    v_regime = "안정 국면" if (vix_d and vix_d["val"] < 20) else ("변동성 경계 국면" if vix_d else "데이터 대기")
+    tlt_trend = f"전일비 {tlt_d['pct']:+.2f}%" if tlt_d else "N/A"
+    hyg_trend = f"전일비 {hyg_d['pct']:+.2f}%" if hyg_d else "N/A"
+    st.markdown(
+        f"<div class='sub-card' style='line-height:1.65; color:#1e293b;'>"
+        f"<strong>📌 VIX · 채권 시장 데이터 요약:</strong><br>"
+        f"현재 변동성 환경은 <b>{v_regime}</b>이며, 장기국채 ETF(TLT) {tlt_trend}, 하이일드 채권(HYG) {hyg_trend} 흐름을 나타내고 있습니다. "
+        f"금리 변동성과 크레딧 스프레드가 동시에 흔들릴 경우 성장주·레버리지 자산의 일중 진폭이 커질 수 있으므로 비중 조절 기준을 함께 확인하세요."
+        f"</div>",
+        unsafe_allow_html=True,
+    )
 
-    flow_badge = (ai_report or {}).get("flow_badge", "외국인 업종·지역 로테이션")
-    flow_detail = (ai_report or {}).get("foreign_flow_detail", "상단 [AI 심층 리포트] 버튼을 누르면 외국인이 미국·해외 시장에서 어느 업종과 지역에 자금을 넣고 빼는지 상세 해설이 생성됩니다.")
-    st.markdown(f"<div class='sub-card'><div style='display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:8px;'><strong style='font-size:1.02rem;'>🌍 미국 · 해외 외국인 업종/지역 자금 동향</strong><span class='tag-chip tag-gray'>{flow_badge}</span></div><div style='font-size:0.9rem; line-height:1.62; color:#1e293b;'>{flow_detail}</div></div>", unsafe_allow_html=True)
+    st.markdown(
+        "<div class='sub-card'><div style='display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:4px;'><strong style='font-size:1.02rem;'>🌍 글로벌 주요 업종·지역 ETF 모멘텀 (1개월·3개월 수익률)</strong><span class='tag-chip tag-gray'>자금 순환 점검</span></div></div>",
+        unsafe_allow_html=True,
+    )
     if not df_global.empty:
         st.dataframe(df_global, use_container_width=True, hide_index=True)
 
@@ -1618,12 +1544,26 @@ with tab2:
         else:
             inst_pct = f"{market_data['inst_held']*100:.1f}%" if market_data["inst_held"] else "집계 미제공"
             short_r = f"{market_data['short_ratio']:.2f}일" if market_data["short_ratio"] else "해당 없음"
-            st.info(f"**기관 보유 비중:** {inst_pct}  |  **공매도 커버 일수:** {short_r}\n\n국내 종목은 KIS OpenAPI 연동 시 일별 외국인·기관 순매수 표가 표시됩니다.")
+            st.info(
+                f"**기관 보유 비중:** {inst_pct}  |  **공매도 커버 일수:** {short_r}\n\n"
+                "국내 종목은 KIS OpenAPI 연동 시 일별 외국인·기관 순매수 표가 표시됩니다."
+            )
     with c_r:
-        st.markdown(f"<div class='stat-tile'><div class='stat-tile-lbl'>수급 해석 포인트</div><div style='font-size:0.9rem; line-height:1.65; color:#1e293b; margin-top:8px;'>{flow_detail}</div></div>", unsafe_allow_html=True)
+        if kis_flow:
+            frgn_5d = sum(float(str(r.get("frgn_ntby_qty", "0")).replace(",", "") or 0) for r in kis_flow[:5])
+            orgn_5d = sum(float(str(r.get("orgn_ntby_qty", "0")).replace(",", "") or 0) for r in kis_flow[:5])
+            flow_txt = (
+                f"최근 조회된 일별 수급 기준 <b>외국인 5일 누적 순매수 {frgn_5d:+,.0f}주</b>, "
+                f"<b>기관 5일 누적 순매수 {orgn_5d:+,.0f}주</b>입니다. "
+                f"외국인과 기관의 동반 순매수 유지 여부와 장중 체결 강도를 함께 확인하세요."
+            )
+        else:
+            inst_pct = f"{market_data['inst_held']*100:.1f}%" if market_data["inst_held"] else "N/A"
+            flow_txt = f"기관 보유 비중은 <b>{inst_pct}</b>이며, 단기 수급 강도는 Z-Score({tech['z_score']:+.2f}σ) 및 20일선 이격과 함께 점검하는 것이 좋습니다."
+        st.markdown(f"<div class='stat-tile'><div class='stat-tile-lbl'>수급 요약</div><div style='font-size:0.9rem; line-height:1.65; color:#1e293b; margin-top:8px;'>{flow_txt}</div></div>", unsafe_allow_html=True)
 
 with tab3:
-    st.markdown('<div class="sub-card"><strong style="font-size:1.05rem;">🌐 해외 주요 기관(IB) 심층 리포트 분석</strong></div>', unsafe_allow_html=True)
+    st.markdown('<div class="sub-card"><strong style="font-size:1.05rem;">🌐 해외 기관(IB) 컨센서스 및 애널리스트 등급 추이 (Finnhub · yfinance)</strong></div>', unsafe_allow_html=True)
     if market_data["target_mean"]:
         ib1, ib2, ib3 = st.columns(3)
         t_mean = market_data["target_mean"]
@@ -1637,23 +1577,28 @@ with tab3:
             lo_s = f"{market_data['target_low']:{fmt}}{unit}" if market_data["target_low"] else "-"
             st.markdown(f"<div class='stat-tile'><div class='stat-tile-lbl'>목표가 상단 / 하단</div><div class='stat-tile-val'>{hi_s}</div><div class='stat-tile-sub'>하단 {lo_s}</div><div class='stat-tile-guide'>낙관적 리레이팅 상단과 보수적 하단 밴드</div></div>", unsafe_allow_html=True)
         st.write("")
-    elif ai_report and ai_report.get("ib_target_summary"):
-        st.info(f"**📌 IB 목표가 요약:** {ai_report['ib_target_summary']}")
 
-    ib_shift = (ai_report or {}).get("ib_rating_shift", "")
-    ib_val = (ai_report or {}).get("ib_valuation_driver", "")
-    ib_watch = (ai_report or {}).get("ib_watchlist", "")
-
-    if ib_shift or ib_val or ib_watch:
-        d1, d2, d3 = st.columns(3)
-        with d1:
-            st.markdown(f"<div class='stat-tile'><div class='stat-tile-lbl'>투자의견 · 목표가 변화</div><div style='font-size:0.89rem; line-height:1.6; color:#1e293b; margin-top:8px;'>{ib_shift}</div></div>", unsafe_allow_html=True)
-        with d2:
-            st.markdown(f"<div class='stat-tile'><div class='stat-tile-lbl'>밸류에이션 · 실적 논거</div><div style='font-size:0.89rem; line-height:1.6; color:#1e293b; margin-top:8px;'>{ib_val}</div></div>", unsafe_allow_html=True)
-        with d3:
-            st.markdown(f"<div class='stat-tile'><div class='stat-tile-lbl'>기관 체크포인트</div><div style='font-size:0.89rem; line-height:1.6; color:#1e293b; margin-top:8px;'>{ib_watch}</div></div>", unsafe_allow_html=True)
-    else:
-        st.info("상단 **AI 심층 리포트** 버튼을 누르면 해외 IB의 투자의견 변화, 밸류에이션 논거, 기관 체크포인트가 상세히 생성됩니다.")
+    if fh_recs:
+        latest_r = fh_recs[0]
+        sb = int(latest_r.get("strongBuy") or 0)
+        b = int(latest_r.get("buy") or 0)
+        h = int(latest_r.get("hold") or 0)
+        s = int(latest_r.get("sell") or 0)
+        ss = int(latest_r.get("strongSell") or 0)
+        tot_r = max(1, sb + b + h + s + ss)
+        st.markdown(
+            f"<div class='sub-card'>"
+            f"<strong>📊 Finnhub 최신 월별 등급 분포 ({latest_r.get('period', '')})</strong> — "
+            f"매수 우위 비중 <b>{((sb + b) / tot_r * 100):.1f}%</b> "
+            f"(Strong Buy {sb} / Buy {b} / Hold {h} / Sell {s} / Strong Sell {ss})"
+            f"</div>",
+            unsafe_allow_html=True,
+        )
+        st.plotly_chart(build_ib_recs_chart(fh_recs), use_container_width=True)
+    elif market_data["is_kr"]:
+        st.info("국내 종목은 KIS 수급·밸류에이션 및 yfinance 목표가 정보를 기준으로 표시됩니다. 미국/해외 티커 조회 시 Finnhub 월별 애널리스트 등급 차트가 함께 표시됩니다.")
+    elif not finnhub_key:
+        st.info("사이드바에 무료 **Finnhub API Key**를 입력하면 미국/해외 종목의 월별 애널리스트 등급 분포(Strong Buy~Sell) 차트가 표시됩니다.")
 
 with tab4:
     st.markdown('<div class="sub-card"><strong style="font-size:1.05rem;">📐 거시(Macro) · 미시(Micro) 핵심 지표 및 해석 가이드</strong></div>', unsafe_allow_html=True)
@@ -1706,20 +1651,10 @@ with tab4:
         pbr_guide = f"<b>고평가·프리미엄:</b> {sec_name} 내 고ROE·브랜드 프리미엄이 반영된 높은 수준으로, 마진 방어력이 유지되어야 추가 상승이 가능합니다."
 
     z_val = tech["z_score"]
-    if z_val <= -1.5:
-        z_badge = _badge_html("과매도·반등 후보", "pos")
-    elif z_val >= 1.5:
-        z_badge = _badge_html("단기 과열 경계", "neg")
-    else:
-        z_badge = _badge_html("평균 회귀 구간", "neutral")
+    z_badge = _badge_html("과매도·반등 후보", "pos") if z_val <= -1.5 else (_badge_html("단기 과열 경계", "neg") if z_val >= 1.5 else _badge_html("평균 회귀 구간", "neutral"))
 
     srsi_val = tech["stoch_rsi"]
-    if srsi_val <= 20:
-        srsi_badge = _badge_html("침체·저점 탐색", "pos")
-    elif srsi_val >= 80:
-        srsi_badge = _badge_html("과열·속도 조절", "neg")
-    else:
-        srsi_badge = _badge_html("중립·모멘텀 확인", "neutral")
+    srsi_badge = _badge_html("침체·저점 탐색", "pos") if srsi_val <= 20 else (_badge_html("과열·속도 조절", "neg") if srsi_val >= 80 else _badge_html("중립·모멘텀 확인", "neutral"))
 
     m1, m2, m3, m4 = st.columns(4)
     with m1:
@@ -1757,23 +1692,13 @@ with tab4:
         opm_pct = market_data["op_margin"] * 100
         sub_val = f"{opm_pct:.1f}%"
         sub_lbl = "영업이익률 (OPM)"
-        if opm_pct >= 15:
-            sub_badge = _badge_html("고수익·우량 마진", "pos")
-        elif opm_pct >= 5:
-            sub_badge = _badge_html("보통 마진", "neutral")
-        else:
-            sub_badge = _badge_html("저마진·원가 압박", "warn")
+        sub_badge = _badge_html("고수익·우량 마진", "pos") if opm_pct >= 15 else (_badge_html("보통 마진", "neutral") if opm_pct >= 5 else _badge_html("저마진·원가 압박", "warn"))
         sub_gd = f"<b>{sec_name} 내 위치·여력:</b> 매출 대비 영업이익률로, 마진 방어력이 강할수록 {room_txt}."
     else:
         high_pos_pct = (market_data["price"] / market_data["high_52w"] - 1) * 100 if market_data["high_52w"] else 0.0
         sub_val = f"{market_data['high_52w']:{fmt}}{unit}"
         sub_lbl = "52주 최고가"
-        if high_pos_pct >= -5:
-            sub_badge = _badge_html("고점 근접·돌파/차익", "warn")
-        elif high_pos_pct <= -25:
-            sub_badge = _badge_html("고점 대비 깊은 조정", "neutral")
-        else:
-            sub_badge = _badge_html("연간 레인지 중간", "neutral")
+        sub_badge = _badge_html("고점 근접·돌파/차익", "warn") if high_pos_pct >= -5 else _badge_html("연간 레인지 추적", "neutral")
         sub_gd = f"<b>{sec_name} 내 위치·여력:</b> 52주 고점 대비 {high_pos_pct:+.1f}% 위치(저점 {market_data['low_52w']:{fmt}}{unit})이며, {room_txt}."
 
     m5, m6, m7, m8 = st.columns(4)
@@ -1788,32 +1713,29 @@ with tab4:
 
     st.write("")
     st.plotly_chart(build_price_chart(market_data), use_container_width=True)
-    macro_txt = (ai_report or {}).get("macro_micro", "")
-    if macro_txt:
-        st.markdown(f"<div class='sub-card' style='font-size:0.92rem; line-height:1.65; color:#1e293b;'><strong>📌 거시·미시 종합 코멘트:</strong> {macro_txt}</div>", unsafe_allow_html=True)
 
 with tab5:
+    pos_items, neg_items = classify_headlines_pos_neg(market_data["headlines"])
     n1, n2 = st.columns(2)
     with n1:
-        pos_items = (ai_report or {}).get("positive_news") or market_data["headlines"][:4]
-        li_pos = "".join(f"<li style='margin-bottom:8px;'>{x}</li>" for x in pos_items)
-        pos_news_html = (
+        shown_pos = pos_items if pos_items else market_data["headlines"][:3]
+        li_pos = "".join(f"<li style='margin-bottom:8px;'>{x}</li>" for x in shown_pos) if shown_pos else "<li>수집된 호재 키워드 뉴스가 없습니다.</li>"
+        st.markdown(
             f'<div class="thesis-pos" style="padding:18px 20px;">'
-            f'<div style="font-weight:800; color:#15803d; margin-bottom:10px;">🟢 긍정적 뉴스 (호재 · 촉매)</div>'
+            f'<div style="font-weight:800; color:#15803d; margin-bottom:10px;">🟢 긍정적 뉴스 (호재 · 촉매 키워드 분류)</div>'
             f'<ul style="margin:0; padding-left:18px; color:#0f172a; font-size:0.9rem;">{li_pos}</ul>'
-            f'</div>'
+            f'</div>',
+            unsafe_allow_html=True,
         )
-        st.markdown(pos_news_html, unsafe_allow_html=True)
     with n2:
-        neg_items = (ai_report or {}).get("negative_news") or ["상단 [AI 심층 리포트] 버튼을 누르면 수집된 뉴스를 호재/악재로 분류합니다."]
-        li_neg = "".join(f"<li style='margin-bottom:8px;'>{x}</li>" for x in neg_items)
-        neg_news_html = (
+        li_neg = "".join(f"<li style='margin-bottom:8px;'>{x}</li>" for x in neg_items) if neg_items else "<li>최근 수집된 헤드라인 중 뚜렷한 악재 키워드 뉴스가 적습니다.</li>"
+        st.markdown(
             f'<div class="thesis-neg" style="padding:18px 20px;">'
-            f'<div style="font-weight:800; color:#b91c1c; margin-bottom:10px;">🔴 부정적 뉴스 (경계 · 리스크)</div>'
+            f'<div style="font-weight:800; color:#b91c1c; margin-bottom:10px;">🔴 부정적 뉴스 (경계 · 리스크 키워드 분류)</div>'
             f'<ul style="margin:0; padding-left:18px; color:#0f172a; font-size:0.9rem;">{li_neg}</ul>'
-            f'</div>'
+            f'</div>',
+            unsafe_allow_html=True,
         )
-        st.markdown(neg_news_html, unsafe_allow_html=True)
 
 with tab6:
     tech_hdr_html = (
@@ -1842,11 +1764,28 @@ with tab6:
         st.metric("손절·관망 기준", f"{tech['stop_ref']:{fmt}}{unit}", "지지 이탈 시 점검")
 
     st.write("")
-    sc = (ai_report or {}).get("scenarios", {})
     s1, s2, s3 = st.columns(3)
     with s1:
-        st.markdown(f"<div class='thesis-pos' style='height:100%; padding:18px;'><div style='font-weight:800; color:#15803d; margin-bottom:8px;'>▲ 강세 시나리오 (BULL)</div><div style='font-size:0.9rem; line-height:1.6;'>{sc.get('bull', '외국인 순매수 유입 및 실적 가이던스 상향 시 상단 돌파')}</div></div>", unsafe_allow_html=True)
+        st.markdown(
+            f"<div class='thesis-pos' style='height:100%; padding:18px;'>"
+            f"<div style='font-weight:800; color:#15803d; margin-bottom:8px;'>▲ 강세 시나리오 (BULL)</div>"
+            f"<div style='font-size:0.9rem; line-height:1.6;'>20일선({market_data['ma20']:{fmt}}{unit}) 안착 및 1차 목표가({tech['sell_1']:{fmt}}{unit}) 돌파 시 2차 목표가({tech['sell_2']:{fmt}}{unit}) 및 볼린저 상단({tech['bb_upper']:{fmt}}{unit})까지 추세 확장 기대</div>"
+            f"</div>",
+            unsafe_allow_html=True,
+        )
     with s2:
-        st.markdown(f"<div class='stat-tile' style='height:100%; background:#eff6ff; border-color:#bfdbfe; padding:18px;'><div style='font-weight:800; color:#1d4ed8; margin-bottom:8px;'>■ 기본 시나리오 (BASE)</div><div style='font-size:0.9rem; line-height:1.6; color:#0f172a;'>{sc.get('base', '환율·수급 소화 과정 속 주요 이평선 중심 분할 매집 대응')}</div></div>", unsafe_allow_html=True)
+        st.markdown(
+            f"<div class='stat-tile' style='height:100%; background:#eff6ff; border-color:#bfdbfe; padding:18px;'>"
+            f"<div style='font-weight:800; color:#1d4ed8; margin-bottom:8px;'>■ 기본 시나리오 (BASE)</div>"
+            f"<div style='font-size:0.9rem; line-height:1.6; color:#0f172a;'>볼린저 하단({tech['bb_lower']:{fmt}}{unit})~상단({tech['bb_upper']:{fmt}}{unit}) 레인지 내 분할 매수·분할 익절 반복 및 거시/수급 지표 확인 대응</div>"
+            f"</div>",
+            unsafe_allow_html=True,
+        )
     with s3:
-        st.markdown(f"<div class='thesis-neg' style='height:100%; padding:18px;'><div style='font-weight:800; color:#b91c1c; margin-bottom:8px;'>▼ 약세 시나리오 (BEAR)</div><div style='font-size:0.9rem; line-height:1.6;'>{sc.get('bear', '외국인 매도 확대 및 핵심 지지선 이탈 시 비중 축소')}</div></div>", unsafe_allow_html=True)
+        st.markdown(
+            f"<div class='thesis-neg' style='height:100%; padding:18px;'>"
+            f"<div style='font-weight:800; color:#b91c1c; margin-bottom:8px;'>▼ 약세 시나리오 (BEAR)</div>"
+            f"<div style='font-size:0.9rem; line-height:1.6;'>손절·관망 기준({tech['stop_ref']:{fmt}}{unit}) 및 60일선({market_data['ma60']:{fmt}}{unit}) 하향 이탈 시 변동성 확대 가능성에 대비한 비중 축소</div>"
+            f"</div>",
+            unsafe_allow_html=True,
+        )
