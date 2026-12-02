@@ -255,9 +255,28 @@ def _is_valid_num(val) -> bool:
         return False
 
 
+def _find_first_num_by_keys(obj, target_keys: set[str], signed: bool = False):
+    parser = _safe_signed_float if signed else _safe_float
+    if isinstance(obj, dict):
+        for k, v in obj.items():
+            if str(k).strip().lower() in target_keys:
+                num = parser(v)
+                if num is not None:
+                    return num
+        for v in obj.values():
+            found = _find_first_num_by_keys(v, target_keys, signed=signed)
+            if found is not None:
+                return found
+    elif isinstance(obj, list):
+        for item in obj:
+            found = _find_first_num_by_keys(item, target_keys, signed=signed)
+            if found is not None:
+                return found
+    return None
+
+
 @st.cache_data(ttl=180)
 def fetch_naver_kr_history(code: str, count: int = 160) -> pd.DataFrame:
-    """네이버 금융 차트 XML에서 국내 종목 일봉 OHLCV를 안정적으로 수집합니다."""
     try:
         url = f"https://fchart.stock.naver.com/sise.nhn?symbol={code}&timeframe=day&count={count}&requestType=0"
         resp = requests.get(url, headers={"User-Agent": "Mozilla/5.0"}, timeout=4.0)
@@ -294,9 +313,48 @@ def fetch_naver_kr_history(code: str, count: int = 160) -> pd.DataFrame:
         return pd.DataFrame()
 
 
+def _parse_naver_pc_fundamentals(code: str) -> dict:
+    """PC 네이버 금융 종목 상세 페이지(#_per, #_pbr 등)에서 KRX 기준 PER·PBR·EPS·BPS를 추출합니다."""
+    out = {}
+    try:
+        url = f"https://finance.naver.com/item/main.naver?code={code}"
+        resp = requests.get(
+            url,
+            headers={
+                "User-Agent": (
+                    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
+                    "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36"
+                ),
+                "Referer": url,
+            },
+            timeout=4.0,
+        )
+        if resp.status_code != 200:
+            return out
+        html = resp.text
+
+        id_map = {
+            "_per": ("per", False),
+            "_cns_per": ("est_per", False),
+            "_pbr": ("pbr", False),
+            "_eps": ("eps", True),
+            "_bps": ("bps", False),
+            "_dvr": ("div_yield", False),
+        }
+        for dom_id, (field_name, is_signed) in id_map.items():
+            m = re.search(rf'id=["\']{dom_id}["\'][^>]*>\s*([^<]+)<', html, flags=re.IGNORECASE)
+            if m:
+                val = _safe_signed_float(m.group(1)) if is_signed else _safe_float(m.group(1))
+                if val is not None:
+                    out[field_name] = val
+    except Exception:
+        pass
+    return out
+
+
 @st.cache_data(ttl=120)
 def fetch_naver_kr_fundamentals(code: str) -> dict:
-    """네이버 금융 모바일 API에서 KRX 공식 현재가·PER·PBR·EPS·BPS·외인소진율을 가져옵니다."""
+    """네이버 금융 모바일 API + PC 종목 페이지에서 KRX 기준 현재가·PER·PBR·EPS·BPS를 수집합니다."""
     out = {}
     headers = {
         "User-Agent": (
@@ -333,21 +391,37 @@ def fetch_naver_kr_fundamentals(code: str) -> dict:
                 v = item.get("value")
                 if k:
                     kv[k] = v
+                    kv[k.lower()] = v
                 lbl = str(item.get("name") or "").strip()
                 if lbl:
                     kv[lbl] = v
 
             out["per"] = _safe_float(kv.get("per") or kv.get("PER"))
-            out["est_per"] = _safe_float(kv.get("cnsPer") or kv.get("추정PER"))
+            out["est_per"] = _safe_float(kv.get("cnsper") or kv.get("cnsPer") or kv.get("추정PER"))
             out["pbr"] = _safe_float(kv.get("pbr") or kv.get("PBR"))
             out["eps"] = _safe_signed_float(kv.get("eps") or kv.get("EPS"))
             out["bps"] = _safe_float(kv.get("bps") or kv.get("BPS"))
-            out["div_yield"] = _safe_float(kv.get("dividendYieldRatio") or kv.get("배당수익률"))
-            out["frgn_rate"] = _safe_float(kv.get("foreignRate") or kv.get("외인소진율"))
-            out["high_52w"] = _safe_float(kv.get("highPriceOf52Weeks") or kv.get("52주 최고"))
-            out["low_52w"] = _safe_float(kv.get("lowPriceOf52Weeks") or kv.get("52주 최저"))
+            out["div_yield"] = _safe_float(kv.get("dividendyieldratio") or kv.get("dividendYieldRatio") or kv.get("배당수익률"))
+            out["frgn_rate"] = _safe_float(kv.get("foreignrate") or kv.get("foreignRate") or kv.get("외인소진율"))
+            out["high_52w"] = _safe_float(kv.get("highpriceof52weeks") or kv.get("highPriceOf52Weeks") or kv.get("52주 최고"))
+            out["low_52w"] = _safe_float(kv.get("lowpriceof52weeks") or kv.get("lowPriceOf52Weeks") or kv.get("52주 최저"))
+
+            if out.get("per") is None:
+                out["per"] = _find_first_num_by_keys(ji, {"per", "trailingper"})
+            if out.get("pbr") is None:
+                out["pbr"] = _find_first_num_by_keys(ji, {"pbr", "pricetobook"})
+            if out.get("eps") is None:
+                out["eps"] = _find_first_num_by_keys(ji, {"eps"}, signed=True)
+            if out.get("bps") is None:
+                out["bps"] = _find_first_num_by_keys(ji, {"bps"})
     except Exception:
         pass
+
+    if out.get("per") is None or out.get("pbr") is None:
+        pc_data = _parse_naver_pc_fundamentals(code)
+        for k, v in pc_data.items():
+            if out.get(k) is None and v is not None:
+                out[k] = v
 
     return out
 
