@@ -282,7 +282,7 @@ st.markdown("""
         background: #ffffff;
         border: 1px solid #e2e8f0;
         border-radius: 16px;
-        padding: 20px 22px;
+        padding: 16px 20px;
         box-shadow: 0 4px 14px rgba(15, 23, 42, 0.04);
         margin-bottom: 14px;
     }
@@ -678,11 +678,6 @@ def _fetch_us_extended_estimate(tk: yf.Ticker, info: dict, regular_price: float,
     }
 
 def _extract_kr_extended_estimate(tk: yf.Ticker, info: dict, kis_price: dict | None, regular_price: float, kst_dt: datetime):
-    """
-    국내 종목(.KS, .KQ)의 시간외·장마감 후·저녁 시간대 추정가 추출.
-    1) KIS 응답의 시간외 단일가/예상체결가/현재가 필드 우선 확인
-    2) 값이 없거나 종가와 같을 때 15:30 이후~저녁·야간 시간대에는 야후 최근 분봉/장외가 또는 장후 추정치를 보완
-    """
     if regular_price <= 0:
         return None
 
@@ -704,7 +699,6 @@ def _extract_kr_extended_estimate(tk: yf.Ticker, info: dict, kis_price: dict | N
                     "pct": pct,
                 }
 
-    # 15:30 정규장 마감 이후 ~ 익일 09:00 전까지 최근 분봉/호가 기준 추정가 확인
     after_kr_regular = (kst_dt.hour > 15) or (kst_dt.hour == 15 and kst_dt.minute >= 30) or (kst_dt.hour < 9)
     if after_kr_regular:
         yf_cands = [
@@ -1783,23 +1777,22 @@ with tab1:
 
     cnn_html = build_cnn_fear_greed_html(cnn_fg)
 
-    st.markdown('<div class="sub-card"><div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:10px;"><strong style="font-size:1.02rem;">🎯 CNN Fear &amp; Greed 게이지 &amp; CBOE VIX 추이</strong><span class="tag-chip tag-gray">0 극단공포 ~ 100 극단탐욕</span></div>', unsafe_allow_html=True)
+    st.markdown('<div class="sub-card"><div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;"><strong style="font-size:1.02rem;">🎯 CNN Fear &amp; Greed 게이지 &amp; CBOE VIX 추이</strong><span class="tag-chip tag-gray">0 극단공포 ~ 100 극단탐욕</span></div></div>', unsafe_allow_html=True)
     g_left, g_right = st.columns([1.05, 1.55])
     with g_left:
         st.markdown(cnn_html, unsafe_allow_html=True)
     with g_right:
         st.plotly_chart(build_vix_chart(vix_series), use_container_width=True)
-    st.markdown('</div>', unsafe_allow_html=True)
 
+    st.write("")
     vix_comment = (ai_report or {}).get("vix_bond_summary", "상단 [AI 심층 리포트] 버튼을 누르면 VIX 및 미국 채권금리·신용스프레드가 위험자산과 해당 종목에 미치는 상세 해설이 생성됩니다.")
     st.markdown(f"<div class='sub-card' style='line-height:1.65; color:#1e293b;'><strong>📌 VIX · 채권 시장 해석:</strong><br>{vix_comment}</div>", unsafe_allow_html=True)
 
     flow_badge = (ai_report or {}).get("flow_badge", "외국인 업종·지역 로테이션")
     flow_detail = (ai_report or {}).get("foreign_flow_detail", "상단 [AI 심층 리포트] 버튼을 누르면 외국인이 미국·해외 시장에서 어느 업종과 지역에 자금을 넣고 빼는지 상세 해설이 생성됩니다.")
-    st.markdown(f"<div class='sub-card'><div style='display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:10px;'><strong style='font-size:1.02rem;'>🌍 미국 · 해외 외국인 업종/지역 자금 동향</strong><span class='tag-chip tag-gray'>{flow_badge}</span></div><div style='font-size:0.9rem; line-height:1.62; color:#1e293b; margin-bottom:14px;'>{flow_detail}</div>", unsafe_allow_html=True)
+    st.markdown(f"<div class='sub-card'><div style='display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:8px;'><strong style='font-size:1.02rem;'>🌍 미국 · 해외 외국인 업종/지역 자금 동향</strong><span class='tag-chip tag-gray'>{flow_badge}</span></div><div style='font-size:0.9rem; line-height:1.62; color:#1e293b;'>{flow_detail}</div></div>", unsafe_allow_html=True)
     if not df_global.empty:
         st.dataframe(df_global, use_container_width=True, hide_index=True)
-    st.markdown("</div>", unsafe_allow_html=True)
 
 with tab2:
     st.markdown('<div class="sub-card"><strong style="font-size:1.05rem;">🏦 종목 수급 (외국인 · 기관 · 개인)</strong></div>', unsafe_allow_html=True)
@@ -1819,7 +1812,6 @@ with tab2:
             st.info(f"**기관 보유 비중:** {inst_pct}  |  **공매도 커버 일수:** {short_r}\n\n국내 종목은 KIS OpenAPI 연동 시 일별 외국인·기관 순매수 표가 표시됩니다.")
     with c_r:
         st.markdown(f"<div class='stat-tile'><div class='stat-tile-lbl'>수급 해석 포인트</div><div style='font-size:0.9rem; line-height:1.65; color:#1e293b; margin-top:8px;'>{flow_detail}</div></div>", unsafe_allow_html=True)
-    st.markdown("</div>", unsafe_allow_html=True)
 
 with tab3:
     st.markdown('<div class="sub-card"><strong style="font-size:1.05rem;">🌐 해외 주요 기관(IB) 심층 리포트 분석</strong></div>', unsafe_allow_html=True)
@@ -1853,7 +1845,6 @@ with tab3:
             st.markdown(f"<div class='stat-tile'><div class='stat-tile-lbl'>기관 체크포인트</div><div style='font-size:0.89rem; line-height:1.6; color:#1e293b; margin-top:8px;'>{ib_watch}</div></div>", unsafe_allow_html=True)
     else:
         st.info("상단 **AI 심층 리포트** 버튼을 누르면 해외 IB의 투자의견 변화, 밸류에이션 논거, 기관 체크포인트가 상세히 생성됩니다.")
-    st.markdown("</div>", unsafe_allow_html=True)
 
 with tab4:
     st.markdown('<div class="sub-card"><strong style="font-size:1.05rem;">📐 거시(Macro) · 미시(Micro) 핵심 지표 및 해석 가이드</strong></div>', unsafe_allow_html=True)
@@ -2046,8 +2037,7 @@ with tab4:
     st.plotly_chart(build_price_chart(market_data), use_container_width=True)
     macro_txt = (ai_report or {}).get("macro_micro", "")
     if macro_txt:
-        st.markdown(f"<div style='font-size:0.92rem; line-height:1.65; color:#1e293b; margin-top:8px;'><strong>📌 거시·미시 종합 코멘트:</strong> {macro_txt}</div>", unsafe_allow_html=True)
-    st.markdown("</div>", unsafe_allow_html=True)
+        st.markdown(f"<div class='sub-card' style='font-size:0.92rem; line-height:1.65; color:#1e293b;'><strong>📌 거시·미시 종합 코멘트:</strong> {macro_txt}</div>", unsafe_allow_html=True)
 
 with tab5:
     n1, n2 = st.columns(2)
@@ -2073,14 +2063,15 @@ with tab5:
 with tab6:
     st.markdown(f"""
     <div class="sub-card">
-        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:12px;">
+        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:8px;">
             <div>
                 <span class="tag-chip">TECHNICAL LEVELS</span>
                 <strong style="font-size:1.05rem;">기술적 매수 · 매도 포인트 ({tech['signal_title']})</strong>
             </div>
             <span class="tag-chip tag-gray">Z-Score {tech['z_score']:+.2f} · StochRSI {tech['stoch_rsi']:.1f}</span>
         </div>
-        <div style="font-size:0.88rem; color:#475569; margin-bottom:14px;">{tech['signal_desc']}</div>
+        <div style="font-size:0.88rem; color:#475569;">{tech['signal_desc']}</div>
+    </div>
     """, unsafe_allow_html=True)
 
     t_b1, t_b2, t_b3, t_s1, t_s2, t_stop = st.columns(6)
@@ -2097,8 +2088,7 @@ with tab6:
     with t_stop:
         st.metric("손절·관망 기준", f"{tech['stop_ref']:{fmt}}{unit}", "지지 이탈 시 점검")
 
-    st.markdown("</div>", unsafe_allow_html=True)
-
+    st.write("")
     sc = (ai_report or {}).get("scenarios", {})
     s1, s2, s3 = st.columns(3)
     with s1:
