@@ -25,300 +25,46 @@ st.set_page_config(
 
 st.markdown("""
 <style>
-    @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;700&display=swap');
-
-    html, body, [class*="css"] {
-        font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
-    }
-
-    .stApp {
-        background: linear-gradient(180deg, #f3f6fb 0%, #eef2f8 100%);
-        color: #0f172a;
-    }
-
-    .top-nav {
-        background: #0f172a;
-        color: #f8fafc;
-        border-radius: 14px;
-        padding: 12px 20px;
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-        flex-wrap: wrap;
-        gap: 12px;
-        margin-bottom: 16px;
-        box-shadow: 0 8px 24px rgba(15, 23, 42, 0.12);
-    }
-    .brand-title {
-        font-size: 1.15rem;
-        font-weight: 800;
-        letter-spacing: -0.02em;
-        color: #ffffff;
-    }
-    .live-pill {
-        background: rgba(16, 185, 129, 0.18);
-        color: #34d399;
-        border: 1px solid rgba(52, 211, 153, 0.4);
-        font-size: 0.72rem;
-        font-weight: 700;
-        padding: 3px 9px;
-        border-radius: 999px;
-    }
-    .meta-pill {
-        background: rgba(255, 255, 255, 0.08);
-        color: #cbd5e1;
-        font-size: 0.78rem;
-        padding: 5px 12px;
-        border-radius: 999px;
-        font-family: 'JetBrains Mono', monospace;
-    }
-
-    .hero-card {
-        background: #ffffff;
-        border: 1px solid #e2e8f0;
-        border-radius: 18px;
-        padding: 22px 24px;
-        box-shadow: 0 6px 20px rgba(15, 23, 42, 0.05);
-        height: 100%;
-    }
-    .tag-chip {
-        display: inline-block;
-        font-size: 0.75rem;
-        font-weight: 600;
-        padding: 3px 9px;
-        border-radius: 6px;
-        background: #eef2ff;
-        color: #4338ca;
-        margin-right: 6px;
-    }
-    .tag-gray {
-        background: #f1f5f9;
-        color: #475569;
-    }
-    .stock-name {
-        font-size: 1.85rem;
-        font-weight: 800;
-        color: #0f172a;
-        margin: 8px 0 2px 0;
-        letter-spacing: -0.03em;
-    }
-    .stock-ticker {
-        font-size: 0.95rem;
-        color: #64748b;
-        font-weight: 600;
-        font-family: 'JetBrains Mono', monospace;
-        margin-left: 6px;
-    }
-
-    .price-row {
-        display: flex;
-        align-items: flex-end;
-        justify-content: space-between;
-        flex-wrap: wrap;
-        gap: 12px;
-        margin: 10px 0 6px 0;
-    }
-    .price-main-group {
-        display: flex;
-        align-items: center;
-        flex-wrap: wrap;
-        gap: 8px;
-    }
-    .price-big {
-        font-size: 2.35rem;
-        font-weight: 800;
-        color: #0f172a;
-        font-family: 'JetBrains Mono', monospace;
-        letter-spacing: -0.03em;
-        line-height: 1.05;
-    }
-    .ext-price-box {
-        background: #f8fafc;
-        border: 1px solid #e2e8f0;
-        border-radius: 10px;
-        padding: 6px 10px;
-        text-align: right;
-        line-height: 1.25;
-    }
-    .ext-price-lbl {
-        font-size: 0.68rem;
-        font-weight: 700;
-        color: #64748b;
-        letter-spacing: 0.02em;
-    }
-    .ext-price-val {
-        font-size: 0.92rem;
-        font-weight: 800;
-        color: #0f172a;
-        font-family: 'JetBrains Mono', monospace;
-    }
-    .ext-chg-pos {
-        font-size: 0.75rem;
-        font-weight: 700;
-        color: #15803d;
-        font-family: 'JetBrains Mono', monospace;
-        margin-left: 4px;
-    }
-    .ext-chg-neg {
-        font-size: 0.75rem;
-        font-weight: 700;
-        color: #b91c1c;
-        font-family: 'JetBrains Mono', monospace;
-        margin-left: 4px;
-    }
-
-    .chg-badge-pos {
-        display: inline-block;
-        background: #dcfce7;
-        color: #15803d;
-        font-weight: 700;
-        font-size: 0.92rem;
-        padding: 4px 10px;
-        border-radius: 999px;
-        font-family: 'JetBrains Mono', monospace;
-    }
-    .chg-badge-neg {
-        display: inline-block;
-        background: #fee2e2;
-        color: #b91c1c;
-        font-weight: 700;
-        font-size: 0.92rem;
-        padding: 4px 10px;
-        border-radius: 999px;
-        font-family: 'JetBrains Mono', monospace;
-    }
-
-    .mini-score {
-        background: #f8fafc;
-        border: 1px solid #e2e8f0;
-        border-radius: 10px;
-        padding: 9px 10px;
-    }
-    .mini-score-top {
-        display: flex;
-        justify-content: space-between;
-        font-size: 0.76rem;
-        font-weight: 700;
-        color: #334155;
-        margin-bottom: 6px;
-    }
-    .mini-bar-bg {
-        height: 5px;
-        background: #e2e8f0;
-        border-radius: 999px;
-        overflow: hidden;
-    }
-    .mini-bar-fill {
-        height: 100%;
-        background: #4f46e5;
-        border-radius: 999px;
-    }
-
-    .score-ring {
-        width: 104px;
-        height: 104px;
-        border-radius: 50%;
-        display: flex;
-        flex-direction: column;
-        align-items: center;
-        justify-content: center;
-        margin: 0 auto;
-    }
-    .score-ring-inner {
-        width: 82px;
-        height: 82px;
-        border-radius: 50%;
-        background: #ffffff;
-        display: flex;
-        flex-direction: column;
-        align-items: center;
-        justify-content: center;
-    }
-    .stance-pill {
-        background: #eef2ff;
-        color: #4338ca;
-        font-weight: 700;
-        font-size: 0.78rem;
-        padding: 5px 12px;
-        border-radius: 999px;
-        display: inline-block;
-        margin-top: 10px;
-    }
-
-    .thesis-pos {
-        background: #f0fdf4;
-        border: 1px solid #bbf7d0;
-        border-radius: 12px;
-        padding: 12px 14px;
-        margin-bottom: 10px;
-    }
-    .thesis-neg {
-        background: #fef2f2;
-        border: 1px solid #fecaca;
-        border-radius: 12px;
-        padding: 12px 14px;
-    }
-    .conservative-box {
-        background: #f8fafc;
-        border: 1px solid #cbd5e1;
-        border-left: 4px solid #334155;
-        border-radius: 12px;
-        padding: 12px 14px;
-        margin-top: 10px;
-    }
-
-    button[data-baseweb="tab"] {
-        font-weight: 700 !important;
-        font-size: 0.88rem !important;
-        padding: 10px 14px !important;
-        border-radius: 10px !important;
-    }
-    button[data-baseweb="tab"][aria-selected="true"] {
-        background-color: #4f46e5 !important;
-        color: #ffffff !important;
-    }
-
-    .sub-card {
-        background: #ffffff;
-        border: 1px solid #e2e8f0;
-        border-radius: 16px;
-        padding: 16px 20px;
-        box-shadow: 0 4px 14px rgba(15, 23, 42, 0.04);
-        margin-bottom: 14px;
-    }
-    .stat-tile {
-        background: #f8fafc;
-        border: 1px solid #e2e8f0;
-        border-radius: 12px;
-        padding: 14px 16px;
-        height: 100%;
-    }
-    .stat-tile-lbl {
-        font-size: 0.76rem;
-        color: #64748b;
-        font-weight: 600;
-    }
-    .stat-tile-val {
-        font-size: 1.25rem;
-        font-weight: 800;
-        color: #0f172a;
-        font-family: 'JetBrains Mono', monospace;
-        margin-top: 4px;
-    }
-    .stat-tile-sub {
-        font-size: 0.78rem;
-        color: #475569;
-        margin-top: 4px;
-    }
-    .stat-tile-guide {
-        font-size: 0.8rem;
-        color: #334155;
-        background: #ffffff;
-        border-top: 1px dashed #cbd5e1;
-        padding-top: 8px;
-        margin-top: 10px;
-        line-height: 1.5;
-    }
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;700&display=swap');
+html, body, [class*="css"] { font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif; }
+.stApp { background: linear-gradient(180deg, #f3f6fb 0%, #eef2f8 100%); color: #0f172a; }
+.top-nav { background: #0f172a; color: #f8fafc; border-radius: 14px; padding: 12px 20px; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px; margin-bottom: 16px; box-shadow: 0 8px 24px rgba(15, 23, 42, 0.12); }
+.brand-title { font-size: 1.15rem; font-weight: 800; letter-spacing: -0.02em; color: #ffffff; }
+.live-pill { background: rgba(16, 185, 129, 0.18); color: #34d399; border: 1px solid rgba(52, 211, 153, 0.4); font-size: 0.72rem; font-weight: 700; padding: 3px 9px; border-radius: 999px; }
+.meta-pill { background: rgba(255, 255, 255, 0.08); color: #cbd5e1; font-size: 0.78rem; padding: 5px 12px; border-radius: 999px; font-family: 'JetBrains Mono', monospace; }
+.hero-card { background: #ffffff; border: 1px solid #e2e8f0; border-radius: 18px; padding: 22px 24px; box-shadow: 0 6px 20px rgba(15, 23, 42, 0.05); height: 100%; }
+.tag-chip { display: inline-block; font-size: 0.75rem; font-weight: 600; padding: 3px 9px; border-radius: 6px; background: #eef2ff; color: #4338ca; margin-right: 6px; }
+.tag-gray { background: #f1f5f9; color: #475569; }
+.stock-name { font-size: 1.85rem; font-weight: 800; color: #0f172a; margin: 8px 0 2px 0; letter-spacing: -0.03em; }
+.stock-ticker { font-size: 0.95rem; color: #64748b; font-weight: 600; font-family: 'JetBrains Mono', monospace; margin-left: 6px; }
+.price-row { display: flex; align-items: flex-end; justify-content: space-between; flex-wrap: wrap; gap: 12px; margin: 10px 0 6px 0; }
+.price-main-group { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.price-big { font-size: 2.35rem; font-weight: 800; color: #0f172a; font-family: 'JetBrains Mono', monospace; letter-spacing: -0.03em; line-height: 1.05; }
+.ext-price-box { background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 10px; padding: 6px 10px; text-align: right; line-height: 1.25; }
+.ext-price-lbl { font-size: 0.68rem; font-weight: 700; color: #64748b; letter-spacing: 0.02em; }
+.ext-price-val { font-size: 0.92rem; font-weight: 800; color: #0f172a; font-family: 'JetBrains Mono', monospace; }
+.ext-chg-pos { font-size: 0.75rem; font-weight: 700; color: #15803d; font-family: 'JetBrains Mono', monospace; margin-left: 4px; }
+.ext-chg-neg { font-size: 0.75rem; font-weight: 700; color: #b91c1c; font-family: 'JetBrains Mono', monospace; margin-left: 4px; }
+.chg-badge-pos { display: inline-block; background: #dcfce7; color: #15803d; font-weight: 700; font-size: 0.92rem; padding: 4px 10px; border-radius: 999px; font-family: 'JetBrains Mono', monospace; }
+.chg-badge-neg { display: inline-block; background: #fee2e2; color: #b91c1c; font-weight: 700; font-size: 0.92rem; padding: 4px 10px; border-radius: 999px; font-family: 'JetBrains Mono', monospace; }
+.mini-score { background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 10px; padding: 9px 10px; }
+.mini-score-top { display: flex; justify-content: space-between; font-size: 0.76rem; font-weight: 700; color: #334155; margin-bottom: 6px; }
+.mini-bar-bg { height: 5px; background: #e2e8f0; border-radius: 999px; overflow: hidden; }
+.mini-bar-fill { height: 100%; background: #4f46e5; border-radius: 999px; }
+.score-ring { width: 104px; height: 104px; border-radius: 50%; display: flex; flex-direction: column; align-items: center; justify-content: center; margin: 0 auto; }
+.score-ring-inner { width: 82px; height: 82px; border-radius: 50%; background: #ffffff; display: flex; flex-direction: column; align-items: center; justify-content: center; }
+.stance-pill { background: #eef2ff; color: #4338ca; font-weight: 700; font-size: 0.78rem; padding: 5px 12px; border-radius: 999px; display: inline-block; margin-top: 10px; }
+.thesis-pos { background: #f0fdf4; border: 1px solid #bbf7d0; border-radius: 12px; padding: 12px 14px; margin-bottom: 10px; }
+.thesis-neg { background: #fef2f2; border: 1px solid #fecaca; border-radius: 12px; padding: 12px 14px; }
+.conservative-box { background: #f8fafc; border: 1px solid #cbd5e1; border-left: 4px solid #334155; border-radius: 12px; padding: 12px 14px; margin-top: 10px; }
+button[data-baseweb="tab"] { font-weight: 700 !important; font-size: 0.88rem !important; padding: 10px 14px !important; border-radius: 10px !important; }
+button[data-baseweb="tab"][aria-selected="true"] { background-color: #4f46e5 !important; color: #ffffff !important; }
+.sub-card { background: #ffffff; border: 1px solid #e2e8f0; border-radius: 16px; padding: 16px 20px; box-shadow: 0 4px 14px rgba(15, 23, 42, 0.04); margin-bottom: 14px; }
+.stat-tile { background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 12px; padding: 14px 16px; height: 100%; }
+.stat-tile-lbl { font-size: 0.76rem; color: #64748b; font-weight: 600; }
+.stat-tile-val { font-size: 1.25rem; font-weight: 800; color: #0f172a; font-family: 'JetBrains Mono', monospace; margin-top: 4px; }
+.stat-tile-sub { font-size: 0.78rem; color: #475569; margin-top: 4px; }
+.stat-tile-guide { font-size: 0.8rem; color: #334155; background: #ffffff; border-top: 1px dashed #cbd5e1; padding-top: 8px; margin-top: 10px; line-height: 1.5; }
 </style>
 """, unsafe_allow_html=True)
 
@@ -336,7 +82,6 @@ def get_secret_or_env(key_name: str) -> str:
     return str(os.getenv(key_name, "")).strip()
 
 STOCK_NAME_MAP = {
-    # 국내 주요 종목 및 ETF
     "삼성전자": "005930.KS",
     "sk하이닉스": "000660.KS",
     "하이닉스": "000660.KS",
@@ -357,8 +102,6 @@ STOCK_NAME_MAP = {
     "kodex 200타겟위클리커버드콜": "498400.KS",
     "tiger 미국나스닥100타겟데일리커버드콜": "486290.KS",
     "tiger 미국나스닥100레버리지": "418660.KS",
-
-    # 스페이스X & 나스닥/S&P 500 주요 기업
     "스페이스엑스": "SPCX",
     "스페이스x": "SPCX",
     "spacex": "SPCX",
@@ -628,6 +371,18 @@ def _safe_float(val):
     except Exception:
         return None
 
+def _safe_signed_float(val):
+    if val is None:
+        return None
+    try:
+        s = str(val).replace(",", "").strip()
+        if not s or s.lower() in ("nan", "none", "null", "-"):
+            return None
+        f = float(s)
+        return f if math.isfinite(f) else None
+    except Exception:
+        return None
+
 def _fetch_us_extended_estimate(tk: yf.Ticker, info: dict, regular_price: float, kst_dt: datetime):
     post_p = _safe_float(info.get("postMarketPrice"))
     pre_p = _safe_float(info.get("preMarketPrice"))
@@ -685,7 +440,7 @@ def _extract_kr_extended_estimate(tk: yf.Ticker, info: dict, kis_price: dict | N
         candidate_keys = [
             ("ovtm_untp_prpr", "시간외 단일가"),
             ("antc_cntg_prpr", "예상 체결가"),
-            ("stck_prpr", "KIS 실시간/장후가"),
+            ("stck_prpr", "KIS 장후/시간외가"),
         ]
         for k, lbl in candidate_keys:
             v = _safe_float(kis_price.get(k))
@@ -703,7 +458,7 @@ def _extract_kr_extended_estimate(tk: yf.Ticker, info: dict, kis_price: dict | N
     if after_kr_regular:
         yf_cands = [
             (_safe_float((info or {}).get("postMarketPrice")), "장후 추정"),
-            (_safe_float((info or {}).get("regularMarketPrice")), "실시간 추정"),
+            (_safe_float((info or {}).get("regularMarketPrice")), "장외 추정"),
         ]
         try:
             intra = tk.history(period="2d", interval="5m", prepost=True)
@@ -855,15 +610,15 @@ def build_cnn_fear_greed_html(fg_data: dict) -> str:
 
     cx, cy, r = 190.0, 168.0, 122.0
     segments = [
-        (0.0, 24.4, "#ef4444", "EXTREME\nFEAR"),
-        (25.6, 44.4, "#f97316", "FEAR"),
-        (45.6, 54.4, "#cbd5e1", "NEUTRAL"),
-        (55.6, 74.4, "#84cc16", "GREED"),
-        (75.6, 100.0, "#22c55e", "EXTREME\nGREED"),
+        (0.0, 24.4, "#ef4444"),
+        (25.6, 44.4, "#f97316"),
+        (45.6, 54.4, "#cbd5e1"),
+        (55.6, 74.4, "#84cc16"),
+        (75.6, 100.0, "#22c55e"),
     ]
 
     paths_svg = []
-    for a, b, col, _lbl in segments:
+    for a, b, col in segments:
         active_boost = ""
         if (a <= score <= b + 1.0) or (a - 1.0 <= score <= b):
             active_boost = " filter='drop-shadow(0px 2px 5px rgba(15,23,42,0.22))'"
@@ -882,32 +637,27 @@ def build_cnn_fear_greed_html(fg_data: dict) -> str:
             f"font-size='11' font-weight='700' fill='#64748b'>{t_val}</text>"
         )
 
-    return f"""
-    <div style="background:#ffffff; border:1px solid #e2e8f0; border-radius:14px; padding:14px 16px; text-align:center;">
-        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:2px;">
-            <span style="font-size:0.9rem; font-weight:800; color:#0f172a;">CNN Fear &amp; Greed Index</span>
-            <span style="font-size:0.72rem; font-weight:700; color:#4f46e5; background:#eef2ff; padding:2px 8px; border-radius:999px;">{source_lbl}</span>
-        </div>
-        <div style="margin-top:6px;">
-            <span style="font-size:0.78rem; font-weight:700; color:#64748b; letter-spacing:0.04em;">{rating}</span>
-        </div>
-        <div style="font-size:2.05rem; font-weight:800; color:#0f172a; line-height:1.1; font-family:'JetBrains Mono', monospace; margin:2px 0 4px 0;">
-            {score}
-        </div>
-        <svg viewBox="0 0 380 215" style="width:100%; max-width:350px; height:auto; margin:0 auto; display:block;">
-            {''.join(paths_svg)}
-            {''.join(tick_labels)}
-            <text x="42" y="196" text-anchor="start" font-size="10" font-weight="800" fill="#dc2626">EXTREME FEAR</text>
-            <text x="338" y="196" text-anchor="end" font-size="10" font-weight="800" fill="#16a34a">EXTREME GREED</text>
-            <line x1="{cx}" y1="{cy}" x2="{nx:.1f}" y2="{ny:.1f}" stroke="#0f172a" stroke-width="4.5" stroke-linecap="round"/>
-            <circle cx="{cx}" cy="{cy}" r="9" fill="{color}" stroke="#0f172a" stroke-width="2.5"/>
-        </svg>
-        <div style="font-size:0.76rem; color:#64748b; border-top:1px solid #f1f5f9; padding-top:8px; margin-top:4px; display:flex; justify-content:space-between;">
-            <span>Previous close</span>
-            <strong style="color:#0f172a; font-family:'JetBrains Mono', monospace;">{prev_close}</strong>
-        </div>
-    </div>
-    """
+    return (
+        f'<div style="background:#ffffff; border:1px solid #e2e8f0; border-radius:14px; padding:14px 16px; text-align:center;">'
+        f'<div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:2px;">'
+        f'<span style="font-size:0.9rem; font-weight:800; color:#0f172a;">CNN Fear &amp; Greed Index</span>'
+        f'<span style="font-size:0.72rem; font-weight:700; color:#4f46e5; background:#eef2ff; padding:2px 8px; border-radius:999px;">{source_lbl}</span>'
+        f'</div>'
+        f'<div style="margin-top:6px;"><span style="font-size:0.78rem; font-weight:700; color:#64748b; letter-spacing:0.04em;">{rating}</span></div>'
+        f'<div style="font-size:2.05rem; font-weight:800; color:#0f172a; line-height:1.1; font-family:\'JetBrains Mono\', monospace; margin:2px 0 4px 0;">{score}</div>'
+        f'<svg viewBox="0 0 380 215" style="width:100%; max-width:350px; height:auto; margin:0 auto; display:block;">'
+        f'{"".join(paths_svg)}{"".join(tick_labels)}'
+        f'<text x="42" y="196" text-anchor="start" font-size="10" font-weight="800" fill="#dc2626">EXTREME FEAR</text>'
+        f'<text x="338" y="196" text-anchor="end" font-size="10" font-weight="800" fill="#16a34a">EXTREME GREED</text>'
+        f'<line x1="{cx}" y1="{cy}" x2="{nx:.1f}" y2="{ny:.1f}" stroke="#0f172a" stroke-width="4.5" stroke-linecap="round"/>'
+        f'<circle cx="{cx}" cy="{cy}" r="9" fill="{color}" stroke="#0f172a" stroke-width="2.5"/>'
+        f'</svg>'
+        f'<div style="font-size:0.76rem; color:#64748b; border-top:1px solid #f1f5f9; padding-top:8px; margin-top:4px; display:flex; justify-content:space-between;">'
+        f'<span>Previous close</span>'
+        f'<strong style="color:#0f172a; font-family:\'JetBrains Mono\', monospace;">{prev_close}</strong>'
+        f'</div>'
+        f'</div>'
+    )
 
 def build_vix_chart(vix_series: pd.Series) -> go.Figure:
     fig = go.Figure()
@@ -1272,7 +1022,7 @@ def fetch_korean_news_rss(query: str, limit: int = 5):
     except Exception:
         return []
 
-@st.cache_data(ttl=180)
+@st.cache_data(ttl=120)
 def fetch_real_market_data(ticker: str, display_query: str):
     tk = yf.Ticker(ticker)
     hist = tk.history(period="6mo")
@@ -1345,7 +1095,7 @@ def fetch_real_market_data(ticker: str, display_query: str):
         "tech": tech,
     }
 
-@st.cache_data(ttl=180)
+@st.cache_data(ttl=60)
 def fetch_kis_full_data(ticker: str, app_key: str, app_secret: str):
     app_key = (app_key or "").strip()
     app_secret = (app_secret or "").strip()
@@ -1541,16 +1291,17 @@ with st.sidebar:
 kst_now_dt = now_kst()
 kst_now = kst_now_dt.strftime("%Y-%m-%d %H:%M:%S (KST)")
 
-st.markdown(f"""
-<div class="top-nav">
-    <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
-        <span class="brand-title">📊 Skylit Stock Intelligence</span>
-        <span class="live-pill">● LIVE QUANT & MACRO</span>
-        <span style="font-size:0.78rem; color:#94a3b8;">CNN 공포탐욕·VIX·채권·글로벌 수급 · 해외 IB 상세 · 거시/미시 지표 · 기술적 매수/매도</span>
-    </div>
-    <div class="meta-pill">기준: {kst_now}</div>
-</div>
-""", unsafe_allow_html=True)
+top_nav_html = (
+    f'<div class="top-nav">'
+    f'<div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">'
+    f'<span class="brand-title">📊 Skylit Stock Intelligence</span>'
+    f'<span class="live-pill">● LIVE QUANT & MACRO</span>'
+    f'<span style="font-size:0.78rem; color:#94a3b8;">CNN 공포탐욕·VIX·채권·글로벌 수급 · 해외 IB 상세 · 거시/미시 지표 · 기술적 매수/매도</span>'
+    f'</div>'
+    f'<div class="meta-pill">기준: {kst_now}</div>'
+    f'</div>'
+)
+st.markdown(top_nav_html, unsafe_allow_html=True)
 
 s1, s2, s3, s4 = st.columns([3.0, 1.3, 1.0, 1.2])
 with s1:
@@ -1558,9 +1309,13 @@ with s1:
 with s2:
     horizon = st.selectbox("투자 시계", ["단기 (1~4주)", "중기 (1~6개월)", "장기 (1년+)"], label_visibility="collapsed")
 with s3:
-    st.button("빠른 시세 조회", type="primary", use_container_width=True)
+    quick_btn = st.button("빠른 시세 조회", type="primary", use_container_width=True)
 with s4:
     run_ai_btn = st.button("AI 심층 리포트", use_container_width=True)
+
+if quick_btn:
+    fetch_real_market_data.clear()
+    fetch_kis_full_data.clear()
 
 ticker = resolve_ticker(user_query)
 
@@ -1578,15 +1333,37 @@ with st.spinner("실시간 시세·CNN 공포탐욕·VIX·채권·수급 지표 
     kis_flow, kis_price, kis_err = fetch_kis_full_data(market_data["ticker"], kis_key, kis_secret)
     df_global = fetch_global_flows()
 
+# 09:00 이후 KIS 실시간 현재가(stck_prpr) 및 전일대비(prdy_vrss)를 메인 가격에 반영
+kis_curr = _safe_float(kis_price.get("stck_prpr")) if kis_price else None
+kis_prev_chg = _safe_signed_float(kis_price.get("prdy_vrss")) if kis_price else None
+
+if market_data["is_kr"] and kis_curr is not None and (kst_now_dt.hour >= 9):
+    market_data["price"] = kis_curr
+    if kis_prev_chg is not None:
+        market_data["chg"] = kis_prev_chg
+        base_prev = kis_curr - kis_prev_chg
+        market_data["chg_pct"] = (kis_prev_chg / base_prev * 100.0) if base_prev > 0 else 0.0
+    elif len(market_data["hist"]["Close"]) >= 2:
+        prev_c = float(market_data["hist"]["Close"].iloc[-2])
+        market_data["chg"] = kis_curr - prev_c
+        market_data["chg_pct"] = ((kis_curr - prev_c) / prev_c * 100.0) if prev_c > 0 else 0.0
+
 ext_est = market_data.get("ext_est")
 if market_data["is_kr"]:
-    ext_est = _extract_kr_extended_estimate(
-        yf.Ticker(market_data["ticker"]),
-        market_data.get("_info") or {},
-        kis_price,
-        market_data["price"],
-        kst_now_dt,
+    is_kr_regular_hours = (
+        (9 <= kst_now_dt.hour < 15)
+        or (kst_now_dt.hour == 15 and kst_now_dt.minute < 30)
     )
+    if kis_curr is not None and is_kr_regular_hours:
+        ext_est = None
+    else:
+        ext_est = _extract_kr_extended_estimate(
+            yf.Ticker(market_data["ticker"]),
+            market_data.get("_info") or {},
+            kis_price,
+            market_data["price"],
+            kst_now_dt,
+        )
 
 per_val = float(kis_price["per"]) if (kis_price and kis_price.get("per")) else market_data["per"]
 pbr_val = float(kis_price["pbr"]) if (kis_price and kis_price.get("pbr")) else market_data["pbr"]
@@ -1622,15 +1399,13 @@ chg_cls = "chg-badge-pos" if market_data["chg"] >= 0 else "chg-badge-neg"
 ext_html = ""
 if ext_est:
     ext_cls = "ext-chg-pos" if ext_est["diff"] >= 0 else "ext-chg-neg"
-    ext_html = f"""
-    <div class="ext-price-box">
-        <div class="ext-price-lbl">{ext_est['label']}</div>
-        <div>
-            <span class="ext-price-val">{ext_est['price']:{fmt}}{unit}</span>
-            <span class="{ext_cls}">({ext_est['pct']:+.2f}%)</span>
-        </div>
-    </div>
-    """
+    ext_html = (
+        f'<div class="ext-price-box">'
+        f'<div class="ext-price-lbl">{ext_est["label"]}</div>'
+        f'<div><span class="ext-price-val">{ext_est["price"]:{fmt}}{unit}</span>'
+        f'<span class="{ext_cls}">({ext_est["pct"]:+.2f}%)</span></div>'
+        f'</div>'
+    )
 
 q_scores, q_total, q_stance, q_thesis, q_risk = compute_quant_scores(
     market_data, vix_bonds, kis_flow, per_val, pbr_val, horizon
@@ -1653,25 +1428,28 @@ else:
 upside_note = f" (컨센서스 목표가 여력 {upside_pct:+.1f}%)" if upside_pct is not None else ""
 cons_sell = f"1차 익절 {tech['sell_1']:{fmt}}{unit}·2차 {tech['sell_2']:{fmt}}{unit} 단계적 차익실현, 손절·관망 기준 {tech['stop_ref']:{fmt}}{unit} 이탈 시 비중 축소{upside_note}"
 
+mkt_tag = market_data["ticker"].split(".")[-1] if "." in market_data["ticker"] else "US"
+hero_left_html = (
+    f'<div class="hero-card">'
+    f'<div>'
+    f'<span class="tag-chip">{mkt_tag} · {market_data["currency"]}</span>'
+    f'<span class="tag-chip tag-gray">{market_data["sector"]}</span>'
+    f'<span class="tag-chip tag-gray">{horizon}</span>'
+    f'</div>'
+    f'<div class="stock-name">{market_data["name"]}<span class="stock-ticker">{market_data["ticker"]}</span></div>'
+    f'<div class="price-row">'
+    f'<div class="price-main-group">'
+    f'<span class="price-big">{market_data["price"]:{fmt}}{unit}</span>'
+    f'<span class="{chg_cls}">{market_data["chg"]:+{fmt}}{unit} ({market_data["chg_pct"]:+.2f}%)</span>'
+    f'</div>'
+    f'{ext_html}'
+    f'</div>'
+    f'</div>'
+)
+
 h_left, h_right = st.columns([1.05, 1.35])
 with h_left:
-    st.markdown(f"""
-    <div class="hero-card">
-        <div>
-            <span class="tag-chip">{market_data['ticker'].split('.')[-1] if '.' in market_data['ticker'] else 'US'} · {market_data['currency']}</span>
-            <span class="tag-chip tag-gray">{market_data['sector']}</span>
-            <span class="tag-chip tag-gray">{horizon}</span>
-        </div>
-        <div class="stock-name">{market_data['name']}<span class="stock-ticker">{market_data['ticker']}</span></div>
-        <div class="price-row">
-            <div class="price-main-group">
-                <span class="price-big">{market_data['price']:{fmt}}{unit}</span>
-                <span class="{chg_cls}">{market_data['chg']:+{fmt}}{unit} ({market_data['chg_pct']:+.2f}%)</span>
-            </div>
-            {ext_html}
-        </div>
-    </div>
-    """, unsafe_allow_html=True)
+    st.markdown(hero_left_html, unsafe_allow_html=True)
 
     st.write("")
     g1, g2, g3, g4 = st.columns(4)
@@ -1683,49 +1461,52 @@ with h_left:
     ]:
         sc_clamped = max(10, min(100, int(sc)))
         with col_box:
-            st.markdown(f"""
-            <div class="mini-score">
-                <div class="mini-score-top"><span>{lbl}</span><span style="color:#4f46e5;">{sc_clamped}</span></div>
-                <div class="mini-bar-bg"><div class="mini-bar-fill" style="width:{sc_clamped}%;"></div></div>
-            </div>
-            """, unsafe_allow_html=True)
+            mini_html = (
+                f'<div class="mini-score">'
+                f'<div class="mini-score-top"><span>{lbl}</span><span style="color:#4f46e5;">{sc_clamped}</span></div>'
+                f'<div class="mini-bar-bg"><div class="mini-bar-fill" style="width:{sc_clamped}%;"></div></div>'
+                f'</div>'
+            )
+            st.markdown(mini_html, unsafe_allow_html=True)
 
 with h_right:
     deg = int(max(0, min(100, total_score)) * 3.6)
     r_col, t_col = st.columns([0.85, 2.15])
     with r_col:
-        st.markdown(f"""
-        <div class="hero-card" style="text-align:center; display:flex; flex-direction:column; justify-content:center;">
-            <div style="font-size:0.82rem; font-weight:700; color:#475569; margin-bottom:10px;">종합 투자 매력도</div>
-            <div class="score-ring" style="background: conic-gradient(#4f46e5 {deg}deg, #e2e8f0 0deg);">
-                <div class="score-ring-inner">
-                    <div style="font-size:1.55rem; font-weight:800; color:#0f172a; line-height:1;">{total_score}</div>
-                    <div style="font-size:0.7rem; color:#64748b; margin-top:2px;">/ 100점</div>
-                </div>
-            </div>
-            <div><span class="stance-pill">{stance_label}</span></div>
-        </div>
-        """, unsafe_allow_html=True)
+        ring_html = (
+            f'<div class="hero-card" style="text-align:center; display:flex; flex-direction:column; justify-content:center;">'
+            f'<div style="font-size:0.82rem; font-weight:700; color:#475569; margin-bottom:10px;">종합 투자 매력도</div>'
+            f'<div class="score-ring" style="background: conic-gradient(#4f46e5 {deg}deg, #e2e8f0 0deg);">'
+            f'<div class="score-ring-inner">'
+            f'<div style="font-size:1.55rem; font-weight:800; color:#0f172a; line-height:1;">{total_score}</div>'
+            f'<div style="font-size:0.7rem; color:#64748b; margin-top:2px;">/ 100점</div>'
+            f'</div>'
+            f'</div>'
+            f'<div><span class="stance-pill">{stance_label}</span></div>'
+            f'</div>'
+        )
+        st.markdown(ring_html, unsafe_allow_html=True)
     with t_col:
-        st.markdown(f"""
-        <div class="hero-card">
-            <div class="thesis-pos">
-                <div style="font-size:0.82rem; font-weight:800; color:#15803d; margin-bottom:4px;">▲ 핵심 상승 동력 (Core Thesis)</div>
-                <div style="font-size:0.86rem; color:#1e293b; line-height:1.48;">{core_thesis}</div>
-            </div>
-            <div class="thesis-neg">
-                <div style="font-size:0.82rem; font-weight:800; color:#b91c1c; margin-bottom:4px;">▼ 핵심 경계 리스크 (Key Risk)</div>
-                <div style="font-size:0.86rem; color:#1e293b; line-height:1.48;">{key_risk}</div>
-            </div>
-            <div class="conservative-box">
-                <div style="font-size:0.8rem; font-weight:800; color:#0f172a; margin-bottom:4px;">🛡️ 보수적 매수 · 매도 요약</div>
-                <div style="font-size:0.84rem; color:#1e293b; line-height:1.48;">
-                    <b>매수:</b> {cons_buy}<br>
-                    <b>매도·방어:</b> {cons_sell}
-                </div>
-            </div>
-        </div>
-        """, unsafe_allow_html=True)
+        thesis_card_html = (
+            f'<div class="hero-card">'
+            f'<div class="thesis-pos">'
+            f'<div style="font-size:0.82rem; font-weight:800; color:#15803d; margin-bottom:4px;">▲ 핵심 상승 동력 (Core Thesis)</div>'
+            f'<div style="font-size:0.86rem; color:#1e293b; line-height:1.48;">{core_thesis}</div>'
+            f'</div>'
+            f'<div class="thesis-neg">'
+            f'<div style="font-size:0.82rem; font-weight:800; color:#b91c1c; margin-bottom:4px;">▼ 핵심 경계 리스크 (Key Risk)</div>'
+            f'<div style="font-size:0.86rem; color:#1e293b; line-height:1.48;">{key_risk}</div>'
+            f'</div>'
+            f'<div class="conservative-box">'
+            f'<div style="font-size:0.8rem; font-weight:800; color:#0f172a; margin-bottom:4px;">🛡️ 보수적 매수 · 매도 요약</div>'
+            f'<div style="font-size:0.84rem; color:#1e293b; line-height:1.48;">'
+            f'<b>매수:</b> {cons_buy}<br>'
+            f'<b>매도·방어:</b> {cons_sell}'
+            f'</div>'
+            f'</div>'
+            f'</div>'
+        )
+        st.markdown(thesis_card_html, unsafe_allow_html=True)
 
 st.write("")
 
@@ -1914,41 +1695,13 @@ with tab4:
 
     m1, m2, m3, m4 = st.columns(4)
     with m1:
-        st.markdown(f"""
-        <div class='stat-tile'>
-            <div class='stat-tile-lbl'>PER (주가수익비율){per_badge}</div>
-            <div class='stat-tile-val'>{per_str}</div>
-            <div class='stat-tile-sub'>현재 이익 대비 주가 배수</div>
-            <div class='stat-tile-guide'>{per_guide}</div>
-        </div>
-        """, unsafe_allow_html=True)
+        st.markdown(f"<div class='stat-tile'><div class='stat-tile-lbl'>PER (주가수익비율){per_badge}</div><div class='stat-tile-val'>{per_str}</div><div class='stat-tile-sub'>현재 이익 대비 주가 배수</div><div class='stat-tile-guide'>{per_guide}</div></div>", unsafe_allow_html=True)
     with m2:
-        st.markdown(f"""
-        <div class='stat-tile'>
-            <div class='stat-tile-lbl'>PBR (주가순자산비율){pbr_badge}</div>
-            <div class='stat-tile-val'>{pbr_str}</div>
-            <div class='stat-tile-sub'>장부가치 대비 주가 수준</div>
-            <div class='stat-tile-guide'>{pbr_guide}</div>
-        </div>
-        """, unsafe_allow_html=True)
+        st.markdown(f"<div class='stat-tile'><div class='stat-tile-lbl'>PBR (주가순자산비율){pbr_badge}</div><div class='stat-tile-val'>{pbr_str}</div><div class='stat-tile-sub'>장부가치 대비 주가 수준</div><div class='stat-tile-guide'>{pbr_guide}</div></div>", unsafe_allow_html=True)
     with m3:
-        st.markdown(f"""
-        <div class='stat-tile'>
-            <div class='stat-tile-lbl'>Z-Score (20일 종가){z_badge}</div>
-            <div class='stat-tile-val'>{z_val:+.2f}σ</div>
-            <div class='stat-tile-sub'>20일 평균 대비 표준편차 위치</div>
-            <div class='stat-tile-guide'><b>해석:</b> -1.5σ 이하는 과매도 반등 후보, +1.5σ 이상은 단기 과열·차익실현 압력 구간입니다.</div>
-        </div>
-        """, unsafe_allow_html=True)
+        st.markdown(f"<div class='stat-tile'><div class='stat-tile-lbl'>Z-Score (20일 종가){z_badge}</div><div class='stat-tile-val'>{z_val:+.2f}σ</div><div class='stat-tile-sub'>20일 평균 대비 표준편차 위치</div><div class='stat-tile-guide'><b>해석:</b> -1.5σ 이하는 과매도 반등 후보, +1.5σ 이상은 단기 과열·차익실현 압력 구간입니다.</div></div>", unsafe_allow_html=True)
     with m4:
-        st.markdown(f"""
-        <div class='stat-tile'>
-            <div class='stat-tile-lbl'>StochRSI (14, 3, 14){srsi_badge}</div>
-            <div class='stat-tile-val'>{srsi_val:.1f}</div>
-            <div class='stat-tile-sub'>0~100 모멘텀 과열/침체 지표</div>
-            <div class='stat-tile-guide'><b>해석:</b> 20 이하 침체권에서 반등 전환, 80 이상 과열권에서 상승 탄력 둔화를 점검합니다.</div>
-        </div>
-        """, unsafe_allow_html=True)
+        st.markdown(f"<div class='stat-tile'><div class='stat-tile-lbl'>StochRSI (14, 3, 14){srsi_badge}</div><div class='stat-tile-val'>{srsi_val:.1f}</div><div class='stat-tile-sub'>0~100 모멘텀 과열/침체 지표</div><div class='stat-tile-guide'><b>해석:</b> 20 이하 침체권에서 반등 전환, 80 이상 과열권에서 상승 탄력 둔화를 점검합니다.</div></div>", unsafe_allow_html=True)
 
     st.write("")
 
@@ -1997,41 +1750,13 @@ with tab4:
 
     m5, m6, m7, m8 = st.columns(4)
     with m5:
-        st.markdown(f"""
-        <div class='stat-tile'>
-            <div class='stat-tile-lbl'>USD / KRW 환율{fx_badge}</div>
-            <div class='stat-tile-val'>{fx_str}</div>
-            <div class='stat-tile-sub'>외국인 수급·환차익 변수</div>
-            <div class='stat-tile-guide'><b>해석:</b> 원화 약세 시 외국인 수급 부담이 생길 수 있으나 수출주 원화 환산 매출에는 유리할 수 있습니다.</div>
-        </div>
-        """, unsafe_allow_html=True)
+        st.markdown(f"<div class='stat-tile'><div class='stat-tile-lbl'>USD / KRW 환율{fx_badge}</div><div class='stat-tile-val'>{fx_str}</div><div class='stat-tile-sub'>외국인 수급·환차익 변수</div><div class='stat-tile-guide'><b>해석:</b> 원화 약세 시 외국인 수급 부담이 생길 수 있으나 수출주 원화 환산 매출에는 유리할 수 있습니다.</div></div>", unsafe_allow_html=True)
     with m6:
-        st.markdown(f"""
-        <div class='stat-tile'>
-            <div class='stat-tile-lbl'>20일 이평선 & 이격{ma20_badge}</div>
-            <div class='stat-tile-val'>{market_data['ma20']:{fmt}}{unit}</div>
-            <div class='stat-tile-sub'>현재가 이격도 {gap20:+.2f}%</div>
-            <div class='stat-tile-guide'><b>해석:</b> 단기(약 1개월) 추세선으로, 지지선 안착 여부와 단기 과열·눌림목 위치를 가늠합니다.</div>
-        </div>
-        """, unsafe_allow_html=True)
+        st.markdown(f"<div class='stat-tile'><div class='stat-tile-lbl'>20일 이평선 & 이격{ma20_badge}</div><div class='stat-tile-val'>{market_data['ma20']:{fmt}}{unit}</div><div class='stat-tile-sub'>현재가 이격도 {gap20:+.2f}%</div><div class='stat-tile-guide'><b>해석:</b> 단기(약 1개월) 추세선으로, 지지선 안착 여부와 단기 과열·눌림목 위치를 가늠합니다.</div></div>", unsafe_allow_html=True)
     with m7:
-        st.markdown(f"""
-        <div class='stat-tile'>
-            <div class='stat-tile-lbl'>60일 이평선 & 이격{ma60_badge}</div>
-            <div class='stat-tile-val'>{market_data['ma60']:{fmt}}{unit}</div>
-            <div class='stat-tile-sub'>현재가 이격도 {gap60:+.2f}%</div>
-            <div class='stat-tile-guide'><b>해석:</b> 중기(약 3개월) 추세선으로, 중기 방향성과 핵심 리스크 관리 기준선을 잡을 때 봅니다.</div>
-        </div>
-        """, unsafe_allow_html=True)
+        st.markdown(f"<div class='stat-tile'><div class='stat-tile-lbl'>60일 이평선 & 이격{ma60_badge}</div><div class='stat-tile-val'>{market_data['ma60']:{fmt}}{unit}</div><div class='stat-tile-sub'>현재가 이격도 {gap60:+.2f}%</div><div class='stat-tile-guide'><b>해석:</b> 중기(약 3개월) 추세선으로, 중기 방향성과 핵심 리스크 관리 기준선을 잡을 때 봅니다.</div></div>", unsafe_allow_html=True)
     with m8:
-        st.markdown(f"""
-        <div class='stat-tile'>
-            <div class='stat-tile-lbl'>{sub_lbl}{sub_badge}</div>
-            <div class='stat-tile-val'>{sub_val}</div>
-            <div class='stat-tile-sub'>52주 범위 {market_data['low_52w']:{fmt}} ~ {market_data['high_52w']:{fmt}}</div>
-            <div class='stat-tile-guide'>{sub_gd}</div>
-        </div>
-        """, unsafe_allow_html=True)
+        st.markdown(f"<div class='stat-tile'><div class='stat-tile-lbl'>{sub_lbl}{sub_badge}</div><div class='stat-tile-val'>{sub_val}</div><div class='stat-tile-sub'>52주 범위 {market_data['low_52w']:{fmt}} ~ {market_data['high_52w']:{fmt}}</div><div class='stat-tile-guide'>{sub_gd}</div></div>", unsafe_allow_html=True)
 
     st.write("")
     st.plotly_chart(build_price_chart(market_data), use_container_width=True)
@@ -2044,35 +1769,35 @@ with tab5:
     with n1:
         pos_items = (ai_report or {}).get("positive_news") or market_data["headlines"][:4]
         li_pos = "".join(f"<li style='margin-bottom:8px;'>{x}</li>" for x in pos_items)
-        st.markdown(f"""
-        <div class="thesis-pos" style="padding:18px 20px;">
-            <div style="font-weight:800; color:#15803d; margin-bottom:10px;">🟢 긍정적 뉴스 (호재 · 촉매)</div>
-            <ul style="margin:0; padding-left:18px; color:#0f172a; font-size:0.9rem;">{li_pos}</ul>
-        </div>
-        """, unsafe_allow_html=True)
+        pos_news_html = (
+            f'<div class="thesis-pos" style="padding:18px 20px;">'
+            f'<div style="font-weight:800; color:#15803d; margin-bottom:10px;">🟢 긍정적 뉴스 (호재 · 촉매)</div>'
+            f'<ul style="margin:0; padding-left:18px; color:#0f172a; font-size:0.9rem;">{li_pos}</ul>'
+            f'</div>'
+        )
+        st.markdown(pos_news_html, unsafe_allow_html=True)
     with n2:
         neg_items = (ai_report or {}).get("negative_news") or ["상단 [AI 심층 리포트] 버튼을 누르면 수집된 뉴스를 호재/악재로 분류합니다."]
         li_neg = "".join(f"<li style='margin-bottom:8px;'>{x}</li>" for x in neg_items)
-        st.markdown(f"""
-        <div class="thesis-neg" style="padding:18px 20px;">
-            <div style="font-weight:800; color:#b91c1c; margin-bottom:10px;">🔴 부정적 뉴스 (경계 · 리스크)</div>
-            <ul style="margin:0; padding-left:18px; color:#0f172a; font-size:0.9rem;">{li_neg}</ul>
-        </div>
-        """, unsafe_allow_html=True)
+        neg_news_html = (
+            f'<div class="thesis-neg" style="padding:18px 20px;">'
+            f'<div style="font-weight:800; color:#b91c1c; margin-bottom:10px;">🔴 부정적 뉴스 (경계 · 리스크)</div>'
+            f'<ul style="margin:0; padding-left:18px; color:#0f172a; font-size:0.9rem;">{li_neg}</ul>'
+            f'</div>'
+        )
+        st.markdown(neg_news_html, unsafe_allow_html=True)
 
 with tab6:
-    st.markdown(f"""
-    <div class="sub-card">
-        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:8px;">
-            <div>
-                <span class="tag-chip">TECHNICAL LEVELS</span>
-                <strong style="font-size:1.05rem;">기술적 매수 · 매도 포인트 ({tech['signal_title']})</strong>
-            </div>
-            <span class="tag-chip tag-gray">Z-Score {tech['z_score']:+.2f} · StochRSI {tech['stoch_rsi']:.1f}</span>
-        </div>
-        <div style="font-size:0.88rem; color:#475569;">{tech['signal_desc']}</div>
-    </div>
-    """, unsafe_allow_html=True)
+    tech_hdr_html = (
+        f'<div class="sub-card">'
+        f'<div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:8px;">'
+        f'<div><span class="tag-chip">TECHNICAL LEVELS</span><strong style="font-size:1.05rem;">기술적 매수 · 매도 포인트 ({tech["signal_title"]})</strong></div>'
+        f'<span class="tag-chip tag-gray">Z-Score {tech["z_score"]:+.2f} · StochRSI {tech["stoch_rsi"]:.1f}</span>'
+        f'</div>'
+        f'<div style="font-size:0.88rem; color:#475569;">{tech["signal_desc"]}</div>'
+        f'</div>'
+    )
+    st.markdown(tech_hdr_html, unsafe_allow_html=True)
 
     t_b1, t_b2, t_b3, t_s1, t_s2, t_stop = st.columns(6)
     with t_b1:
