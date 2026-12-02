@@ -300,6 +300,62 @@ def extract_kis_fundamentals(kis_price: dict | None) -> dict:
     }
 
 
+def _pick_metric_with_source(
+    is_kr: bool,
+    kis_val,
+    naver_val,
+    other_val=None,
+) -> tuple[float | None, str]:
+    if is_kr:
+        if _is_valid_num(kis_val):
+            return float(kis_val), "KIS"
+        if _is_valid_num(naver_val):
+            return float(naver_val), "NAVER"
+        return None, "미제공"
+    if _is_valid_num(other_val):
+        return float(other_val), "YF"
+    return None, "미제공"
+
+
+def format_kis_metric_box(kis_price: dict | None, kis_err: str | None) -> str:
+    if kis_err:
+        return (
+            f"<div class='sub-card' style='border-left:4px solid #dc2626;'>"
+            f"<strong>🏦 한국투자증권(KIS) Open API 지표</strong> — "
+            f"<span style='color:#b91c1c; font-weight:700;'>{kis_err}</span>"
+            f"</div>"
+        )
+    if not kis_price:
+        return (
+            f"<div class='sub-card' style='border-left:4px solid #f59e0b;'>"
+            f"<strong>🏦 한국투자증권(KIS) Open API 지표</strong> — "
+            f"<span style='color:#475569;'>KIS 시세 응답이 비어 있습니다. (API 키·장중/장후 응답 확인 필요)</span>"
+            f"</div>"
+        )
+
+    kf = extract_kis_fundamentals(kis_price)
+    k_per = f"{kf['per']:.2f}배" if kf["per"] is not None else "-"
+    k_pbr = f"{kf['pbr']:.2f}배" if kf["pbr"] is not None else "-"
+    k_eps = f"{int(round(kf['eps'])):,}원" if kf["eps"] is not None else "-"
+    k_bps = f"{int(round(kf['bps'])):,}원" if kf["bps"] is not None else "-"
+    k_frgn = f"{kf['frgn_rate']:.2f}%" if kf["frgn_rate"] is not None else "-"
+
+    return (
+        f"<div class='sub-card' style='border-left:4px solid #4f46e5;'>"
+        f"<div style='font-weight:800; color:#0f172a; margin-bottom:8px;'>"
+        f"🏦 한국투자증권(KIS) Open API 직접 조회 지표 (inquire-price)"
+        f"</div>"
+        f"<div style='display:flex; flex-wrap:wrap; gap:16px; font-size:0.9rem; color:#1e293b; font-family:\"JetBrains Mono\", monospace;'>"
+        f"<span><b>KIS PER:</b> {k_per}</span>"
+        f"<span><b>KIS PBR:</b> {k_pbr}</span>"
+        f"<span><b>KIS EPS:</b> {k_eps}</span>"
+        f"<span><b>KIS BPS:</b> {k_bps}</span>"
+        f"<span><b>외인소진율:</b> {k_frgn}</span>"
+        f"</div>"
+        f"</div>"
+    )
+
+
 @st.cache_data(ttl=180)
 def fetch_naver_kr_history(code: str, count: int = 160) -> pd.DataFrame:
     try:
@@ -1774,16 +1830,27 @@ if market_data["is_kr"]:
         )
 
 kis_fund = extract_kis_fundamentals(kis_price)
+naver_fund = market_data.get("_naver_fund") or {}
 
-per_val = kis_fund["per"] if kis_fund["per"] is not None else market_data["per"]
-pbr_val = kis_fund["pbr"] if kis_fund["pbr"] is not None else market_data["pbr"]
-eps_val = kis_fund["eps"] if kis_fund["eps"] is not None else market_data.get("eps_naver")
-bps_val = kis_fund["bps"] if kis_fund["bps"] is not None else market_data.get("bps_naver")
-frgn_rate = kis_fund["frgn_rate"] if kis_fund["frgn_rate"] is not None else market_data.get("frgn_rate_naver")
+per_val, per_src = _pick_metric_with_source(
+    market_data["is_kr"], kis_fund["per"], naver_fund.get("per"), market_data.get("per")
+)
+pbr_val, pbr_src = _pick_metric_with_source(
+    market_data["is_kr"], kis_fund["pbr"], naver_fund.get("pbr"), market_data.get("pbr")
+)
+eps_val, eps_src = _pick_metric_with_source(
+    market_data["is_kr"], kis_fund["eps"], naver_fund.get("eps"), None
+)
+bps_val, bps_src = _pick_metric_with_source(
+    market_data["is_kr"], kis_fund["bps"], naver_fund.get("bps"), None
+)
+frgn_rate, frgn_src = _pick_metric_with_source(
+    market_data["is_kr"], kis_fund["frgn_rate"], naver_fund.get("frgn_rate"), None
+)
 tech = market_data["tech"]
 
 kr_consensus = (
-    build_kr_consensus_bundle(market_data.get("_naver_fund") or {}, kis_opinions)
+    build_kr_consensus_bundle(naver_fund, kis_opinions)
     if market_data["is_kr"]
     else {}
 )
@@ -1993,19 +2060,19 @@ with tab2:
     with c_l:
         if kis_flow:
             if frgn_rate:
-                st.caption(f"외국인 보유 지분율(소진율): **{frgn_rate:.2f}%**")
+                st.caption(f"외국인 보유 지분율(소진율): **{frgn_rate:.2f}%** (`{frgn_src}`)")
             df_flow = pd.DataFrame(kis_flow)[["stck_bsop_date", "frgn_ntby_qty", "orgn_ntby_qty", "prsn_ntby_qty"]]
             df_flow.columns = ["일자", "외국인 순매수", "기관 순매수", "개인 순매수"]
             for col in ["외국인 순매수", "기관 순매수", "개인 순매수"]:
                 df_flow[col] = pd.to_numeric(df_flow[col], errors="coerce").map(lambda x: f"{x:+,.0f}" if pd.notna(x) else "-")
             st.dataframe(df_flow, width="stretch", hide_index=True)
         else:
-            frgn_txt = f"{frgn_rate:.2f}%" if frgn_rate else "집계 미제공"
+            frgn_txt = f"{frgn_rate:.2f}% ({frgn_src})" if frgn_rate else "집계 미제공"
             inst_pct = f"{market_data['inst_held']*100:.1f}%" if market_data["inst_held"] else "집계 미제공"
             short_r = f"{market_data['short_ratio']:.2f}일" if market_data["short_ratio"] else "해당 없음"
             if market_data["is_kr"]:
                 st.info(
-                    f"**외인 소진율(KRX):** {frgn_txt}\n\n"
+                    f"**외인 소진율:** {frgn_txt}\n\n"
                     "사이드바에 KIS API 키를 연결하면 일별 외국인·기관·개인 순매수 수량 표가 추가로 표시됩니다."
                 )
             else:
@@ -2021,7 +2088,7 @@ with tab2:
             )
         else:
             if market_data["is_kr"] and frgn_rate:
-                flow_txt = f"현재 KRX 기준 <b>외인 소진율은 {frgn_rate:.2f}%</b>이며, 단기 수급 위치는 Z-Score({tech['z_score']:+.2f}σ) 및 20일선 이격과 함께 점검하는 것이 좋습니다."
+                flow_txt = f"현재 기준 <b>외인 소진율은 {frgn_rate:.2f}%({frgn_src})</b>이며, 단기 수급 위치는 Z-Score({tech['z_score']:+.2f}σ) 및 20일선 이격과 함께 점검하는 것이 좋습니다."
             else:
                 inst_pct = f"{market_data['inst_held']*100:.1f}%" if market_data["inst_held"] else "N/A"
                 flow_txt = f"기관 보유 비중은 <b>{inst_pct}</b>이며, 단기 수급 강도는 Z-Score({tech['z_score']:+.2f}σ) 및 20일선 이격과 함께 점검하는 것이 좋습니다."
@@ -2048,7 +2115,7 @@ with tab3:
                 st.markdown(f"<div class='stat-tile'><div class='stat-tile-lbl'>증권사 평균 목표주가</div><div class='stat-tile-val'>{kr_t_mean:,.0f}원</div><div class='stat-tile-sub'>현재가 대비 여력 {kr_up:+.1f}%</div><div class='stat-tile-guide'>국내 리서치 컨센서스 기준 기대 상승·괴리 여력</div></div>", unsafe_allow_html=True)
             else:
                 est_p = market_data.get("forward_per")
-                st.markdown(f"<div class='stat-tile'><div class='stat-tile-lbl'>추정 PER / 현재 PER</div><div class='stat-tile-val'>{est_p:.2f}배</div><div class='stat-tile-sub'>현재 PER {per_val:.2f}배</div><div class='stat-tile-guide'>실적 추정치 반영 여부에 따른 멀티플 변화 점검</div></div>" if (est_p and per_val) else "<div class='stat-tile'><div class='stat-tile-lbl'>증권사 평균 목표주가</div><div class='stat-tile-val'>집계 대기</div><div class='stat-tile-sub'>컨센서스 미제공 종목</div><div class='stat-tile-guide'>중소형주·ETF는 증권사 목표가 커버리지가 적을 수 있습니다</div></div>", unsafe_allow_html=True)
+                st.markdown(f"<div class='stat-tile'><div class='stat-tile-lbl'>추정 PER / 현재 PER</div><div class='stat-tile-val'>{est_p:.2f}배</div><div class='stat-tile-sub'>현재 PER {per_val:.2f}배 ({per_src})</div><div class='stat-tile-guide'>실적 추정치 반영 여부에 따른 멀티플 변화 점검</div></div>" if (est_p and per_val) else "<div class='stat-tile'><div class='stat-tile-lbl'>증권사 평균 목표주가</div><div class='stat-tile-val'>집계 대기</div><div class='stat-tile-sub'>컨센서스 미제공 종목</div><div class='stat-tile-guide'>중소형주·ETF는 증권사 목표가 커버리지가 적을 수 있습니다</div></div>", unsafe_allow_html=True)
         with k2:
             score_sub = f"평점 {kr_r_score:.2f} / 5.0 · 참여 {kr_cnt}건" if kr_r_score else f"최근 리포트 {kr_cnt}건 기준"
             st.markdown(f"<div class='stat-tile'><div class='stat-tile-lbl'>컨센서스 투자의견</div><div class='stat-tile-val'>{kr_r_lbl}</div><div class='stat-tile-sub'>{score_sub}</div><div class='stat-tile-guide'>국내 증권사 투자의견 분포 및 커버리지 강도</div></div>", unsafe_allow_html=True)
@@ -2110,6 +2177,11 @@ with tab3:
 with tab4:
     st.markdown('<div class="sub-card"><strong style="font-size:1.05rem;">📐 거시(Macro) · 미시(Micro) 핵심 지표 및 해석 가이드</strong></div>', unsafe_allow_html=True)
 
+    if market_data["is_kr"]:
+        st.markdown(format_kis_metric_box(kis_price, kis_err), unsafe_allow_html=True)
+        with st.expander("🔍 KIS inquire-price 응답 필드 확인 (디버그)"):
+            st.json(kis_price or {})
+
     def _badge_html(label: str, tone: str = "neutral") -> str:
         palette = {
             "pos": ("#dcfce7", "#15803d"),
@@ -2153,11 +2225,12 @@ with tab4:
         pbr_guide = f"<b>저평가·여력:</b> 청산·장부가치 아래 거래되는 {sec_name} 저PBR 구간으로, ROE 개선 시 하방 지지와 1배 복귀 여력이 있습니다."
     elif pbr_val <= 2.5:
         pbr_str, pbr_badge = f"{pbr_val:.2f}배", _badge_html("보통·균형", "neutral")
-        bps_note = f" (BPS {int(bps_val):,}원)" if (market_data["is_kr"] and bps_val) else ""
+        bps_note = f" (BPS {int(round(bps_val)):,}원·{bps_src})" if (market_data["is_kr"] and bps_val is not None) else ""
         pbr_guide = f"<b>보통·여력{bps_note}:</b> {sec_name} 내 무난한 자산가치 수준이며, 자본효율성(ROE) 개선 여부에 따라 추가 상승 여지가 열립니다."
     else:
         pbr_str, pbr_badge = f"{pbr_val:.2f}배", _badge_html("고PBR·프리미엄", "warn")
-        pbr_guide = f"<b>고평가·프리미엄:</b> {sec_name} 내 고ROE·브랜드 프리미엄이 반영된 높은 수준으로, 마진 방어력이 유지되어야 추가 상승이 가능합니다."
+        bps_note = f" (BPS {int(round(bps_val)):,}원·{bps_src})" if (market_data["is_kr"] and bps_val is not None) else ""
+        pbr_guide = f"<b>고평가·프리미엄{bps_note}:</b> {sec_name} 내 고ROE·브랜드 프리미엄이 반영된 높은 수준으로, 마진 방어력이 유지되어야 추가 상승이 가능합니다."
 
     z_val = tech["z_score"]
     z_badge = _badge_html("과매도·반등 후보", "pos") if z_val <= -1.5 else (_badge_html("단기 과열 경계", "neg") if z_val >= 1.5 else _badge_html("평균 회귀 구간", "neutral"))
@@ -2167,9 +2240,9 @@ with tab4:
 
     m1, m2, m3, m4 = st.columns(4)
     with m1:
-        st.markdown(f"<div class='stat-tile'><div class='stat-tile-lbl'>PER (주가수익비율){per_badge}</div><div class='stat-tile-val'>{per_str}</div><div class='stat-tile-sub'>현재 이익 대비 주가 배수</div><div class='stat-tile-guide'>{per_guide}</div></div>", unsafe_allow_html=True)
+        st.markdown(f"<div class='stat-tile'><div class='stat-tile-lbl'>PER (주가수익비율){per_badge}</div><div class='stat-tile-val'>{per_str}</div><div class='stat-tile-sub'>출처: {per_src} · 현재 이익 대비 배수</div><div class='stat-tile-guide'>{per_guide}</div></div>", unsafe_allow_html=True)
     with m2:
-        st.markdown(f"<div class='stat-tile'><div class='stat-tile-lbl'>PBR (주가순자산비율){pbr_badge}</div><div class='stat-tile-val'>{pbr_str}</div><div class='stat-tile-sub'>장부가치 대비 주가 수준</div><div class='stat-tile-guide'>{pbr_guide}</div></div>", unsafe_allow_html=True)
+        st.markdown(f"<div class='stat-tile'><div class='stat-tile-lbl'>PBR (주가순자산비율){pbr_badge}</div><div class='stat-tile-val'>{pbr_str}</div><div class='stat-tile-sub'>출처: {pbr_src} · 장부가치 대비 수준</div><div class='stat-tile-guide'>{pbr_guide}</div></div>", unsafe_allow_html=True)
     with m3:
         st.markdown(f"<div class='stat-tile'><div class='stat-tile-lbl'>Z-Score (20일 종가){z_badge}</div><div class='stat-tile-val'>{z_val:+.2f}σ</div><div class='stat-tile-sub'>20일 평균 대비 표준편차 위치</div><div class='stat-tile-guide'><b>해석:</b> -1.5σ 이하는 과매도 반등 후보, +1.5σ 이상은 단기 과열·차익실현 압력 구간입니다.</div></div>", unsafe_allow_html=True)
     with m4:
@@ -2193,21 +2266,24 @@ with tab4:
     ma60_badge = _badge_html("중기 상승 추세", "pos") if gap60 >= 0 else _badge_html("중기 조정·회복 필요", "neg")
 
     if market_data["is_kr"] and eps_val is not None:
-        sub_val = f"{int(float(eps_val)):,}원"
+        sub_val = f"{int(round(eps_val)):,}원"
         sub_lbl = "EPS (주당순이익)"
+        sub_sub = f"출처: {eps_src} · 한 주당 순이익"
         sub_badge = _badge_html("이익 체력 확인", "neutral")
-        div_note = f" / 배당수익률 {market_data['div_yield_naver']:.2f}%" if market_data.get("div_yield_naver") else ""
+        div_note = f" / 배당수익률 {naver_fund['div_yield']:.2f}%" if naver_fund.get("div_yield") else ""
         sub_gd = f"<b>{sec_name} 내 위치·여력:</b> 한 주당 순이익 수준{div_note}으로, 이익 증가세 확인 시 {room_txt}."
     elif market_data.get("op_margin"):
         opm_pct = market_data["op_margin"] * 100
         sub_val = f"{opm_pct:.1f}%"
         sub_lbl = "영업이익률 (OPM)"
+        sub_sub = "매출 대비 영업이익 비율"
         sub_badge = _badge_html("고수익·우량 마진", "pos") if opm_pct >= 15 else (_badge_html("보통 마진", "neutral") if opm_pct >= 5 else _badge_html("저마진·원가 압박", "warn"))
         sub_gd = f"<b>{sec_name} 내 위치·여력:</b> 매출 대비 영업이익률로, 마진 방어력이 강할수록 {room_txt}."
     else:
         high_pos_pct = (market_data["price"] / market_data["high_52w"] - 1) * 100 if market_data["high_52w"] else 0.0
         sub_val = f"{market_data['high_52w']:{fmt}}{unit}"
         sub_lbl = "52주 최고가"
+        sub_sub = f"52주 범위 {market_data['low_52w']:{fmt}} ~ {market_data['high_52w']:{fmt}}"
         sub_badge = _badge_html("고점 근접·돌파/차익", "warn") if high_pos_pct >= -5 else _badge_html("연간 레인지 추적", "neutral")
         sub_gd = f"<b>{sec_name} 내 위치·여력:</b> 52주 고점 대비 {high_pos_pct:+.1f}% 위치(저점 {market_data['low_52w']:{fmt}}{unit})이며, {room_txt}."
 
@@ -2219,7 +2295,7 @@ with tab4:
     with m7:
         st.markdown(f"<div class='stat-tile'><div class='stat-tile-lbl'>60일 이평선 & 이격{ma60_badge}</div><div class='stat-tile-val'>{market_data['ma60']:{fmt}}{unit}</div><div class='stat-tile-sub'>현재가 이격도 {gap60:+.2f}%</div><div class='stat-tile-guide'><b>해석:</b> 중기(약 3개월) 추세선으로, 중기 방향성과 핵심 리스크 관리 기준선을 잡을 때 봅니다.</div></div>", unsafe_allow_html=True)
     with m8:
-        st.markdown(f"<div class='stat-tile'><div class='stat-tile-lbl'>{sub_lbl}{sub_badge}</div><div class='stat-tile-val'>{sub_val}</div><div class='stat-tile-sub'>52주 범위 {market_data['low_52w']:{fmt}} ~ {market_data['high_52w']:{fmt}}</div><div class='stat-tile-guide'>{sub_gd}</div></div>", unsafe_allow_html=True)
+        st.markdown(f"<div class='stat-tile'><div class='stat-tile-lbl'>{sub_lbl}{sub_badge}</div><div class='stat-tile-val'>{sub_val}</div><div class='stat-tile-sub'>{sub_sub}</div><div class='stat-tile-guide'>{sub_gd}</div></div>", unsafe_allow_html=True)
 
     st.write("")
     st.plotly_chart(build_price_chart(market_data), width="stretch")
