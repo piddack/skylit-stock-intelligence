@@ -224,8 +224,8 @@ def _safe_float(val):
     if val is None:
         return None
     try:
-        s = str(val).replace(",", "").strip()
-        if not s or s.lower() in ("nan", "none", "null", "-"):
+        s = re.sub(r"[^0-9.\-]", "", str(val).replace(",", "").strip())
+        if not s or s in (".", "-", "-."):
             return None
         f = float(s)
         return f if math.isfinite(f) and f > 0 else None
@@ -237,13 +237,119 @@ def _safe_signed_float(val):
     if val is None:
         return None
     try:
-        s = str(val).replace(",", "").strip()
-        if not s or s.lower() in ("nan", "none", "null", "-"):
+        s = re.sub(r"[^0-9.\-]", "", str(val).replace(",", "").strip())
+        if not s or s in (".", "-", "-."):
             return None
         f = float(s)
         return f if math.isfinite(f) else None
     except Exception:
         return None
+
+
+def _is_valid_num(val) -> bool:
+    if val is None:
+        return False
+    try:
+        return math.isfinite(float(val))
+    except Exception:
+        return False
+
+
+@st.cache_data(ttl=180)
+def fetch_naver_kr_history(code: str, count: int = 160) -> pd.DataFrame:
+    """네이버 금융 차트 XML에서 국내 종목 일봉 OHLCV를 안정적으로 수집합니다."""
+    try:
+        url = f"https://fchart.stock.naver.com/sise.nhn?symbol={code}&timeframe=day&count={count}&requestType=0"
+        resp = requests.get(url, headers={"User-Agent": "Mozilla/5.0"}, timeout=4.0)
+        if resp.status_code != 200:
+            return pd.DataFrame()
+        root = ET.fromstring(resp.content)
+        rows = []
+        for item in root.findall(".//item"):
+            raw = item.attrib.get("data", "")
+            parts = raw.split("|")
+            if len(parts) >= 6:
+                dt = pd.to_datetime(parts[0], format="%Y%m%d", errors="coerce")
+                o = _safe_float(parts[1])
+                h = _safe_float(parts[2])
+                l = _safe_float(parts[3])
+                c = _safe_float(parts[4])
+                v = _safe_signed_float(parts[5]) or 0.0
+                if pd.notna(dt) and c is not None:
+                    rows.append(
+                        {
+                            "Date": dt,
+                            "Open": o if o is not None else c,
+                            "High": h if h is not None else c,
+                            "Low": l if l is not None else c,
+                            "Close": c,
+                            "Volume": int(v),
+                        }
+                    )
+        if not rows:
+            return pd.DataFrame()
+        df = pd.DataFrame(rows).drop_duplicates(subset=["Date"]).set_index("Date").sort_index()
+        return df
+    except Exception:
+        return pd.DataFrame()
+
+
+@st.cache_data(ttl=120)
+def fetch_naver_kr_fundamentals(code: str) -> dict:
+    """네이버 금융 모바일 API에서 KRX 공식 현재가·PER·PBR·EPS·BPS·외인소진율을 가져옵니다."""
+    out = {}
+    headers = {
+        "User-Agent": (
+            "Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 "
+            "(KHTML, like Gecko) Chrome/124.0.0.0 Mobile Safari/537.36"
+        ),
+        "Referer": f"https://m.stock.naver.com/domestic/stock/{code}/total",
+    }
+    try:
+        r_basic = requests.get(f"https://m.stock.naver.com/api/stock/{code}/basic", headers=headers, timeout=3.5)
+        if r_basic.status_code == 200:
+            jb = r_basic.json()
+            out["name"] = jb.get("stockName")
+            out["price"] = _safe_float(jb.get("closePrice"))
+            out["chg"] = _safe_signed_float(jb.get("compareToPreviousClosePrice"))
+            out["chg_pct"] = _safe_signed_float(jb.get("fluctuationsRatio"))
+            over = jb.get("overMarketPriceInfo") or {}
+            if over:
+                out["over_price"] = _safe_float(over.get("overPrice"))
+                out["over_chg"] = _safe_signed_float(over.get("compareToPreviousClosePrice"))
+                out["over_pct"] = _safe_signed_float(over.get("fluctuationsRatio"))
+                out["over_status"] = str(over.get("overMarketStatus") or "")
+    except Exception:
+        pass
+
+    try:
+        r_integ = requests.get(f"https://m.stock.naver.com/api/stock/{code}/integration", headers=headers, timeout=3.5)
+        if r_integ.status_code == 200:
+            ji = r_integ.json()
+            infos = ji.get("totalInfos") or []
+            kv = {}
+            for item in infos:
+                k = str(item.get("code") or item.get("key") or "").strip()
+                v = item.get("value")
+                if k:
+                    kv[k] = v
+                lbl = str(item.get("name") or "").strip()
+                if lbl:
+                    kv[lbl] = v
+
+            out["per"] = _safe_float(kv.get("per") or kv.get("PER"))
+            out["est_per"] = _safe_float(kv.get("cnsPer") or kv.get("추정PER"))
+            out["pbr"] = _safe_float(kv.get("pbr") or kv.get("PBR"))
+            out["eps"] = _safe_signed_float(kv.get("eps") or kv.get("EPS"))
+            out["bps"] = _safe_float(kv.get("bps") or kv.get("BPS"))
+            out["div_yield"] = _safe_float(kv.get("dividendYieldRatio") or kv.get("배당수익률"))
+            out["frgn_rate"] = _safe_float(kv.get("foreignRate") or kv.get("외인소진율"))
+            out["high_52w"] = _safe_float(kv.get("highPriceOf52Weeks") or kv.get("52주 최고"))
+            out["low_52w"] = _safe_float(kv.get("lowPriceOf52Weeks") or kv.get("52주 최저"))
+    except Exception:
+        pass
+
+    return out
 
 
 def _fetch_us_extended_estimate(tk: yf.Ticker, info: dict, regular_price: float, kst_dt: datetime):
@@ -290,9 +396,23 @@ def _fetch_us_extended_estimate(tk: yf.Ticker, info: dict, regular_price: float,
     return {"label": label, "price": cand_price, "diff": diff, "pct": pct}
 
 
-def _extract_kr_extended_estimate(tk: yf.Ticker, info: dict, kis_price: dict | None, regular_price: float, kst_dt: datetime):
+def _extract_kr_extended_estimate(
+    tk: yf.Ticker,
+    info: dict,
+    kis_price: dict | None,
+    naver_fund: dict | None,
+    regular_price: float,
+    kst_dt: datetime,
+):
     if regular_price <= 0:
         return None
+
+    if naver_fund and naver_fund.get("over_price"):
+        ov_p = float(naver_fund["over_price"])
+        if abs(ov_p - regular_price) >= 1.0:
+            diff = ov_p - regular_price
+            pct = (diff / regular_price) * 100.0
+            return {"label": "NXT·시간외 시세", "price": ov_p, "diff": diff, "pct": pct}
 
     if kis_price:
         for k, lbl in [
@@ -312,15 +432,6 @@ def _extract_kr_extended_estimate(tk: yf.Ticker, info: dict, kis_price: dict | N
             (_safe_float((info or {}).get("postMarketPrice")), "장후 추정"),
             (_safe_float((info or {}).get("regularMarketPrice")), "장외 추정"),
         ]
-        try:
-            intra = tk.history(period="2d", interval="5m", prepost=True)
-            if intra is not None and not intra.empty and "Close" in intra.columns:
-                cl = intra["Close"].dropna()
-                if len(cl) >= 1:
-                    yf_cands.append((float(cl.iloc[-1]), "장후·시간외 추정"))
-        except Exception:
-            pass
-
         for v, lbl in yf_cands:
             if v is not None and abs(v - regular_price) >= 1.0:
                 diff = v - regular_price
@@ -516,7 +627,7 @@ def build_cnn_fear_greed_html(fg_data: dict) -> str:
 def build_vix_chart(vix_series: pd.Series) -> go.Figure:
     fig = go.Figure()
     if vix_series is not None and not vix_series.empty:
-        ma20_vix = vix_series.rolling(20).mean()
+        ma20_vix = vix_series.rolling(20, min_periods=1).mean()
         fig.add_trace(
             go.Scatter(
                 x=vix_series.index,
@@ -555,31 +666,47 @@ def build_vix_chart(vix_series: pd.Series) -> go.Figure:
 
 
 def compute_stoch_rsi(close: pd.Series, rsi_len=14, stoch_len=14, smooth_k=3) -> float:
-    delta = close.diff()
-    gain = delta.clip(lower=0).rolling(rsi_len).mean()
-    loss = (-delta.clip(upper=0)).rolling(rsi_len).mean()
+    cl = close.dropna()
+    if len(cl) < 5:
+        return 50.0
+    delta = cl.diff()
+    gain = delta.clip(lower=0).ewm(alpha=1 / rsi_len, adjust=False).mean()
+    loss = (-delta.clip(upper=0)).ewm(alpha=1 / rsi_len, adjust=False).mean()
     rs = gain / loss.replace(0, np.nan)
     rsi = 100 - (100 / (1 + rs))
-    r_min = rsi.rolling(stoch_len).min()
-    r_max = rsi.rolling(stoch_len).max()
-    stoch = ((rsi - r_min) / (r_max - r_min).replace(0, np.nan)) * 100
-    k_line = stoch.rolling(smooth_k).mean()
+    rsi = rsi.fillna(50.0)
+    r_min = rsi.rolling(stoch_len, min_periods=2).min()
+    r_max = rsi.rolling(stoch_len, min_periods=2).max()
+    denom = (r_max - r_min).replace(0, np.nan)
+    stoch = ((rsi - r_min) / denom) * 100.0
+    k_line = stoch.rolling(smooth_k, min_periods=1).mean()
     val = k_line.iloc[-1]
-    return float(val) if pd.notna(val) else 50.0
+    return float(val) if _is_valid_num(val) else 50.0
 
 
 def build_technical_signals(close: pd.Series, ma20: float, ma60: float, low_52w: float):
-    curr = float(close.iloc[-1])
-    roll20 = close.rolling(20)
-    m20_s = roll20.mean()
-    s20_s = roll20.std()
-    bb_mid = float(m20_s.iloc[-1]) if pd.notna(m20_s.iloc[-1]) else ma20
-    bb_std = float(s20_s.iloc[-1]) if pd.notna(s20_s.iloc[-1]) else curr * 0.03
+    cl = close.dropna()
+    curr = float(cl.iloc[-1])
+    if not _is_valid_num(ma20) or ma20 <= 0:
+        ma20 = float(cl.tail(20).mean()) if len(cl) >= 1 else curr
+    if not _is_valid_num(ma60) or ma60 <= 0:
+        ma60 = float(cl.tail(60).mean()) if len(cl) >= 1 else curr
+    if not _is_valid_num(low_52w) or low_52w <= 0:
+        low_52w = float(cl.min()) if len(cl) >= 1 else curr * 0.85
+
+    roll20 = cl.rolling(20, min_periods=2)
+    m20_s = roll20.mean().fillna(ma20)
+    s20_s = roll20.std(ddof=0).fillna(curr * 0.025)
+
+    bb_mid = float(m20_s.iloc[-1]) if _is_valid_num(m20_s.iloc[-1]) else ma20
+    bb_std = float(s20_s.iloc[-1]) if _is_valid_num(s20_s.iloc[-1]) and float(s20_s.iloc[-1]) > 0 else curr * 0.025
     bb_upper = bb_mid + 2.0 * bb_std
     bb_lower = max(bb_mid - 2.0 * bb_std, 0.0)
 
     z_score = ((curr - bb_mid) / bb_std) if bb_std > 1e-9 else 0.0
-    stoch_rsi = compute_stoch_rsi(close)
+    if not _is_valid_num(z_score):
+        z_score = 0.0
+    stoch_rsi = compute_stoch_rsi(cl)
 
     buy_1 = min(curr * 0.985, bb_lower * 1.015) if curr > bb_lower else curr * 0.99
     buy_2 = min(ma20 * 0.985, bb_lower)
@@ -774,35 +901,29 @@ def compute_quant_scores(
             macro_sc -= 2.0
 
     micro_sc = 72.0
-    if per_val is not None:
-        try:
-            p_v = float(per_val)
-            if 0 < p_v <= 10:
-                micro_sc += 7.0
-            elif 10 < p_v <= 20:
-                micro_sc += 4.0
-            elif 20 < p_v <= 35:
-                micro_sc += 0.0
-            elif p_v > 50:
-                micro_sc -= 6.0
-            elif p_v > 35:
-                micro_sc -= 3.0
-        except Exception:
-            pass
+    if per_val is not None and _is_valid_num(per_val):
+        p_v = float(per_val)
+        if 0 < p_v <= 10:
+            micro_sc += 7.0
+        elif 10 < p_v <= 20:
+            micro_sc += 4.0
+        elif 20 < p_v <= 35:
+            micro_sc += 0.0
+        elif p_v > 50:
+            micro_sc -= 6.0
+        elif p_v > 35:
+            micro_sc -= 3.0
 
-    if pbr_val is not None:
-        try:
-            b_v = float(pbr_val)
-            if 0 < b_v < 1.0:
-                micro_sc += 5.0
-            elif b_v <= 2.5:
-                micro_sc += 2.0
-            elif b_v > 8.0:
-                micro_sc -= 4.0
-        except Exception:
-            pass
+    if pbr_val is not None and _is_valid_num(pbr_val):
+        b_v = float(pbr_val)
+        if 0 < b_v < 1.0:
+            micro_sc += 5.0
+        elif b_v <= 2.5:
+            micro_sc += 2.0
+        elif b_v > 8.0:
+            micro_sc -= 4.0
 
-    if market_data.get("op_margin") is not None:
+    if market_data.get("op_margin") is not None and _is_valid_num(market_data["op_margin"]):
         opm = float(market_data["op_margin"]) * 100.0
         if opm >= 20:
             micro_sc += 6.0
@@ -987,12 +1108,26 @@ def classify_headlines_pos_neg(headlines: list[str]) -> tuple[list[str], list[st
 
 @st.cache_data(ttl=120)
 def fetch_real_market_data(ticker: str, display_query: str, finnhub_key: str = ""):
+    is_kr = ticker.endswith((".KS", ".KQ"))
+    code = ticker.split(".")[0] if is_kr else ""
+
     tk = yf.Ticker(ticker)
-    hist = tk.history(period="6mo")
-    if hist.empty and ticker.endswith(".KS"):
-        ticker = ticker.replace(".KS", ".KQ")
-        tk = yf.Ticker(ticker)
+    hist = pd.DataFrame()
+    naver_fund = {}
+
+    if is_kr and code.isdigit() and len(code) == 6:
+        hist = fetch_naver_kr_history(code, count=160)
+        naver_fund = fetch_naver_kr_fundamentals(code)
+
+    if hist.empty:
         hist = tk.history(period="6mo")
+        if hist.empty and ticker.endswith(".KS"):
+            ticker = ticker.replace(".KS", ".KQ")
+            tk = yf.Ticker(ticker)
+            hist = tk.history(period="6mo")
+
+    if not hist.empty and "Close" in hist.columns:
+        hist = hist.dropna(subset=["Close"])
 
     if hist.empty:
         return None
@@ -1002,36 +1137,48 @@ def fetch_real_market_data(ticker: str, display_query: str, finnhub_key: str = "
     except Exception:
         info = {}
 
-    close = hist["Close"]
+    close = hist["Close"].astype(float)
     curr_price = float(close.iloc[-1])
     prev_price = float(close.iloc[-2]) if len(close) >= 2 else curr_price
     chg = curr_price - prev_price
     chg_pct = (chg / prev_price * 100) if prev_price else 0.0
 
-    ma20_series = close.rolling(20).mean()
-    ma60_series = close.rolling(60).mean()
-    ma20 = float(ma20_series.iloc[-1]) if pd.notna(ma20_series.iloc[-1]) else float(close.mean())
-    ma60 = float(ma60_series.iloc[-1]) if pd.notna(ma60_series.iloc[-1]) else float(close.mean())
+    if is_kr and naver_fund.get("price"):
+        curr_price = float(naver_fund["price"])
+        if naver_fund.get("chg") is not None:
+            chg = float(naver_fund["chg"])
+        if naver_fund.get("chg_pct") is not None:
+            chg_pct = float(naver_fund["chg_pct"])
+        close.iloc[-1] = curr_price
 
-    high_52w = float(info.get("fiftyTwoWeekHigh") or hist["High"].max())
-    low_52w = float(info.get("fiftyTwoWeekLow") or hist["Low"].min())
+    ma20_series = close.rolling(20, min_periods=1).mean()
+    ma60_series = close.rolling(60, min_periods=1).mean()
+    ma20 = float(ma20_series.iloc[-1]) if _is_valid_num(ma20_series.iloc[-1]) else float(close.mean())
+    ma60 = float(ma60_series.iloc[-1]) if _is_valid_num(ma60_series.iloc[-1]) else float(close.mean())
 
-    is_kr = ticker.endswith((".KS", ".KQ"))
+    high_52w = float(naver_fund.get("high_52w") or info.get("fiftyTwoWeekHigh") or hist["High"].max())
+    low_52w = float(naver_fund.get("low_52w") or info.get("fiftyTwoWeekLow") or hist["Low"].min())
+
     kst_dt = now_kst()
     ext_est = None if is_kr else _fetch_us_extended_estimate(tk, info, curr_price, kst_dt)
 
     if is_kr:
-        headlines = fetch_korean_news_rss(display_query, limit=8)
+        q_name = naver_fund.get("name") or display_query
+        headlines = fetch_korean_news_rss(q_name, limit=8)
     else:
         fh_news = fetch_finnhub_news(ticker, finnhub_key, limit=8)
         headlines = fh_news if fh_news else fetch_korean_news_rss(f"{ticker} stock", limit=8)
 
     tech = build_technical_signals(close, ma20, ma60, low_52w)
 
+    per_out = naver_fund.get("per") if (is_kr and naver_fund.get("per") is not None) else info.get("trailingPE")
+    fper_out = naver_fund.get("est_per") if (is_kr and naver_fund.get("est_per") is not None) else info.get("forwardPE")
+    pbr_out = naver_fund.get("pbr") if (is_kr and naver_fund.get("pbr") is not None) else info.get("priceToBook")
+
     return {
         "ticker": ticker,
         "is_kr": is_kr,
-        "name": display_query if is_kr else (info.get("shortName") or info.get("longName") or ticker),
+        "name": (naver_fund.get("name") or display_query) if is_kr else (info.get("shortName") or info.get("longName") or ticker),
         "sector": info.get("sector") or ("국내 주식 / KRX" if is_kr else "Global Equity"),
         "currency": "KRW" if is_kr else (info.get("currency") or "USD"),
         "price": curr_price,
@@ -1039,16 +1186,21 @@ def fetch_real_market_data(ticker: str, display_query: str, finnhub_key: str = "
         "chg_pct": chg_pct,
         "ext_est": ext_est,
         "_info": info,
+        "_naver_fund": naver_fund,
         "ma20": ma20,
         "ma60": ma60,
         "ma20_series": ma20_series,
         "ma60_series": ma60_series,
         "high_52w": high_52w,
         "low_52w": low_52w,
-        "volume": int(hist["Volume"].iloc[-1]),
-        "per": info.get("trailingPE"),
-        "forward_per": info.get("forwardPE"),
-        "pbr": info.get("priceToBook"),
+        "volume": int(hist["Volume"].iloc[-1]) if "Volume" in hist.columns else 0,
+        "per": per_out,
+        "forward_per": fper_out,
+        "pbr": pbr_out,
+        "eps_naver": naver_fund.get("eps"),
+        "bps_naver": naver_fund.get("bps"),
+        "div_yield_naver": naver_fund.get("div_yield"),
+        "frgn_rate_naver": naver_fund.get("frgn_rate"),
         "op_margin": info.get("operatingMargins"),
         "target_mean": info.get("targetMeanPrice"),
         "target_high": info.get("targetHighPrice"),
@@ -1256,7 +1408,7 @@ top_nav_html = (
     f'<div class="top-nav">'
     f'<div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">'
     f'<span class="brand-title">📊 Skylit Stock Intelligence</span>'
-    f'<span class="live-pill">● FINNHUB · KIS · QUANT</span>'
+    f'<span class="live-pill">● FINNHUB · KIS · NAVER · QUANT</span>'
     f'<span style="font-size:0.78rem; color:#94a3b8;">CNN 공포탐욕·VIX·채권·글로벌 수급 · Finnhub IB 등급 · 거시/미시 지표 · 기술적 타점</span>'
     f'</div>'
     f'<div class="meta-pill">기준: {kst_now}</div>'
@@ -1279,13 +1431,15 @@ with s3:
 
 if quick_btn:
     fetch_real_market_data.clear()
+    fetch_naver_kr_history.clear()
+    fetch_naver_kr_fundamentals.clear()
     fetch_kis_full_data.clear()
     fetch_finnhub_recommendations.clear()
     fetch_finnhub_news.clear()
 
 ticker = resolve_ticker(user_query)
 
-with st.spinner("실시간 시세·Finnhub IB/뉴스·KIS 수급·VIX·채권 지표 불러오는 중..."):
+with st.spinner("실시간 시세·KRX/네이버 펀더멘털·Finnhub IB/뉴스·KIS 수급·VIX·채권 지표 불러오는 중..."):
     market_data = fetch_real_market_data(ticker, user_query.strip(), finnhub_key)
     if not market_data:
         st.error(f"'{user_query}'({ticker}) 데이터를 찾지 못했습니다. 정확한 종목명 또는 영문 티커(예: AMZN, NVDA, 005930)를 입력해 주세요.")
@@ -1324,14 +1478,22 @@ if market_data["is_kr"]:
             yf.Ticker(market_data["ticker"]),
             market_data.get("_info") or {},
             kis_price,
+            market_data.get("_naver_fund") or {},
             market_data["price"],
             kst_now_dt,
         )
 
-per_val = float(kis_price["per"]) if (kis_price and kis_price.get("per")) else market_data["per"]
-pbr_val = float(kis_price["pbr"]) if (kis_price and kis_price.get("pbr")) else market_data["pbr"]
-eps_val = kis_price.get("eps") if kis_price else None
-frgn_rate = kis_price.get("hts_frgn_ehrt") if kis_price else None
+kis_per = _safe_float(kis_price.get("per")) if kis_price else None
+kis_pbr = _safe_float(kis_price.get("pbr")) if kis_price else None
+kis_eps = _safe_signed_float(kis_price.get("eps")) if kis_price else None
+kis_bps = _safe_float(kis_price.get("bps")) if kis_price else None
+kis_frgn = _safe_float(kis_price.get("hts_frgn_ehrt")) if kis_price else None
+
+per_val = kis_per if kis_per is not None else market_data["per"]
+pbr_val = kis_pbr if kis_pbr is not None else market_data["pbr"]
+eps_val = kis_eps if kis_eps is not None else market_data.get("eps_naver")
+bps_val = kis_bps if kis_bps is not None else market_data.get("bps_naver")
+frgn_rate = kis_frgn if kis_frgn is not None else market_data.get("frgn_rate_naver")
 tech = market_data["tech"]
 
 if kis_err:
@@ -1535,19 +1697,23 @@ with tab2:
     with c_l:
         if kis_flow:
             if frgn_rate:
-                st.caption(f"외국인 보유 지분율(소진율): **{frgn_rate}%**")
+                st.caption(f"외국인 보유 지분율(소진율): **{frgn_rate:.2f}%**")
             df_flow = pd.DataFrame(kis_flow)[["stck_bsop_date", "frgn_ntby_qty", "orgn_ntby_qty", "prsn_ntby_qty"]]
             df_flow.columns = ["일자", "외국인 순매수", "기관 순매수", "개인 순매수"]
             for col in ["외국인 순매수", "기관 순매수", "개인 순매수"]:
                 df_flow[col] = pd.to_numeric(df_flow[col], errors="coerce").map(lambda x: f"{x:+,.0f}" if pd.notna(x) else "-")
             st.dataframe(df_flow, use_container_width=True, hide_index=True)
         else:
+            frgn_txt = f"{frgn_rate:.2f}%" if frgn_rate else "집계 미제공"
             inst_pct = f"{market_data['inst_held']*100:.1f}%" if market_data["inst_held"] else "집계 미제공"
             short_r = f"{market_data['short_ratio']:.2f}일" if market_data["short_ratio"] else "해당 없음"
-            st.info(
-                f"**기관 보유 비중:** {inst_pct}  |  **공매도 커버 일수:** {short_r}\n\n"
-                "국내 종목은 KIS OpenAPI 연동 시 일별 외국인·기관 순매수 표가 표시됩니다."
-            )
+            if market_data["is_kr"]:
+                st.info(
+                    f"**외인 소진율(KRX):** {frgn_txt}\n\n"
+                    "사이드바에 KIS API 키를 연결하면 일별 외국인·기관·개인 순매수 수량 표가 추가로 표시됩니다."
+                )
+            else:
+                st.info(f"**기관 보유 비중:** {inst_pct}  |  **공매도 커버 일수:** {short_r}")
     with c_r:
         if kis_flow:
             frgn_5d = sum(float(str(r.get("frgn_ntby_qty", "0")).replace(",", "") or 0) for r in kis_flow[:5])
@@ -1558,8 +1724,11 @@ with tab2:
                 f"외국인과 기관의 동반 순매수 유지 여부와 장중 체결 강도를 함께 확인하세요."
             )
         else:
-            inst_pct = f"{market_data['inst_held']*100:.1f}%" if market_data["inst_held"] else "N/A"
-            flow_txt = f"기관 보유 비중은 <b>{inst_pct}</b>이며, 단기 수급 강도는 Z-Score({tech['z_score']:+.2f}σ) 및 20일선 이격과 함께 점검하는 것이 좋습니다."
+            if market_data["is_kr"] and frgn_rate:
+                flow_txt = f"현재 KRX 기준 <b>외인 소진율은 {frgn_rate:.2f}%</b>이며, 단기 수급 위치는 Z-Score({tech['z_score']:+.2f}σ) 및 20일선 이격과 함께 점검하는 것이 좋습니다."
+            else:
+                inst_pct = f"{market_data['inst_held']*100:.1f}%" if market_data["inst_held"] else "N/A"
+                flow_txt = f"기관 보유 비중은 <b>{inst_pct}</b>이며, 단기 수급 강도는 Z-Score({tech['z_score']:+.2f}σ) 및 20일선 이격과 함께 점검하는 것이 좋습니다."
         st.markdown(f"<div class='stat-tile'><div class='stat-tile-lbl'>수급 요약</div><div style='font-size:0.9rem; line-height:1.65; color:#1e293b; margin-top:8px;'>{flow_txt}</div></div>", unsafe_allow_html=True)
 
 with tab3:
@@ -1596,7 +1765,7 @@ with tab3:
         )
         st.plotly_chart(build_ib_recs_chart(fh_recs), use_container_width=True)
     elif market_data["is_kr"]:
-        st.info("국내 종목은 KIS 수급·밸류에이션 및 yfinance 목표가 정보를 기준으로 표시됩니다. 미국/해외 티커 조회 시 Finnhub 월별 애널리스트 등급 차트가 함께 표시됩니다.")
+        st.info("국내 종목은 KRX/네이버·KIS 밸류에이션 및 수급 지표를 기준으로 표시됩니다. 미국/해외 티커 조회 시 Finnhub 월별 애널리스트 등급 차트가 함께 표시됩니다.")
     elif not finnhub_key:
         st.info("사이드바에 무료 **Finnhub API Key**를 입력하면 미국/해외 종목의 월별 애널리스트 등급 분포(Strong Buy~Sell) 차트가 표시됩니다.")
 
@@ -1624,12 +1793,13 @@ with tab4:
         else f"단기 저항선({tech['sell_1']:{fmt}}{unit}) 및 상단 밴드({tech['bb_upper']:{fmt}}{unit}) 돌파 여부가 관건"
     )
 
-    if per_val is None:
+    if per_val is None or not _is_valid_num(per_val):
         per_str, per_badge = "-", _badge_html("데이터 없음", "warn")
         per_guide = f"<b>{sec_name} 내 위치·여력:</b> 이익 배수 미집계. 실적 안정성과 {room_txt}을 함께 확인하세요."
     elif per_val <= 12:
         per_str, per_badge = f"{per_val:.2f}배", _badge_html("저평가 매력", "pos")
-        per_guide = f"<b>저평가·여력:</b> {sec_name} 내 이익 대비 부담이 낮은 구간입니다. 실적 유지 시 멀티플 리레이팅 및 {room_txt} 기대."
+        est_per_note = f" (추정 PER {market_data['forward_per']:.2f}배)" if market_data.get("forward_per") else ""
+        per_guide = f"<b>저평가·여력{est_per_note}:</b> {sec_name} 내 이익 대비 부담이 낮은 구간입니다. 실적 유지 시 멀티플 리레이팅 및 {room_txt} 기대."
     elif per_val <= 25:
         per_str, per_badge = f"{per_val:.2f}배", _badge_html("적정·중립", "neutral")
         per_guide = f"<b>적정·여력:</b> {sec_name} 평균 수준에 가까운 균형 구간으로, 추가 상승 여력은 이익 성장률에 달려 있습니다({room_txt})."
@@ -1637,7 +1807,7 @@ with tab4:
         per_str, per_badge = f"{per_val:.2f}배", _badge_html("고배수·성장 기대", "warn")
         per_guide = f"<b>고평가 경계·여력:</b> {sec_name} 대비 성장 기대가 선반영된 높은 배수입니다. 실적 둔화 시 밸류에이션 압축 주의({room_txt})."
 
-    if pbr_val is None:
+    if pbr_val is None or not _is_valid_num(pbr_val):
         pbr_str, pbr_badge = "-", _badge_html("데이터 없음", "warn")
         pbr_guide = f"<b>{sec_name} 내 위치·여력:</b> 순자산 배수 미집계. ROE와 {room_txt}을 함께 보세요."
     elif pbr_val < 1.0:
@@ -1645,7 +1815,8 @@ with tab4:
         pbr_guide = f"<b>저평가·여력:</b> 청산·장부가치 아래 거래되는 {sec_name} 저PBR 구간으로, ROE 개선 시 하방 지지와 1배 복귀 여력이 있습니다."
     elif pbr_val <= 2.5:
         pbr_str, pbr_badge = f"{pbr_val:.2f}배", _badge_html("보통·균형", "neutral")
-        pbr_guide = f"<b>보통·여력:</b> {sec_name} 내 무난한 자산가치 수준이며, 자본효율성(ROE) 개선 여부에 따라 추가 상승 여지가 열립니다."
+        bps_note = f" (BPS {int(bps_val):,}원)" if (market_data["is_kr"] and bps_val) else ""
+        pbr_guide = f"<b>보통·여력{bps_note}:</b> {sec_name} 내 무난한 자산가치 수준이며, 자본효율성(ROE) 개선 여부에 따라 추가 상승 여지가 열립니다."
     else:
         pbr_str, pbr_badge = f"{pbr_val:.2f}배", _badge_html("고PBR·프리미엄", "warn")
         pbr_guide = f"<b>고평가·프리미엄:</b> {sec_name} 내 고ROE·브랜드 프리미엄이 반영된 높은 수준으로, 마진 방어력이 유지되어야 추가 상승이 가능합니다."
@@ -1683,11 +1854,12 @@ with tab4:
     gap60 = (market_data["price"] / market_data["ma60"] - 1) * 100
     ma60_badge = _badge_html("중기 상승 추세", "pos") if gap60 >= 0 else _badge_html("중기 조정·회복 필요", "neg")
 
-    if market_data["is_kr"] and eps_val:
+    if market_data["is_kr"] and eps_val is not None:
         sub_val = f"{int(float(eps_val)):,}원"
         sub_lbl = "EPS (주당순이익)"
         sub_badge = _badge_html("이익 체력 확인", "neutral")
-        sub_gd = f"<b>{sec_name} 내 위치·여력:</b> 한 주당 순이익 수준으로, 이익 증가세 확인 시 {room_txt}."
+        div_note = f" / 배당수익률 {market_data['div_yield_naver']:.2f}%" if market_data.get("div_yield_naver") else ""
+        sub_gd = f"<b>{sec_name} 내 위치·여력:</b> 한 주당 순이익 수준{div_note}으로, 이익 증가세 확인 시 {room_txt}."
     elif market_data.get("op_margin"):
         opm_pct = market_data["op_margin"] * 100
         sub_val = f"{opm_pct:.1f}%"
