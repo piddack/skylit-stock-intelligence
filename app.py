@@ -317,6 +317,56 @@ def _pick_metric_with_source(
     return None, "미제공"
 
 
+def compute_forward_pbr_with_source(
+    is_kr: bool,
+    price: float,
+    pbr_val: float | None,
+    per_val: float | None,
+    forward_per: float | None,
+    naver_fund: dict | None = None,
+    info: dict | None = None,
+) -> tuple[float | None, str]:
+    nf = naver_fund or {}
+    inf = info or {}
+
+    if not _is_valid_num(price) or float(price) <= 0:
+        return None, "미제공"
+    p_curr = float(price)
+
+    if is_kr:
+        est_bps = _safe_float(nf.get("est_bps") or nf.get("cnsBps") or nf.get("cns_bps"))
+        if est_bps is not None and est_bps > 0:
+            return p_curr / est_bps, "NAVER 추정BPS"
+
+        est_per = _safe_float(nf.get("est_per"))
+        if (
+            _is_valid_num(pbr_val)
+            and float(pbr_val) > 0
+            and _is_valid_num(per_val)
+            and float(per_val) > 0
+            and est_per is not None
+            and est_per > 0
+        ):
+            fwd_pbr = float(pbr_val) * (float(per_val) / est_per)
+            if _is_valid_num(fwd_pbr) and fwd_pbr > 0:
+                return fwd_pbr, "NAVER 추정PER 환산"
+
+        if _is_valid_num(pbr_val) and float(pbr_val) > 0:
+            return float(pbr_val), "현재 PBR 폴백"
+        return None, "미제공"
+
+    f_pe = _safe_float(forward_per or inf.get("forwardPE"))
+    t_pe = _safe_float(per_val or inf.get("trailingPE"))
+    t_pb = _safe_float(pbr_val or inf.get("priceToBook"))
+    if f_pe and t_pe and t_pb and t_pe > 0 and t_pb > 0:
+        fwd_pbr = t_pb * (t_pe / f_pe)
+        if _is_valid_num(fwd_pbr) and fwd_pbr > 0:
+            return fwd_pbr, "YF ForwardPE 환산"
+    if t_pb and t_pb > 0:
+        return t_pb, "현재 PBR 폴백"
+    return None, "미제공"
+
+
 def format_kis_metric_box(kis_price: dict | None, kis_err: str | None) -> str:
     if kis_err:
         return (
@@ -569,6 +619,7 @@ def fetch_naver_kr_fundamentals(code: str) -> dict:
 
             out["per"] = _safe_float(kv.get("per") or kv.get("PER"))
             out["est_per"] = _safe_float(kv.get("cnsper") or kv.get("cnsPer") or kv.get("추정PER"))
+            out["est_bps"] = _safe_float(kv.get("cnsbps") or kv.get("cnsBps") or kv.get("추정BPS"))
             out["pbr"] = _safe_float(kv.get("pbr") or kv.get("PBR"))
             out["eps"] = _safe_signed_float(kv.get("eps") or kv.get("EPS"))
             out["bps"] = _safe_float(kv.get("bps") or kv.get("BPS"))
@@ -1838,6 +1889,15 @@ per_val, per_src = _pick_metric_with_source(
 pbr_val, pbr_src = _pick_metric_with_source(
     market_data["is_kr"], kis_fund["pbr"], naver_fund.get("pbr"), market_data.get("pbr")
 )
+fwd_pbr_val, fwd_pbr_src = compute_forward_pbr_with_source(
+    market_data["is_kr"],
+    market_data["price"],
+    pbr_val,
+    per_val,
+    market_data.get("forward_per"),
+    naver_fund=naver_fund,
+    info=market_data.get("_info"),
+)
 eps_val, eps_src = _pick_metric_with_source(
     market_data["is_kr"], kis_fund["eps"], naver_fund.get("eps"), None
 )
@@ -1874,7 +1934,7 @@ if ext_est:
     )
 
 q_scores, total_score, stance_label, core_thesis, key_risk = compute_quant_scores(
-    market_data, vix_bonds, kis_flow, per_val, pbr_val, horizon, fh_recs, kr_consensus
+    market_data, vix_bonds, kis_flow, per_val, fwd_pbr_val if fwd_pbr_val is not None else pbr_val, horizon, fh_recs, kr_consensus
 )
 
 active_target_mean = kr_consensus.get("target_mean") if market_data["is_kr"] else market_data.get("target_mean")
@@ -2217,20 +2277,19 @@ with tab4:
         per_str, per_badge = f"{per_val:.2f}배", _badge_html("고배수·성장 기대", "warn")
         per_guide = f"<b>고평가 경계·여력:</b> {sec_name} 대비 성장 기대가 선반영된 높은 배수입니다. 실적 둔화 시 밸류에이션 압축 주의({room_txt})."
 
-    if pbr_val is None or not _is_valid_num(pbr_val):
-        pbr_str, pbr_badge = "-", _badge_html("데이터 없음", "warn")
-        pbr_guide = f"<b>{sec_name} 내 위치·여력:</b> 순자산 배수 미집계. ROE와 {room_txt}을 함께 보세요."
-    elif pbr_val < 1.0:
-        pbr_str, pbr_badge = f"{pbr_val:.2f}배", _badge_html("장부가 하회·저평가", "pos")
-        pbr_guide = f"<b>저평가·여력:</b> 청산·장부가치 아래 거래되는 {sec_name} 저PBR 구간으로, ROE 개선 시 하방 지지와 1배 복귀 여력이 있습니다."
-    elif pbr_val <= 2.5:
-        pbr_str, pbr_badge = f"{pbr_val:.2f}배", _badge_html("보통·균형", "neutral")
-        bps_note = f" (BPS {int(round(bps_val)):,}원·{bps_src})" if (market_data["is_kr"] and bps_val is not None) else ""
-        pbr_guide = f"<b>보통·여력{bps_note}:</b> {sec_name} 내 무난한 자산가치 수준이며, 자본효율성(ROE) 개선 여부에 따라 추가 상승 여지가 열립니다."
+    curr_pbr_note = f" / 현재 PBR {pbr_val:.2f}배({pbr_src})" if (pbr_val is not None and _is_valid_num(pbr_val)) else ""
+    if fwd_pbr_val is None or not _is_valid_num(fwd_pbr_val):
+        fwd_pbr_str, fwd_pbr_badge = "-", _badge_html("선행 데이터 없음", "warn")
+        fwd_pbr_guide = f"<b>12M 선행 PBR 미제공:</b> 추정 BPS/PER 또는 현재 PBR 데이터가 부족합니다. {room_txt}을 함께 확인하세요."
+    elif fwd_pbr_val < 1.0:
+        fwd_pbr_str, fwd_pbr_badge = f"{fwd_pbr_val:.2f}배", _badge_html("12M 저PBR 매력", "pos")
+        fwd_pbr_guide = f"<b>12M 선행 저평가·여력{curr_pbr_note}:</b> 선행 장부가치 대비 부담이 낮은 {sec_name} 구간으로, 이익·ROE 개선 시 리레이팅 여지가 있습니다."
+    elif fwd_pbr_val <= 2.5:
+        fwd_pbr_str, fwd_pbr_badge = f"{fwd_pbr_val:.2f}배", _badge_html("12M 적정·균형", "neutral")
+        fwd_pbr_guide = f"<b>12M 선행 적정·여력{curr_pbr_note}:</b> {sec_name} 내 무난한 선행 순자산 배수이며, 자본효율성(ROE) 개선 여부에 따라 추가 여력이 열립니다."
     else:
-        pbr_str, pbr_badge = f"{pbr_val:.2f}배", _badge_html("고PBR·프리미엄", "warn")
-        bps_note = f" (BPS {int(round(bps_val)):,}원·{bps_src})" if (market_data["is_kr"] and bps_val is not None) else ""
-        pbr_guide = f"<b>고평가·프리미엄{bps_note}:</b> {sec_name} 내 고ROE·브랜드 프리미엄이 반영된 높은 수준으로, 마진 방어력이 유지되어야 추가 상승이 가능합니다."
+        fwd_pbr_str, fwd_pbr_badge = f"{fwd_pbr_val:.2f}배", _badge_html("12M 고PBR·프리미엄", "warn")
+        fwd_pbr_guide = f"<b>12M 선행 프리미엄·여력{curr_pbr_note}:</b> 높은 선행 ROE·성장 기대가 반영된 배수로, 마진 방어력이 유지되어야 추가 상승이 가능합니다."
 
     z_val = tech["z_score"]
     z_badge = _badge_html("과매도·반등 후보", "pos") if z_val <= -1.5 else (_badge_html("단기 과열 경계", "neg") if z_val >= 1.5 else _badge_html("평균 회귀 구간", "neutral"))
@@ -2242,7 +2301,7 @@ with tab4:
     with m1:
         st.markdown(f"<div class='stat-tile'><div class='stat-tile-lbl'>PER (주가수익비율){per_badge}</div><div class='stat-tile-val'>{per_str}</div><div class='stat-tile-sub'>출처: {per_src} · 현재 이익 대비 배수</div><div class='stat-tile-guide'>{per_guide}</div></div>", unsafe_allow_html=True)
     with m2:
-        st.markdown(f"<div class='stat-tile'><div class='stat-tile-lbl'>PBR (주가순자산비율){pbr_badge}</div><div class='stat-tile-val'>{pbr_str}</div><div class='stat-tile-sub'>출처: {pbr_src} · 장부가치 대비 수준</div><div class='stat-tile-guide'>{pbr_guide}</div></div>", unsafe_allow_html=True)
+        st.markdown(f"<div class='stat-tile'><div class='stat-tile-lbl'>12M 선행 PBR (추정){fwd_pbr_badge}</div><div class='stat-tile-val'>{fwd_pbr_str}</div><div class='stat-tile-sub'>기준: {fwd_pbr_src} · 추정 순자산 대비</div><div class='stat-tile-guide'>{fwd_pbr_guide}</div></div>", unsafe_allow_html=True)
     with m3:
         st.markdown(f"<div class='stat-tile'><div class='stat-tile-lbl'>Z-Score (20일 종가){z_badge}</div><div class='stat-tile-val'>{z_val:+.2f}σ</div><div class='stat-tile-sub'>20일 평균 대비 표준편차 위치</div><div class='stat-tile-guide'><b>해석:</b> -1.5σ 이하는 과매도 반등 후보, +1.5σ 이상은 단기 과열·차익실현 압력 구간입니다.</div></div>", unsafe_allow_html=True)
     with m4:
