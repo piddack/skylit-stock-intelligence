@@ -1095,14 +1095,13 @@ def fetch_real_market_data(ticker: str, display_query: str):
         "tech": tech,
     }
 
-@st.cache_data(ttl=60)
-def fetch_kis_full_data(ticker: str, app_key: str, app_secret: str):
+@st.cache_data(ttl=3600, show_spinner=False)
+def _get_kis_access_token(app_key: str, app_secret: str) -> tuple[str | None, str | None]:
     app_key = (app_key or "").strip()
     app_secret = (app_secret or "").strip()
-    if not (app_key and app_secret and ticker.endswith((".KS", ".KQ"))):
-        return None, None, None
+    if not (app_key and app_secret):
+        return None, "한투 API 키가 입력되지 않았습니다."
 
-    code = ticker.split(".")[0]
     base = "https://openapi.koreainvestment.com:9443"
     try:
         token_res = requests.post(
@@ -1112,30 +1111,60 @@ def fetch_kis_full_data(ticker: str, app_key: str, app_secret: str):
         ).json()
         access_token = token_res.get("access_token")
         if not access_token:
-            return None, None, f"한투 토큰 발급 실패: {token_res.get('error_description', token_res)}"
+            return None, f"한투 토큰 발급 실패: {token_res.get('error_description', token_res)}"
+        return access_token, None
+    except Exception as e:
+        return None, f"한투 토큰 통신 오류: {e}"
 
-        common_headers = {
-            "content-type": "application/json; charset=utf-8",
-            "authorization": f"Bearer {access_token}",
-            "appkey": app_key,
-            "appsecret": app_secret,
-        }
-        params = {"FID_COND_MRKT_DIV_CODE": "J", "FID_INPUT_ISCD": code}
+def _request_kis_quotations(code: str, access_token: str, app_key: str, app_secret: str):
+    base = "https://openapi.koreainvestment.com:9443"
+    common_headers = {
+        "content-type": "application/json; charset=utf-8",
+        "authorization": f"Bearer {access_token}",
+        "appkey": app_key,
+        "appsecret": app_secret,
+    }
+    params = {"FID_COND_MRKT_DIV_CODE": "J", "FID_INPUT_ISCD": code}
 
-        h_inv = {**common_headers, "tr_id": "FHKST01010900"}
-        res_inv = requests.get(
-            f"{base}/uapi/domestic-stock/v1/quotations/inquire-investor",
-            headers=h_inv, params=params, timeout=4
-        ).json()
+    h_inv = {**common_headers, "tr_id": "FHKST01010900"}
+    res_inv = requests.get(
+        f"{base}/uapi/domestic-stock/v1/quotations/inquire-investor",
+        headers=h_inv, params=params, timeout=4
+    ).json()
+
+    h_prc = {**common_headers, "tr_id": "FHKST01010100"}
+    res_prc = requests.get(
+        f"{base}/uapi/domestic-stock/v1/quotations/inquire-price",
+        headers=h_prc, params=params, timeout=4
+    ).json()
+
+    return res_inv, res_prc
+
+@st.cache_data(ttl=30, show_spinner=False)
+def fetch_kis_full_data(ticker: str, app_key: str, app_secret: str):
+    app_key = (app_key or "").strip()
+    app_secret = (app_secret or "").strip()
+    if not (app_key and app_secret and ticker.endswith((".KS", ".KQ"))):
+        return None, None, None
+
+    code = ticker.split(".")[0]
+    access_token, tok_err = _get_kis_access_token(app_key, app_secret)
+    if not access_token:
+        return None, None, tok_err
+
+    try:
+        res_inv, res_prc = _request_kis_quotations(code, access_token, app_key, app_secret)
+        msg_cd = str(res_prc.get("msg_cd") or res_inv.get("msg_cd") or "")
+        msg1_all = f"{res_prc.get('msg1') or ''} {res_inv.get('msg1') or ''}"
+        if "EGW00123" in msg_cd or "만료" in msg1_all:
+            _get_kis_access_token.clear()
+            access_token, tok_err = _get_kis_access_token(app_key, app_secret)
+            if not access_token:
+                return None, None, tok_err
+            res_inv, res_prc = _request_kis_quotations(code, access_token, app_key, app_secret)
+
         flow_list = res_inv.get("output", [])[:7]
-
-        h_prc = {**common_headers, "tr_id": "FHKST01010100"}
-        res_prc = requests.get(
-            f"{base}/uapi/domestic-stock/v1/quotations/inquire-price",
-            headers=h_prc, params=params, timeout=4
-        ).json()
         price_out = res_prc.get("output", {})
-
         return flow_list, price_out, None
     except Exception as e:
         return None, None, f"한투 API 통신 오류: {e}"
@@ -1333,7 +1362,6 @@ with st.spinner("실시간 시세·CNN 공포탐욕·VIX·채권·수급 지표 
     kis_flow, kis_price, kis_err = fetch_kis_full_data(market_data["ticker"], kis_key, kis_secret)
     df_global = fetch_global_flows()
 
-# 09:00 이후 KIS 실시간 현재가(stck_prpr) 및 전일대비(prdy_vrss)를 메인 가격에 반영
 kis_curr = _safe_float(kis_price.get("stck_prpr")) if kis_price else None
 kis_prev_chg = _safe_signed_float(kis_price.get("prdy_vrss")) if kis_price else None
 
