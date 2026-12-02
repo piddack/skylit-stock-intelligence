@@ -275,6 +275,31 @@ def _find_first_num_by_keys(obj, target_keys: set[str], signed: bool = False):
     return None
 
 
+def extract_kis_fundamentals(kis_price: dict | None) -> dict:
+    if not isinstance(kis_price, dict) or not kis_price:
+        return {
+            "per": None,
+            "pbr": None,
+            "eps": None,
+            "bps": None,
+            "frgn_rate": None,
+        }
+
+    per = _safe_float(kis_price.get("per")) or _safe_float(kis_price.get("perr"))
+    pbr = _safe_float(kis_price.get("pbr")) or _safe_float(kis_price.get("pbrr"))
+    eps = _safe_signed_float(kis_price.get("eps"))
+    bps = _safe_float(kis_price.get("bps"))
+    frgn_rate = _safe_float(kis_price.get("hts_frgn_ehrt"))
+
+    return {
+        "per": per,
+        "pbr": pbr,
+        "eps": eps,
+        "bps": bps,
+        "frgn_rate": frgn_rate,
+    }
+
+
 @st.cache_data(ttl=180)
 def fetch_naver_kr_history(code: str, count: int = 160) -> pd.DataFrame:
     try:
@@ -314,7 +339,6 @@ def fetch_naver_kr_history(code: str, count: int = 160) -> pd.DataFrame:
 
 
 def _parse_naver_pc_fundamentals(code: str) -> dict:
-    """PC 네이버 금융 종목 상세 페이지(#_per, #_pbr 등)에서 KRX 기준 PER·PBR·EPS·BPS를 추출합니다."""
     out = {}
     try:
         url = f"https://finance.naver.com/item/main.naver?code={code}"
@@ -352,9 +376,100 @@ def _parse_naver_pc_fundamentals(code: str) -> dict:
     return out
 
 
+def _extract_naver_consensus(ji: dict) -> dict:
+    out = {
+        "kr_target_mean": None,
+        "kr_target_high": None,
+        "kr_target_low": None,
+        "kr_recomm_mean": None,
+        "kr_recomm_label": None,
+        "kr_analyst_cnt": None,
+        "kr_reports": [],
+    }
+    if not isinstance(ji, dict):
+        return out
+
+    cons = ji.get("consensusInfo") or ji.get("consensus") or {}
+    if isinstance(cons, dict) and cons:
+        out["kr_target_mean"] = _safe_float(
+            cons.get("priceTargetMean") or cons.get("targetPriceMean") or cons.get("targetMean")
+        )
+        out["kr_target_high"] = _safe_float(
+            cons.get("priceTargetHigh") or cons.get("targetPriceHigh") or cons.get("targetHigh")
+        )
+        out["kr_target_low"] = _safe_float(
+            cons.get("priceTargetLow") or cons.get("targetPriceLow") or cons.get("targetLow")
+        )
+        out["kr_recomm_mean"] = _safe_float(
+            cons.get("recommMean") or cons.get("recommendationMean") or cons.get("score")
+        )
+        lbl = cons.get("recommKey") or cons.get("recommendationKey") or cons.get("opinion")
+        if lbl:
+            out["kr_recomm_label"] = str(lbl).strip()
+        cnt = cons.get("numberOfAnalystOpinions") or cons.get("analystCount") or cons.get("totalCount")
+        if cnt is not None:
+            num_cnt = _safe_float(cnt)
+            if num_cnt is not None:
+                out["kr_analyst_cnt"] = int(num_cnt)
+
+    reports = []
+    raw_list = (
+        ji.get("researchList")
+        or ji.get("reportList")
+        or ji.get("investOpinionList")
+        or (cons.get("reportList") if isinstance(cons, dict) else None)
+        or []
+    )
+    if isinstance(raw_list, list):
+        for r in raw_list[:12]:
+            if not isinstance(r, dict):
+                continue
+            firm = str(
+                r.get("brokerName")
+                or r.get("증권사")
+                or r.get("companyName")
+                or r.get("source")
+                or "-"
+            ).strip()
+            opn = str(
+                r.get("investmentOpinion")
+                or r.get("opinion")
+                or r.get("invtOpnn")
+                or "매수"
+            ).strip()
+            tgt = _safe_float(
+                r.get("targetPrice")
+                or r.get("goalPrice")
+                or r.get("목표주가")
+            )
+            title = str(
+                r.get("title")
+                or r.get("reportTitle")
+                or r.get("subject")
+                or f"{firm} 리포트"
+            ).strip()
+            dt = str(
+                r.get("writingDate")
+                or r.get("date")
+                or r.get("regDate")
+                or "-"
+            ).strip()
+            if firm != "-" or tgt is not None:
+                reports.append(
+                    {
+                        "증권사": firm,
+                        "투자의견": opn,
+                        "목표주가": tgt,
+                        "리포트 제목": title,
+                        "발행일": dt,
+                    }
+                )
+    out["kr_reports"] = reports
+    return out
+
+
 @st.cache_data(ttl=120)
 def fetch_naver_kr_fundamentals(code: str) -> dict:
-    """네이버 금융 모바일 API + PC 종목 페이지에서 KRX 기준 현재가·PER·PBR·EPS·BPS를 수집합니다."""
     out = {}
     headers = {
         "User-Agent": (
@@ -414,6 +529,8 @@ def fetch_naver_kr_fundamentals(code: str) -> dict:
                 out["eps"] = _find_first_num_by_keys(ji, {"eps"}, signed=True)
             if out.get("bps") is None:
                 out["bps"] = _find_first_num_by_keys(ji, {"bps"})
+
+            out.update(_extract_naver_consensus(ji))
     except Exception:
         pass
 
@@ -471,12 +588,9 @@ def _fetch_us_extended_estimate(tk: yf.Ticker, info: dict, regular_price: float,
 
 
 def _extract_kr_extended_estimate(
-    tk: yf.Ticker,
-    info: dict,
     kis_price: dict | None,
     naver_fund: dict | None,
     regular_price: float,
-    kst_dt: datetime,
 ):
     if regular_price <= 0:
         return None
@@ -495,18 +609,6 @@ def _extract_kr_extended_estimate(
             ("stck_prpr", "KIS 장후/시간외가"),
         ]:
             v = _safe_float(kis_price.get(k))
-            if v is not None and abs(v - regular_price) >= 1.0:
-                diff = v - regular_price
-                pct = (diff / regular_price) * 100.0
-                return {"label": lbl, "price": v, "diff": diff, "pct": pct}
-
-    after_kr_regular = (kst_dt.hour > 15) or (kst_dt.hour == 15 and kst_dt.minute >= 30) or (kst_dt.hour < 9)
-    if after_kr_regular:
-        yf_cands = [
-            (_safe_float((info or {}).get("postMarketPrice")), "장후 추정"),
-            (_safe_float((info or {}).get("regularMarketPrice")), "장외 추정"),
-        ]
-        for v, lbl in yf_cands:
             if v is not None and abs(v - regular_price) >= 1.0:
                 diff = v - regular_price
                 pct = (diff / regular_price) * 100.0
@@ -782,15 +884,17 @@ def build_technical_signals(close: pd.Series, ma20: float, ma60: float, low_52w:
         z_score = 0.0
     stoch_rsi = compute_stoch_rsi(cl)
 
-    buy_1 = min(curr * 0.985, bb_lower * 1.015) if curr > bb_lower else curr * 0.99
+    buy_1 = min(curr * 0.985, bb_lower * 1.015) if curr > bb_lower else curr * 0.985
     buy_2 = min(ma20 * 0.985, bb_lower)
-    buy_3 = max(ma60 * 0.98, low_52w * 1.02)
+    raw_buy3 = min(ma60 * 0.98, bb_lower * 0.96)
+    buy_3 = max(raw_buy3, low_52w * 1.01) if low_52w < buy_2 else buy_2 * 0.96
 
     sell_1 = max(curr * 1.03, bb_mid * 1.02)
     sell_2 = max(bb_upper * 0.99, curr * 1.06)
     sell_3 = bb_upper * 1.03
 
-    stop_ref = max(ma60 * 0.95, buy_3 * 0.96)
+    support_candidate = min(ma60 * 0.95, buy_3 * 0.96)
+    stop_ref = min(support_candidate, curr * 0.93)
 
     if z_score <= -1.6 or stoch_rsi <= 22:
         signal_title = "과매도 눌림목 · 분할 매수 우위"
@@ -851,6 +955,7 @@ def compute_quant_scores(
     pbr_val,
     horizon: str,
     fh_recs: list[dict] | None = None,
+    kr_consensus: dict | None = None,
 ) -> tuple[dict, int, str, str, str]:
     tech = market_data["tech"]
     price = float(market_data["price"])
@@ -920,7 +1025,7 @@ def compute_quant_scores(
             elif sell_ratio >= 0.30:
                 ib_sc -= 8.0
 
-    target_mean = market_data.get("target_mean")
+    target_mean = (kr_consensus or {}).get("target_mean") or market_data.get("target_mean")
     if target_mean and price > 0:
         upside = (float(target_mean) / price - 1.0) * 100.0
         if upside >= 25:
@@ -1194,11 +1299,14 @@ def fetch_real_market_data(ticker: str, display_query: str, finnhub_key: str = "
         naver_fund = fetch_naver_kr_fundamentals(code)
 
     if hist.empty:
-        hist = tk.history(period="6mo")
-        if hist.empty and ticker.endswith(".KS"):
-            ticker = ticker.replace(".KS", ".KQ")
-            tk = yf.Ticker(ticker)
+        try:
             hist = tk.history(period="6mo")
+            if hist.empty and ticker.endswith(".KS"):
+                ticker = ticker.replace(".KS", ".KQ")
+                tk = yf.Ticker(ticker)
+                hist = tk.history(period="6mo")
+        except Exception:
+            hist = pd.DataFrame()
 
     if not hist.empty and "Close" in hist.columns:
         hist = hist.dropna(subset=["Close"])
@@ -1206,10 +1314,12 @@ def fetch_real_market_data(ticker: str, display_query: str, finnhub_key: str = "
     if hist.empty:
         return None
 
-    try:
-        info = tk.info or {}
-    except Exception:
-        info = {}
+    info = {}
+    if not is_kr:
+        try:
+            info = tk.info or {}
+        except Exception:
+            info = {}
 
     close = hist["Close"].astype(float)
     curr_price = float(close.iloc[-1])
@@ -1337,7 +1447,26 @@ def _request_kis_quotations(code: str, access_token: str, app_key: str, app_secr
         timeout=4,
     ).json()
 
-    return res_inv, res_prc
+    res_opn = {}
+    try:
+        h_opn = {**common_headers, "tr_id": "FHKST663300C0", "custtype": "P"}
+        opn_params = {
+            "FID_COND_MRKT_DIV_CODE": "J",
+            "FID_COND_SCR_DIV_CODE": "16633",
+            "FID_INPUT_ISCD": code,
+            "FID_INPUT_DATE_1": (now_kst() - timedelta(days=180)).strftime("%Y%m%d"),
+            "FID_INPUT_DATE_2": now_kst().strftime("%Y%m%d"),
+        }
+        res_opn = requests.get(
+            f"{base}/uapi/domestic-stock/v1/quotations/invest-opinion",
+            headers=h_opn,
+            params=opn_params,
+            timeout=4,
+        ).json()
+    except Exception:
+        res_opn = {}
+
+    return res_inv, res_prc, res_opn
 
 
 @st.cache_data(ttl=30, show_spinner=False)
@@ -1345,29 +1474,119 @@ def fetch_kis_full_data(ticker: str, app_key: str, app_secret: str):
     app_key = (app_key or "").strip()
     app_secret = (app_secret or "").strip()
     if not (app_key and app_secret and ticker.endswith((".KS", ".KQ"))):
-        return None, None, None
+        return None, None, None, None
 
     code = ticker.split(".")[0]
     access_token, tok_err = _get_kis_access_token(app_key, app_secret)
     if not access_token:
-        return None, None, tok_err
+        return None, None, None, tok_err
 
     try:
-        res_inv, res_prc = _request_kis_quotations(code, access_token, app_key, app_secret)
+        res_inv, res_prc, res_opn = _request_kis_quotations(code, access_token, app_key, app_secret)
         msg_cd = str(res_prc.get("msg_cd") or res_inv.get("msg_cd") or "")
         msg1_all = f"{res_prc.get('msg1') or ''} {res_inv.get('msg1') or ''}"
         if "EGW00123" in msg_cd or "만료" in msg1_all:
             _get_kis_access_token.clear()
             access_token, tok_err = _get_kis_access_token(app_key, app_secret)
             if not access_token:
-                return None, None, tok_err
-            res_inv, res_prc = _request_kis_quotations(code, access_token, app_key, app_secret)
+                return None, None, None, tok_err
+            res_inv, res_prc, res_opn = _request_kis_quotations(code, access_token, app_key, app_secret)
 
         flow_list = res_inv.get("output", [])[:7]
         price_out = res_prc.get("output", {})
-        return flow_list, price_out, None
+        opinions_out = res_opn.get("output", []) if isinstance(res_opn, dict) else []
+        return flow_list, price_out, opinions_out, None
     except Exception as e:
-        return None, None, f"한투 API 통신 오류: {e}"
+        return None, None, None, f"한투 API 통신 오류: {e}"
+
+
+def build_kr_consensus_bundle(naver_fund: dict, kis_opinions: list | None) -> dict:
+    nf = naver_fund or {}
+    reports = list(nf.get("kr_reports") or [])
+
+    if kis_opinions and isinstance(kis_opinions, list):
+        kis_rows = []
+        for item in kis_opinions[:12]:
+            if not isinstance(item, dict):
+                continue
+            firm = str(item.get("mbcr_name") or item.get("stck_bsop_date") or "-").strip()
+            opn = str(item.get("invt_opnn") or item.get("invt_opnn_cls_code") or "매수").strip()
+            tgt = _safe_float(item.get("hts_goal_prc") or item.get("stck_prpr"))
+            dt = str(item.get("stck_bsop_date") or "-").strip()
+            if firm and firm != "-":
+                kis_rows.append(
+                    {
+                        "증권사": firm,
+                        "투자의견": opn,
+                        "목표주가": tgt,
+                        "리포트 제목": f"{firm} 투자의견 ({opn})",
+                        "발행일": dt,
+                    }
+                )
+        if kis_rows:
+            reports = kis_rows
+
+    counts = {"강력매수": 0, "매수": 0, "중립/보유": 0, "비중축소/매도": 0}
+    targets = []
+    for r in reports:
+        op_raw = str(r.get("투자의견") or "").upper()
+        if any(k in op_raw for k in ["STRONG", "적극", "강력"]):
+            counts["강력매수"] += 1
+        elif any(k in op_raw for k in ["BUY", "매수", "OUTPERFORM", "시장수익률상회"]):
+            counts["매수"] += 1
+        elif any(k in op_raw for k in ["SELL", "매도", "UNDERPERFORM", "비중축소"]):
+            counts["비중축소/매도"] += 1
+        else:
+            counts["중립/보유"] += 1
+
+        if r.get("목표주가"):
+            targets.append(float(r["목표주가"]))
+
+    target_mean = nf.get("kr_target_mean") or (float(np.mean(targets)) if targets else None)
+    target_high = nf.get("kr_target_high") or (float(np.max(targets)) if targets else None)
+    target_low = nf.get("kr_target_low") or (float(np.min(targets)) if targets else None)
+    recomm_mean = nf.get("kr_recomm_mean")
+    recomm_label = nf.get("kr_recomm_label") or ("매수 우위" if (counts["강력매수"] + counts["매수"]) > 0 else "중립")
+    analyst_cnt = nf.get("kr_analyst_cnt") or len(reports)
+
+    return {
+        "target_mean": target_mean,
+        "target_high": target_high,
+        "target_low": target_low,
+        "recomm_mean": recomm_mean,
+        "recomm_label": recomm_label,
+        "analyst_cnt": analyst_cnt,
+        "counts": counts,
+        "reports": reports,
+    }
+
+
+def build_kr_opinion_bar_chart(counts: dict) -> go.Figure:
+    labels = ["강력매수", "매수", "중립/보유", "비중축소/매도"]
+    colors = ["#15803d", "#22c55e", "#f59e0b", "#dc2626"]
+    vals = [int(counts.get(k, 0)) for k in labels]
+
+    fig = go.Figure(
+        data=[
+            go.Bar(
+                x=labels,
+                y=vals,
+                marker_color=colors,
+                text=vals,
+                textposition="auto",
+            )
+        ]
+    )
+    fig.update_layout(
+        template="plotly_white",
+        paper_bgcolor="#ffffff",
+        plot_bgcolor="#f8fafc",
+        margin=dict(l=12, r=12, t=24, b=12),
+        height=250,
+        yaxis=dict(title="증권사 건수", showgrid=True, gridcolor="#e2e8f0", dtick=1),
+        xaxis=dict(showgrid=False),
+    )
+    return fig
 
 
 def build_price_chart(data: dict) -> go.Figure:
@@ -1482,8 +1701,8 @@ top_nav_html = (
     f'<div class="top-nav">'
     f'<div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">'
     f'<span class="brand-title">📊 Skylit Stock Intelligence</span>'
-    f'<span class="live-pill">● FINNHUB · KIS · NAVER · QUANT</span>'
-    f'<span style="font-size:0.78rem; color:#94a3b8;">CNN 공포탐욕·VIX·채권·글로벌 수급 · Finnhub IB 등급 · 거시/미시 지표 · 기술적 타점</span>'
+    f'<span class="live-pill">● KIS · FINNHUB · NAVER · QUANT</span>'
+    f'<span style="font-size:0.78rem; color:#94a3b8;">CNN 공포탐욕·VIX·채권·글로벌 수급 · 국내/해외 증권사 컨센서스 · 거시/미시 지표 · 기술적 타점</span>'
     f'</div>'
     f'<div class="meta-pill">기준: {kst_now}</div>'
     f'</div>'
@@ -1496,12 +1715,12 @@ with s1:
         "종목 검색",
         value="삼성전자",
         label_visibility="collapsed",
-        placeholder="한글 종목명 또는 티커 입력 (예: 삼성전자, 엔비디아, NVDA, 아마존, AMZN)",
+        placeholder="한글 종목명 또는 티커 입력 (예: 삼성전자, SK하이닉스, 엔비디아, NVDA, AMZN)",
     )
 with s2:
     horizon = st.selectbox("투자 시계", ["단기 (1~4주)", "중기 (1~6개월)", "장기 (1년+)"], label_visibility="collapsed")
 with s3:
-    quick_btn = st.button("빠른 시세 조회", type="primary", use_container_width=True)
+    quick_btn = st.button("빠른 시세 조회", type="primary", width="stretch")
 
 if quick_btn:
     fetch_real_market_data.clear()
@@ -1513,7 +1732,7 @@ if quick_btn:
 
 ticker = resolve_ticker(user_query)
 
-with st.spinner("실시간 시세·KRX/네이버 펀더멘털·Finnhub IB/뉴스·KIS 수급·VIX·채권 지표 불러오는 중..."):
+with st.spinner("실시간 시세·KIS 밸류에이션/수급·국내외 증권사 컨센서스·VIX·채권 지표 불러오는 중..."):
     market_data = fetch_real_market_data(ticker, user_query.strip(), finnhub_key)
     if not market_data:
         st.error(f"'{user_query}'({ticker}) 데이터를 찾지 못했습니다. 정확한 종목명 또는 영문 티커(예: AMZN, NVDA, 005930)를 입력해 주세요.")
@@ -1524,7 +1743,7 @@ with st.spinner("실시간 시세·KRX/네이버 펀더멘털·Finnhub IB/뉴스
     vix_now_num = vix_bonds["VIX"]["val"] if vix_bonds.get("VIX") else None
     cnn_fg = fetch_cnn_fear_and_greed(vix_now_num, vix_series)
     usdkrw = vix_bonds["USDKRW"]["val"] if vix_bonds.get("USDKRW") else None
-    kis_flow, kis_price, kis_err = fetch_kis_full_data(market_data["ticker"], kis_key, kis_secret)
+    kis_flow, kis_price, kis_opinions, kis_err = fetch_kis_full_data(market_data["ticker"], kis_key, kis_secret)
     fh_recs = fetch_finnhub_recommendations(market_data["ticker"], finnhub_key)
     df_global = fetch_global_flows()
 
@@ -1549,26 +1768,25 @@ if market_data["is_kr"]:
         ext_est = None
     else:
         ext_est = _extract_kr_extended_estimate(
-            yf.Ticker(market_data["ticker"]),
-            market_data.get("_info") or {},
             kis_price,
             market_data.get("_naver_fund") or {},
             market_data["price"],
-            kst_now_dt,
         )
 
-kis_per = _safe_float(kis_price.get("per")) if kis_price else None
-kis_pbr = _safe_float(kis_price.get("pbr")) if kis_price else None
-kis_eps = _safe_signed_float(kis_price.get("eps")) if kis_price else None
-kis_bps = _safe_float(kis_price.get("bps")) if kis_price else None
-kis_frgn = _safe_float(kis_price.get("hts_frgn_ehrt")) if kis_price else None
+kis_fund = extract_kis_fundamentals(kis_price)
 
-per_val = kis_per if kis_per is not None else market_data["per"]
-pbr_val = kis_pbr if kis_pbr is not None else market_data["pbr"]
-eps_val = kis_eps if kis_eps is not None else market_data.get("eps_naver")
-bps_val = kis_bps if kis_bps is not None else market_data.get("bps_naver")
-frgn_rate = kis_frgn if kis_frgn is not None else market_data.get("frgn_rate_naver")
+per_val = kis_fund["per"] if kis_fund["per"] is not None else market_data["per"]
+pbr_val = kis_fund["pbr"] if kis_fund["pbr"] is not None else market_data["pbr"]
+eps_val = kis_fund["eps"] if kis_fund["eps"] is not None else market_data.get("eps_naver")
+bps_val = kis_fund["bps"] if kis_fund["bps"] is not None else market_data.get("bps_naver")
+frgn_rate = kis_fund["frgn_rate"] if kis_fund["frgn_rate"] is not None else market_data.get("frgn_rate_naver")
 tech = market_data["tech"]
+
+kr_consensus = (
+    build_kr_consensus_bundle(market_data.get("_naver_fund") or {}, kis_opinions)
+    if market_data["is_kr"]
+    else {}
+)
 
 if kis_err:
     st.warning(kis_err)
@@ -1589,10 +1807,12 @@ if ext_est:
     )
 
 q_scores, total_score, stance_label, core_thesis, key_risk = compute_quant_scores(
-    market_data, vix_bonds, kis_flow, per_val, pbr_val, horizon, fh_recs
+    market_data, vix_bonds, kis_flow, per_val, pbr_val, horizon, fh_recs, kr_consensus
 )
 
-upside_pct = ((market_data["target_mean"] / market_data["price"] - 1) * 100) if market_data.get("target_mean") else None
+active_target_mean = kr_consensus.get("target_mean") if market_data["is_kr"] else market_data.get("target_mean")
+upside_pct = ((active_target_mean / market_data["price"] - 1) * 100) if active_target_mean else None
+
 if tech["z_score"] <= -1.5 and total_score >= 65:
     cons_buy = f"1차({tech['buy_1']:{fmt}}{unit})·2차({tech['buy_2']:{fmt}}{unit}) 분할 매수 유리"
 elif market_data["price"] >= market_data["ma20"]:
@@ -1630,9 +1850,10 @@ with h_left:
     st.markdown(hero_left_html, unsafe_allow_html=True)
     st.write("")
     g1, g2, g3, g4 = st.columns(4)
+    cons_lbl = "국내증권 컨센" if market_data["is_kr"] else "해외IB 컨센"
     for col_box, lbl, sc in [
         (g1, "수급·변동성", q_scores["flow"]),
-        (g2, "해외IB 컨센", q_scores["ib"]),
+        (g2, cons_lbl, q_scores["ib"]),
         (g3, "거시(Macro)", q_scores["macro"]),
         (g4, "미시(Micro)", q_scores["micro"]),
     ]:
@@ -1687,11 +1908,12 @@ with h_right:
 
 st.write("")
 
+tab3_title = "3. 증권사 컨센서스 · 리포트" if market_data["is_kr"] else "3. 해외 기관 분석 (Finnhub·컨센서스)"
 tab1, tab2, tab3, tab4, tab5, tab6 = st.tabs(
     [
         "1. VIX · 채권 & 글로벌 수급",
         "2. 종목 수급 (외국인·기관)",
-        "3. 해외 기관 분석 (Finnhub·컨센서스)",
+        tab3_title,
         "4. 거시·미시 지표 상세",
         "5. 최근 뉴스 (호재 vs 악재)",
         "6. 기술적 매수/매도 & 시나리오",
@@ -1743,7 +1965,7 @@ with tab1:
     with g_left:
         st.markdown(cnn_html, unsafe_allow_html=True)
     with g_right:
-        st.plotly_chart(build_vix_chart(vix_series), use_container_width=True)
+        st.plotly_chart(build_vix_chart(vix_series), width="stretch")
 
     st.write("")
     v_regime = "안정 국면" if (vix_d and vix_d["val"] < 20) else ("변동성 경계 국면" if vix_d else "데이터 대기")
@@ -1763,7 +1985,7 @@ with tab1:
         unsafe_allow_html=True,
     )
     if not df_global.empty:
-        st.dataframe(df_global, use_container_width=True, hide_index=True)
+        st.dataframe(df_global, width="stretch", hide_index=True)
 
 with tab2:
     st.markdown('<div class="sub-card"><strong style="font-size:1.05rem;">🏦 종목 수급 (외국인 · 기관 · 개인)</strong></div>', unsafe_allow_html=True)
@@ -1776,7 +1998,7 @@ with tab2:
             df_flow.columns = ["일자", "외국인 순매수", "기관 순매수", "개인 순매수"]
             for col in ["외국인 순매수", "기관 순매수", "개인 순매수"]:
                 df_flow[col] = pd.to_numeric(df_flow[col], errors="coerce").map(lambda x: f"{x:+,.0f}" if pd.notna(x) else "-")
-            st.dataframe(df_flow, use_container_width=True, hide_index=True)
+            st.dataframe(df_flow, width="stretch", hide_index=True)
         else:
             frgn_txt = f"{frgn_rate:.2f}%" if frgn_rate else "집계 미제공"
             inst_pct = f"{market_data['inst_held']*100:.1f}%" if market_data["inst_held"] else "집계 미제공"
@@ -1806,42 +2028,84 @@ with tab2:
         st.markdown(f"<div class='stat-tile'><div class='stat-tile-lbl'>수급 요약</div><div style='font-size:0.9rem; line-height:1.65; color:#1e293b; margin-top:8px;'>{flow_txt}</div></div>", unsafe_allow_html=True)
 
 with tab3:
-    st.markdown('<div class="sub-card"><strong style="font-size:1.05rem;">🌐 해외 기관(IB) 컨센서스 및 애널리스트 등급 추이 (Finnhub · yfinance)</strong></div>', unsafe_allow_html=True)
-    if market_data["target_mean"]:
-        ib1, ib2, ib3 = st.columns(3)
-        t_mean = market_data["target_mean"]
-        upside = ((t_mean / market_data["price"]) - 1) * 100
-        with ib1:
-            st.markdown(f"<div class='stat-tile'><div class='stat-tile-lbl'>평균 목표주가</div><div class='stat-tile-val'>{t_mean:{fmt}}{unit}</div><div class='stat-tile-sub'>현재가 대비 여력 {upside:+.1f}%</div><div class='stat-tile-guide'>애널리스트 컨센서스 기준 기대 수익·조정 여력</div></div>", unsafe_allow_html=True)
-        with ib2:
-            st.markdown(f"<div class='stat-tile'><div class='stat-tile-lbl'>컨센서스 투자의견</div><div class='stat-tile-val'>{(market_data['rec_key'] or 'N/A').upper()}</div><div class='stat-tile-sub'>참여 기관 {market_data['analyst_count'] or 0}곳</div><div class='stat-tile-guide'>매수(Buy) 비중 및 기관 커버리지 두께 확인</div></div>", unsafe_allow_html=True)
-        with ib3:
-            hi_s = f"{market_data['target_high']:{fmt}}{unit}" if market_data["target_high"] else "-"
-            lo_s = f"{market_data['target_low']:{fmt}}{unit}" if market_data["target_low"] else "-"
-            st.markdown(f"<div class='stat-tile'><div class='stat-tile-lbl'>목표가 상단 / 하단</div><div class='stat-tile-val'>{hi_s}</div><div class='stat-tile-sub'>하단 {lo_s}</div><div class='stat-tile-guide'>낙관적 리레이팅 상단과 보수적 하단 밴드</div></div>", unsafe_allow_html=True)
-        st.write("")
-
-    if fh_recs:
-        latest_r = fh_recs[0]
-        sb = int(latest_r.get("strongBuy") or 0)
-        b = int(latest_r.get("buy") or 0)
-        h = int(latest_r.get("hold") or 0)
-        s = int(latest_r.get("sell") or 0)
-        ss = int(latest_r.get("strongSell") or 0)
-        tot_r = max(1, sb + b + h + s + ss)
+    if market_data["is_kr"]:
         st.markdown(
-            f"<div class='sub-card'>"
-            f"<strong>📊 Finnhub 최신 월별 등급 분포 ({latest_r.get('period', '')})</strong> — "
-            f"매수 우위 비중 <b>{((sb + b) / tot_r * 100):.1f}%</b> "
-            f"(Strong Buy {sb} / Buy {b} / Hold {h} / Sell {s} / Strong Sell {ss})"
-            f"</div>",
+            '<div class="sub-card"><strong style="font-size:1.05rem;">🏛️ 국내 증권사 컨센서스 · 투자의견 및 리포트 (KIS · 네이버 금융)</strong></div>',
             unsafe_allow_html=True,
         )
-        st.plotly_chart(build_ib_recs_chart(fh_recs), use_container_width=True)
-    elif market_data["is_kr"]:
-        st.info("국내 종목은 KRX/네이버·KIS 밸류에이션 및 수급 지표를 기준으로 표시됩니다. 미국/해외 티커 조회 시 Finnhub 월별 애널리스트 등급 차트가 함께 표시됩니다.")
-    elif not finnhub_key:
-        st.info("사이드바에 무료 **Finnhub API Key**를 입력하면 미국/해외 종목의 월별 애널리스트 등급 분포(Strong Buy~Sell) 차트가 표시됩니다.")
+        kr_t_mean = kr_consensus.get("target_mean")
+        kr_t_hi = kr_consensus.get("target_high")
+        kr_t_lo = kr_consensus.get("target_low")
+        kr_r_lbl = kr_consensus.get("recomm_label") or "매수 우위"
+        kr_r_score = kr_consensus.get("recomm_mean")
+        kr_cnt = kr_consensus.get("analyst_cnt") or 0
+        kr_reports = kr_consensus.get("reports") or []
+
+        k1, k2, k3 = st.columns(3)
+        with k1:
+            if kr_t_mean:
+                kr_up = (kr_t_mean / market_data["price"] - 1.0) * 100.0
+                st.markdown(f"<div class='stat-tile'><div class='stat-tile-lbl'>증권사 평균 목표주가</div><div class='stat-tile-val'>{kr_t_mean:,.0f}원</div><div class='stat-tile-sub'>현재가 대비 여력 {kr_up:+.1f}%</div><div class='stat-tile-guide'>국내 리서치 컨센서스 기준 기대 상승·괴리 여력</div></div>", unsafe_allow_html=True)
+            else:
+                est_p = market_data.get("forward_per")
+                st.markdown(f"<div class='stat-tile'><div class='stat-tile-lbl'>추정 PER / 현재 PER</div><div class='stat-tile-val'>{est_p:.2f}배</div><div class='stat-tile-sub'>현재 PER {per_val:.2f}배</div><div class='stat-tile-guide'>실적 추정치 반영 여부에 따른 멀티플 변화 점검</div></div>" if (est_p and per_val) else "<div class='stat-tile'><div class='stat-tile-lbl'>증권사 평균 목표주가</div><div class='stat-tile-val'>집계 대기</div><div class='stat-tile-sub'>컨센서스 미제공 종목</div><div class='stat-tile-guide'>중소형주·ETF는 증권사 목표가 커버리지가 적을 수 있습니다</div></div>", unsafe_allow_html=True)
+        with k2:
+            score_sub = f"평점 {kr_r_score:.2f} / 5.0 · 참여 {kr_cnt}건" if kr_r_score else f"최근 리포트 {kr_cnt}건 기준"
+            st.markdown(f"<div class='stat-tile'><div class='stat-tile-lbl'>컨센서스 투자의견</div><div class='stat-tile-val'>{kr_r_lbl}</div><div class='stat-tile-sub'>{score_sub}</div><div class='stat-tile-guide'>국내 증권사 투자의견 분포 및 커버리지 강도</div></div>", unsafe_allow_html=True)
+        with k3:
+            hi_txt = f"{kr_t_hi:,.0f}원" if kr_t_hi else "-"
+            lo_txt = f"{kr_t_lo:,.0f}원" if kr_t_lo else "-"
+            st.markdown(f"<div class='stat-tile'><div class='stat-tile-lbl'>목표주가 상단 / 하단</div><div class='stat-tile-val'>{hi_txt}</div><div class='stat-tile-sub'>하단 {lo_txt}</div><div class='stat-tile-guide'>증권사별 목표가 최고치와 보수적 하단 밴드</div></div>", unsafe_allow_html=True)
+
+        st.write("")
+        if kr_reports:
+            c_bar, c_tbl = st.columns([1.0, 1.55])
+            with c_bar:
+                st.markdown("<div class='sub-card'><strong>📊 증권사 투자의견 분포</strong></div>", unsafe_allow_html=True)
+                st.plotly_chart(build_kr_opinion_bar_chart(kr_consensus.get("counts") or {}), width="stretch")
+            with c_tbl:
+                st.markdown("<div class='sub-card'><strong>📑 최근 증권사 리포트 및 목표가</strong></div>", unsafe_allow_html=True)
+                df_rep = pd.DataFrame(kr_reports)
+                if "목표주가" in df_rep.columns:
+                    df_rep["목표주가"] = df_rep["목표주가"].map(lambda x: f"{int(x):,}원" if pd.notna(x) and x else "-")
+                st.dataframe(df_rep, width="stretch", hide_index=True)
+        else:
+            st.info("해당 종목은 최근 집계된 국내 증권사 목표가/리포트 데이터가 적습니다. 대형주(삼성전자, SK하이닉스 등) 조회 시 투자의견 분포 차트와 리포트 목록이 표시됩니다.")
+    else:
+        st.markdown('<div class="sub-card"><strong style="font-size:1.05rem;">🌐 해외 기관(IB) 컨센서스 및 애널리스트 등급 추이 (Finnhub · yfinance)</strong></div>', unsafe_allow_html=True)
+        if market_data["target_mean"]:
+            ib1, ib2, ib3 = st.columns(3)
+            t_mean = market_data["target_mean"]
+            upside = ((t_mean / market_data["price"]) - 1) * 100
+            with ib1:
+                st.markdown(f"<div class='stat-tile'><div class='stat-tile-lbl'>평균 목표주가</div><div class='stat-tile-val'>{t_mean:{fmt}}{unit}</div><div class='stat-tile-sub'>현재가 대비 여력 {upside:+.1f}%</div><div class='stat-tile-guide'>애널리스트 컨센서스 기준 기대 수익·조정 여력</div></div>", unsafe_allow_html=True)
+            with ib2:
+                st.markdown(f"<div class='stat-tile'><div class='stat-tile-lbl'>컨센서스 투자의견</div><div class='stat-tile-val'>{(market_data['rec_key'] or 'N/A').upper()}</div><div class='stat-tile-sub'>참여 기관 {market_data['analyst_count'] or 0}곳</div><div class='stat-tile-guide'>매수(Buy) 비중 및 기관 커버리지 두께 확인</div></div>", unsafe_allow_html=True)
+            with ib3:
+                hi_s = f"{market_data['target_high']:{fmt}}{unit}" if market_data["target_high"] else "-"
+                lo_s = f"{market_data['target_low']:{fmt}}{unit}" if market_data["target_low"] else "-"
+                st.markdown(f"<div class='stat-tile'><div class='stat-tile-lbl'>목표가 상단 / 하단</div><div class='stat-tile-val'>{hi_s}</div><div class='stat-tile-sub'>하단 {lo_s}</div><div class='stat-tile-guide'>낙관적 리레이팅 상단과 보수적 하단 밴드</div></div>", unsafe_allow_html=True)
+            st.write("")
+
+        if fh_recs:
+            latest_r = fh_recs[0]
+            sb = int(latest_r.get("strongBuy") or 0)
+            b = int(latest_r.get("buy") or 0)
+            h = int(latest_r.get("hold") or 0)
+            s = int(latest_r.get("sell") or 0)
+            ss = int(latest_r.get("strongSell") or 0)
+            tot_r = max(1, sb + b + h + s + ss)
+            st.markdown(
+                f"<div class='sub-card'>"
+                f"<strong>📊 Finnhub 최신 월별 등급 분포 ({latest_r.get('period', '')})</strong> — "
+                f"매수 우위 비중 <b>{((sb + b) / tot_r * 100):.1f}%</b> "
+                f"(Strong Buy {sb} / Buy {b} / Hold {h} / Sell {s} / Strong Sell {ss})"
+                f"</div>",
+                unsafe_allow_html=True,
+            )
+            st.plotly_chart(build_ib_recs_chart(fh_recs), width="stretch")
+        elif not finnhub_key:
+            st.info("사이드바에 무료 **Finnhub API Key**를 입력하거나 Streamlit Secrets에 `FINNHUB_API_KEY`를 저장하면 미국/해외 종목의 월별 애널리스트 등급 분포 차트가 표시됩니다.")
 
 with tab4:
     st.markdown('<div class="sub-card"><strong style="font-size:1.05rem;">📐 거시(Macro) · 미시(Micro) 핵심 지표 및 해석 가이드</strong></div>', unsafe_allow_html=True)
@@ -1958,7 +2222,7 @@ with tab4:
         st.markdown(f"<div class='stat-tile'><div class='stat-tile-lbl'>{sub_lbl}{sub_badge}</div><div class='stat-tile-val'>{sub_val}</div><div class='stat-tile-sub'>52주 범위 {market_data['low_52w']:{fmt}} ~ {market_data['high_52w']:{fmt}}</div><div class='stat-tile-guide'>{sub_gd}</div></div>", unsafe_allow_html=True)
 
     st.write("")
-    st.plotly_chart(build_price_chart(market_data), use_container_width=True)
+    st.plotly_chart(build_price_chart(market_data), width="stretch")
 
 with tab5:
     pos_items, neg_items = classify_headlines_pos_neg(market_data["headlines"])
