@@ -658,16 +658,30 @@ def build_cnn_fear_greed_html(fg_data: dict) -> str:
     prev_close = fg_data.get("prev_close", "-")
     source_lbl = fg_data.get("source", "CNN Business")
     cx, cy, r = 190.0, 168.0, 122.0
-    segments = [(0.0, 24.4, "#ef4444"), (25.6, 44.4, "#f97316"), (45.6, 54.4, "#cbd5e1"), (55.6, 74.4, "#84cc16"), (75.6, 100.0, "#22c55e")]
+    segments = [
+        (0.0, 24.4, "#ef4444"),
+        (25.6, 44.4, "#f97316"),
+        (45.6, 54.4, "#cbd5e1"),
+        (55.6, 74.4, "#84cc16"),
+        (75.6, 100.0, "#22c55e"),
+    ]
     paths_svg = []
     for a, b, col in segments:
-        boost = " filter='drop-shadow(0px 2px 5px rgba(15,23,42,0.22))'" if ((a <= score <= b + 1.0) or (a - 1.0 <= score <= b)) else ""
-        paths_svg.append(f"<path d='{_arc_segment_path(cx, cy, r, a, b)}' fill='none' stroke='{col}' stroke-width='26' stroke-linecap='butt'{boost}/>")
+        boost = (
+            " filter='drop-shadow(0px 2px 5px rgba(15,23,42,0.22))'"
+            if ((a <= score <= b + 1.0) or (a - 1.0 <= score <= b))
+            else ""
+        )
+        paths_svg.append(
+            f"<path d='{_arc_segment_path(cx, cy, r, a, b)}' fill='none' stroke='{col}' stroke-width='26' stroke-linecap='butt'{boost}/>"
+        )
     nx, ny = _polar_xy(cx, cy, r - 12.0, float(score))
     tick_labels = []
     for t_val in [0, 25, 50, 75, 100]:
         tx, ty = _polar_xy(cx, cy, r + 24.0, float(t_val))
-        tick_labels.append(f"<text x='{tx:.1f}' y='{ty + 4:.1f}' text-anchor='middle' font-size='11' font-weight='700' fill='#64748b'>{t_val}</text>")
+        tick_labels.append(
+            f"<text x='{tx:.1f}' y='{ty + 4:.1f}' text-anchor='middle' font-size='11' font-weight='700' fill='#64748b'>{t_val}</text>"
+        )
     return (
         f'<div style="background:#ffffff; border:1px solid #e2e8f0; border-radius:14px; padding:14px 16px; text-align:center;">'
         f'<div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:2px;">'
@@ -689,11 +703,37 @@ def build_cnn_fear_greed_html(fg_data: dict) -> str:
 def build_vix_chart(vix_series: pd.Series) -> go.Figure:
     fig = go.Figure()
     if vix_series is not None and not vix_series.empty:
-        fig.add_trace(go.Scatter(x=vix_series.index, y=vix_series, name="CBOE VIX", line=dict(color="#dc2626", width=2.3), fill="tozeroy", fillcolor="rgba(220, 38, 38, 0.08)"))
-        fig.add_trace(go.Scatter(x=vix_series.index, y=vix_series.rolling(20, min_periods=1).mean(), name="VIX 20일선", line=dict(color="#4f46e5", width=1.4, dash="dash")))
+        fig.add_trace(
+            go.Scatter(
+                x=vix_series.index,
+                y=vix_series,
+                name="CBOE VIX",
+                line=dict(color="#dc2626", width=2.3),
+                fill="tozeroy",
+                fillcolor="rgba(220, 38, 38, 0.08)",
+            )
+        )
+        fig.add_trace(
+            go.Scatter(
+                x=vix_series.index,
+                y=vix_series.rolling(20, min_periods=1).mean(),
+                name="VIX 20일선",
+                line=dict(color="#4f46e5", width=1.4, dash="dash"),
+            )
+        )
         fig.add_hline(y=20, line_dash="dot", line_color="#d97706", annotation_text="경계(20)", annotation_position="top left")
         fig.add_hline(y=30, line_dash="dot", line_color="#991b1b", annotation_text="공포(30)", annotation_position="top left")
-    fig.update_layout(template="plotly_white", paper_bgcolor="#ffffff", plot_bgcolor="#f8fafc", margin=dict(l=12, r=12, t=24, b=12), height=300, legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="left", x=0), xaxis=dict(showgrid=False), yaxis=dict(showgrid=True, gridcolor="#e2e8f0"), hovermode="x unified")
+    fig.update_layout(
+        template="plotly_white",
+        paper_bgcolor="#ffffff",
+        plot_bgcolor="#f8fafc",
+        margin=dict(l=12, r=12, t=24, b=12),
+        height=300,
+        legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="left", x=0),
+        xaxis=dict(showgrid=False),
+        yaxis=dict(showgrid=True, gridcolor="#e2e8f0"),
+        hovermode="x unified",
+    )
     return fig
 
 
@@ -738,19 +778,38 @@ def build_technical_signals(close: pd.Series, ma20: float, ma60: float, low_52w:
     stop_ref = min(min(ma60 * 0.95, buy_3 * 0.96), curr * 0.93)
 
     if z_score <= -1.6 or stoch_rsi <= 22:
-        signal_title, signal_desc = "과매도 눌림목 · 분할 매수 우위", "볼린저 하단/오실레이터 과매도권 근접. 1~2차 분할 매수 진입 및 반등 시 20일선·볼린저 중심선 목표 대응."
+        signal_title, signal_desc = (
+            "과매도 눌림목 · 분할 매수 우위",
+            "볼린저 하단/오실레이터 과매도권 근접. 1~2차 분할 매수 진입 및 반등 시 20일선·볼린저 중심선 목표 대응.",
+        )
     elif z_score >= 1.8 or stoch_rsi >= 82:
-        signal_title, signal_desc = "단기 과열 · 분할 익절 검토", "볼린저 상단 접근 및 단기 과열 신호. 추격 매수보다 보유 물량 일부 차익실현 및 트레일링 기준 상향 유리."
+        signal_title, signal_desc = (
+            "단기 과열 · 분할 익절 검토",
+            "볼린저 상단 접근 및 단기 과열 신호. 추격 매수보다 보유 물량 일부 차익실현 및 트레일링 기준 상향 유리.",
+        )
     else:
-        signal_title, signal_desc = "추세·이평선 대응 구간", "20일선·60일선 지지/저항 확인 구간. 지지선 안착 시 분할 매수, 상단 밴드 접근 시 단계적 이익 실현."
+        signal_title, signal_desc = (
+            "추세·이평선 대응 구간",
+            "20일선·60일선 지지/저항 확인 구간. 지지선 안착 시 분할 매수, 상단 밴드 접근 시 단계적 이익 실현.",
+        )
 
     return {
-        "bb_upper": bb_upper, "bb_mid": bb_mid, "bb_lower": bb_lower,
-        "bb_upper_s": m20_s + 2.0 * s20_s, "bb_lower_s": m20_s - 2.0 * s20_s,
-        "z_score": z_score, "stoch_rsi": stoch_rsi,
-        "buy_1": buy_1, "buy_2": buy_2, "buy_3": buy_3,
-        "sell_1": sell_1, "sell_2": sell_2, "sell_3": sell_3, "stop_ref": stop_ref,
-        "signal_title": signal_title, "signal_desc": signal_desc,
+        "bb_upper": bb_upper,
+        "bb_mid": bb_mid,
+        "bb_lower": bb_lower,
+        "bb_upper_s": m20_s + 2.0 * s20_s,
+        "bb_lower_s": m20_s - 2.0 * s20_s,
+        "z_score": z_score,
+        "stoch_rsi": stoch_rsi,
+        "buy_1": buy_1,
+        "buy_2": buy_2,
+        "buy_3": buy_3,
+        "sell_1": sell_1,
+        "sell_2": sell_2,
+        "sell_3": sell_3,
+        "stop_ref": stop_ref,
+        "signal_title": signal_title,
+        "signal_desc": signal_desc,
     }
 
 
@@ -764,7 +823,10 @@ def fetch_finnhub_recommendations(ticker: str, finnhub_key: str) -> list[dict]:
     if not api_key or ticker.endswith((".KS", ".KQ")):
         return []
     try:
-        resp = requests.get(f"https://finnhub.io/api/v1/stock/recommendation?symbol={quote(ticker)}&token={quote(api_key)}", timeout=4.0)
+        resp = requests.get(
+            f"https://finnhub.io/api/v1/stock/recommendation?symbol={quote(ticker)}&token={quote(api_key)}",
+            timeout=4.0,
+        )
         if resp.status_code == 200 and isinstance(resp.json(), list):
             return resp.json()[:6]
     except Exception:
@@ -794,7 +856,11 @@ def compute_quant_scores(
     vix_obj = vix_bonds.get("VIX") if vix_bonds else None
     if vix_obj and vix_obj.get("val") is not None:
         v_val = float(vix_obj["val"])
-        flow_sc += 5.0 if v_val < 16 else (2.0 if v_val < 20 else (-8.0 if v_val >= 30 else (-4.0 if v_val >= 22 else 0.0)))
+        flow_sc += (
+            5.0
+            if v_val < 16
+            else (2.0 if v_val < 20 else (-8.0 if v_val >= 30 else (-4.0 if v_val >= 22 else 0.0)))
+        )
     flow_sc += 5.0 if z_val <= -1.5 else (-5.0 if z_val >= 1.8 else 0.0)
     flow_sc += 4.0 if srsi_val <= 20 else (-4.0 if srsi_val >= 80 else 0.0)
     if kis_flow:
@@ -804,14 +870,26 @@ def compute_quant_scores(
     ib_sc = 72.0
     if fh_recs:
         r0 = fh_recs[0]
-        sb, b, h, s, ss = int(r0.get("strongBuy") or 0), int(r0.get("buy") or 0), int(r0.get("hold") or 0), int(r0.get("sell") or 0), int(r0.get("strongSell") or 0)
+        sb = int(r0.get("strongBuy") or 0)
+        b = int(r0.get("buy") or 0)
+        h = int(r0.get("hold") or 0)
+        s = int(r0.get("sell") or 0)
+        ss = int(r0.get("strongSell") or 0)
         tot_r = sb + b + h + s + ss
         if tot_r > 0:
-            ib_sc += 10.0 if (sb + b) / tot_r >= 0.75 else (5.0 if (sb + b) / tot_r >= 0.55 else (-8.0 if (s + ss) / tot_r >= 0.30 else 0.0))
+            ib_sc += (
+                10.0
+                if (sb + b) / tot_r >= 0.75
+                else (5.0 if (sb + b) / tot_r >= 0.55 else (-8.0 if (s + ss) / tot_r >= 0.30 else 0.0))
+            )
     target_mean = (kr_consensus or {}).get("target_mean") or market_data.get("target_mean")
     if target_mean and price > 0:
         upside = (float(target_mean) / price - 1.0) * 100.0
-        ib_sc += 8.0 if upside >= 25 else (5.0 if upside >= 12 else (2.0 if upside >= 0 else (-8.0 if upside <= -15 else -3.0)))
+        ib_sc += (
+            8.0
+            if upside >= 25
+            else (5.0 if upside >= 12 else (2.0 if upside >= 0 else (-8.0 if upside <= -15 else -3.0)))
+        )
 
     macro_sc = 70.0
     if vix_bonds.get("US10Y") and vix_bonds["US10Y"].get("val") is not None:
@@ -824,7 +902,11 @@ def compute_quant_scores(
     micro_sc = 72.0
     if per_val is not None and _is_valid_num(per_val):
         p_v = float(per_val)
-        micro_sc += 7.0 if 0 < p_v <= 10 else (4.0 if 10 < p_v <= 20 else (-6.0 if p_v > 50 else (-3.0 if p_v > 35 else 0.0)))
+        micro_sc += (
+            7.0
+            if 0 < p_v <= 10
+            else (4.0 if 10 < p_v <= 20 else (-6.0 if p_v > 50 else (-3.0 if p_v > 35 else 0.0)))
+        )
     if pbr_val is not None and _is_valid_num(pbr_val):
         b_v = float(pbr_val)
         micro_sc += 5.0 if 0 < b_v < 1.0 else (2.0 if b_v <= 2.5 else (-4.0 if b_v > 8.0 else 0.0))
@@ -845,9 +927,13 @@ def compute_quant_scores(
 
     total_score = _clamp_score(total)
     stance = (
-        "적극 분할 매수 우위" if total_score >= 78
-        else ("분할 매수 · 눌림목 유효" if total_score >= 68
-        else ("중립 · 추세·지지 확인" if total_score >= 55 else "보수적 관망 · 비중 조절"))
+        "적극 분할 매수 우위"
+        if total_score >= 78
+        else (
+            "분할 매수 · 눌림목 유효"
+            if total_score >= 68
+            else ("중립 · 추세·지지 확인" if total_score >= 55 else "보수적 관망 · 비중 조절")
+        )
     )
 
     is_kr = bool(market_data.get("is_kr"))
@@ -883,7 +969,9 @@ def compute_quant_scores(
         neg_reasons.append("뚜렷한 방향성 탐색 구간으로 장중 등락 폭이 커질 수 있습니다.")
 
     if gap60 < -5.0:
-        neg_reasons.append(f"아직 중기 추세선(60일선 대비 {gap60:.1f}%) 아래에 머물러 있어 위쪽 매물 소화 과정이 필요하며, 핵심 지지선({stop_str}) 이탈 시 보수적 대응이 필요합니다.")
+        neg_reasons.append(
+            f"아직 중기 추세선(60일선 대비 {gap60:.1f}%) 아래에 머물러 있어 위쪽 매물 소화 과정이 필요하며, 핵심 지지선({stop_str}) 이탈 시 보수적 대응이 필요합니다."
+        )
     else:
         neg_reasons.append(f"돌발 악재로 핵심 지지선({stop_str})이 무너지면 하락 추세로 전환될 수 있으니 유의해야 합니다.")
 
@@ -919,8 +1007,20 @@ def fetch_global_flows():
         ret_1m = (last_p / m1_p - 1) * 100
         ret_3m = (last_p / m3_p - 1) * 100
         vs_ma20 = (last_p / ma20_p - 1) * 100
-        flow_status = "자금 유입 우위" if (ret_1m >= 2.0 and vs_ma20 >= 0) else ("자금 유출·조정" if (ret_1m <= -2.0 and vs_ma20 < 0) else "중립·순환 관망")
-        rows.append({"구분": grp, "ETF": label, "1개월 수익": f"{ret_1m:+.2f}%", "3개월 수익": f"{ret_3m:+.2f}%", "20일선 괴리": f"{vs_ma20:+.2f}%", "동향 판단": flow_status, "_sort": ret_1m})
+        flow_status = (
+            "자금 유입 우위"
+            if (ret_1m >= 2.0 and vs_ma20 >= 0)
+            else ("자금 유출·조정" if (ret_1m <= -2.0 and vs_ma20 < 0) else "중립·순환 관망")
+        )
+        rows.append({
+            "구분": grp,
+            "ETF": label,
+            "1개월 수익": f"{ret_1m:+.2f}%",
+            "3개월 수익": f"{ret_3m:+.2f}%",
+            "20일선 괴리": f"{vs_ma20:+.2f}%",
+            "동향 판단": flow_status,
+            "_sort": ret_1m,
+        })
 
     return pd.DataFrame(rows).sort_values(by="_sort", ascending=False).drop(columns=["_sort"]) if rows else pd.DataFrame()
 
@@ -983,8 +1083,18 @@ def fetch_google_news_rss_items(query: str, lang: str = "ko", limit: int = 16, m
             if pub_dt < cutoff_dt or pub_dt > ref_dt + timedelta(hours=3):
                 continue
             src_el = item.find("source")
-            src_name = src_el.text.strip() if (src_el is not None and src_el.text) else ("Google News KR" if lang == "ko" else "Google News US")
-            out.append({"title": t, "source": src_name, "is_foreign": (lang != "ko"), "pub_ts": pub_dt.timestamp(), "pub_date": _format_kst_age(pub_dt, ref_dt)})
+            src_name = (
+                src_el.text.strip()
+                if (src_el is not None and src_el.text)
+                else ("Google News KR" if lang == "ko" else "Google News US")
+            )
+            out.append({
+                "title": t,
+                "source": src_name,
+                "is_foreign": (lang != "ko"),
+                "pub_ts": pub_dt.timestamp(),
+                "pub_date": _format_kst_age(pub_dt, ref_dt),
+            })
             if len(out) >= limit:
                 break
         return out
@@ -1000,7 +1110,11 @@ def fetch_finnhub_news_items(ticker: str, finnhub_key: str, limit: int = 24, max
     ref_dt = now_kst()
     cutoff_dt = ref_dt - timedelta(days=max_age_days, hours=6)
     try:
-        url = f"https://finnhub.io/api/v1/company-news?symbol={quote(ticker)}&from={(ref_dt - timedelta(days=max_age_days + 1)).strftime('%Y-%m-%d')}&to={ref_dt.strftime('%Y-%m-%d')}&token={quote(api_key)}"
+        url = (
+            f"https://finnhub.io/api/v1/company-news?symbol={quote(ticker)}"
+            f"&from={(ref_dt - timedelta(days=max_age_days + 1)).strftime('%Y-%m-%d')}"
+            f"&to={ref_dt.strftime('%Y-%m-%d')}&token={quote(api_key)}"
+        )
         resp = requests.get(url, timeout=4.0)
         if resp.status_code == 200 and isinstance(resp.json(), list):
             out = []
@@ -1015,7 +1129,13 @@ def fetch_finnhub_news_items(ticker: str, finnhub_key: str, limit: int = 24, max
                     continue
                 if pub_dt < cutoff_dt or pub_dt > ref_dt + timedelta(hours=3):
                     continue
-                out.append({"title": hl, "source": str(item.get("source") or "Finnhub").strip(), "is_foreign": not bool(re.search(r"[가-힣]", hl)), "pub_ts": pub_dt.timestamp(), "pub_date": _format_kst_age(pub_dt, ref_dt)})
+                out.append({
+                    "title": hl,
+                    "source": str(item.get("source") or "Finnhub").strip(),
+                    "is_foreign": not bool(re.search(r"[가-힣]", hl)),
+                    "pub_ts": pub_dt.timestamp(),
+                    "pub_date": _format_kst_age(pub_dt, ref_dt),
+                })
                 if len(out) >= limit:
                     break
             return out
@@ -1105,7 +1225,11 @@ def collect_and_analyze_news(ticker: str, is_kr: bool, display_name: str, finnhu
     pos_final, neg_final = pos_bucket[:6], neg_bucket[:6]
     for bucket in (pos_final, neg_final):
         for it in bucket:
-            it["ko_title"] = translate_en_to_ko(it["title"]) if (it.get("is_foreign") and not re.search(r"[가-힣]", it["title"])) else it["title"]
+            it["ko_title"] = (
+                translate_en_to_ko(it["title"])
+                if (it.get("is_foreign") and not re.search(r"[가-힣]", it["title"]))
+                else it["title"]
+            )
 
     pos_cnt = sum(1 for x in pos_final if x.get("p_hits", 0) > 0)
     neg_cnt = sum(1 for x in neg_final if x.get("n_hits", 0) > 0)
@@ -1114,15 +1238,30 @@ def collect_and_analyze_news(ticker: str, is_kr: bool, display_name: str, finnhu
 
     if pos_cnt > neg_cnt or (pos_cnt == neg_cnt and pos_w > neg_w + 1):
         dominant = f"긍정(호재) 뉴스 우세 · 최근 {window_used}일"
-        summary_line = f"최근 {window_used}일 사이 보도에서는 <b>긍정(호재) 요인이 주가에 더 우세</b>합니다 (명시적 호재 {pos_cnt}건 vs 악재 {neg_cnt}건). 반등 모멘텀과 실적·수급 개선 기대가 경계 요인을 앞서고 있습니다."
+        summary_line = (
+            f"최근 {window_used}일 사이 보도에서는 <b>긍정(호재) 요인이 주가에 더 우세</b>합니다 "
+            f"(명시적 호재 {pos_cnt}건 vs 악재 {neg_cnt}건). 반등 모멘텀과 실적·수급 개선 기대가 경계 요인을 앞서고 있습니다."
+        )
     elif neg_cnt > pos_cnt or (pos_cnt == neg_cnt and neg_w > pos_w + 1):
         dominant = f"부정(악재) 뉴스 우세 · 최근 {window_used}일"
-        summary_line = f"최근 {window_used}일 사이 보도에서는 <b>부정(악재·리스크) 요인이 주가에 더 우세</b>합니다 (명시적 악재 {neg_cnt}건 vs 호재 {pos_cnt}건). 가격·업황 경계감이 상단을 누르고 있어 지지선 확인 후 보수적 대응이 유리합니다."
+        summary_line = (
+            f"최근 {window_used}일 사이 보도에서는 <b>부정(악재·리스크) 요인이 주가에 더 우세</b>합니다 "
+            f"(명시적 악재 {neg_cnt}건 vs 호재 {pos_cnt}건). 가격·업황 경계감이 상단을 누르고 있어 지지선 확인 후 보수적 대응이 유리합니다."
+        )
     else:
         dominant = f"호재 · 악재 팽팽 (혼조) · 최근 {window_used}일"
-        summary_line = f"최근 {window_used}일 사이 보도에서는 <b>호재와 악재 재료가 팽팽하게 맞서는 혼조 국면</b>입니다 (호재 {pos_cnt}건 vs 악재 {neg_cnt}건). 뉴스 추격보다 이평선·수급 확인 후 대응이 적절합니다."
+        summary_line = (
+            f"최근 {window_used}일 사이 보도에서는 <b>호재와 악재 재료가 팽팽하게 맞서는 혼조 국면</b>입니다 "
+            f"(호재 {pos_cnt}건 vs 악재 {neg_cnt}건). 뉴스 추격보다 이평선·수급 확인 후 대응이 적절합니다."
+        )
 
-    return {"pos": pos_final, "neg": neg_final, "dominant": dominant, "summary_line": summary_line, "window_days": window_used}
+    return {
+        "pos": pos_final,
+        "neg": neg_final,
+        "dominant": dominant,
+        "summary_line": summary_line,
+        "window_days": window_used,
+    }
 
 
 @st.cache_data(ttl=120)
@@ -1182,29 +1321,60 @@ def fetch_real_market_data(ticker: str, display_query: str, finnhub_key: str = "
 
     kst_dt = now_kst()
     ext_est = None if is_kr else _fetch_us_extended_estimate(tk, info, curr_price, kst_dt)
-    resolved_name = (naver_fund.get("name") or display_query) if is_kr else (info.get("shortName") or info.get("longName") or ticker)
-    news_bundle = collect_and_analyze_news(ticker=ticker, is_kr=is_kr, display_name=naver_fund.get("name") or display_query or resolved_name, finnhub_key=finnhub_key)
+    resolved_name = (
+        (naver_fund.get("name") or display_query)
+        if is_kr
+        else (info.get("shortName") or info.get("longName") or ticker)
+    )
+    news_bundle = collect_and_analyze_news(
+        ticker=ticker,
+        is_kr=is_kr,
+        display_name=naver_fund.get("name") or display_query or resolved_name,
+        finnhub_key=finnhub_key,
+    )
     tech = build_technical_signals(close, ma20, ma60, low_52w)
 
     return {
-        "ticker": ticker, "is_kr": is_kr, "name": resolved_name,
+        "ticker": ticker,
+        "is_kr": is_kr,
+        "name": resolved_name,
         "sector": info.get("sector") or ("국내 주식 / KRX" if is_kr else "Global Equity"),
         "currency": "KRW" if is_kr else (info.get("currency") or "USD"),
-        "price": curr_price, "chg": chg, "chg_pct": chg_pct, "ext_est": ext_est,
-        "_info": info, "_naver_fund": naver_fund,
-        "ma20": ma20, "ma60": ma60, "ma20_series": ma20_series, "ma60_series": ma60_series,
-        "high_52w": high_52w, "low_52w": low_52w,
+        "price": curr_price,
+        "chg": chg,
+        "chg_pct": chg_pct,
+        "ext_est": ext_est,
+        "_info": info,
+        "_naver_fund": naver_fund,
+        "ma20": ma20,
+        "ma60": ma60,
+        "ma20_series": ma20_series,
+        "ma60_series": ma60_series,
+        "high_52w": high_52w,
+        "low_52w": low_52w,
         "volume": int(hist["Volume"].iloc[-1]) if "Volume" in hist.columns else 0,
         "per": naver_fund.get("per") if (is_kr and naver_fund.get("per") is not None) else info.get("trailingPE"),
-        "forward_per": naver_fund.get("est_per") if (is_kr and naver_fund.get("est_per") is not None) else info.get("forwardPE"),
+        "forward_per": (
+            naver_fund.get("est_per")
+            if (is_kr and naver_fund.get("est_per") is not None)
+            else info.get("forwardPE")
+        ),
         "pbr": naver_fund.get("pbr") if (is_kr and naver_fund.get("pbr") is not None) else info.get("priceToBook"),
-        "eps_naver": naver_fund.get("eps"), "bps_naver": naver_fund.get("bps"),
-        "div_yield_naver": naver_fund.get("div_yield"), "frgn_rate_naver": naver_fund.get("frgn_rate"),
-        "op_margin": info.get("operatingMargins"), "target_mean": info.get("targetMeanPrice"),
-        "target_high": info.get("targetHighPrice"), "target_low": info.get("targetLowPrice"),
-        "rec_key": info.get("recommendationKey"), "analyst_count": info.get("numberOfAnalystOpinions"),
-        "inst_held": info.get("heldPercentInstitutions"), "short_ratio": info.get("shortRatio"),
-        "hist": hist, "news_bundle": news_bundle, "tech": tech,
+        "eps_naver": naver_fund.get("eps"),
+        "bps_naver": naver_fund.get("bps"),
+        "div_yield_naver": naver_fund.get("div_yield"),
+        "frgn_rate_naver": naver_fund.get("frgn_rate"),
+        "op_margin": info.get("operatingMargins"),
+        "target_mean": info.get("targetMeanPrice"),
+        "target_high": info.get("targetHighPrice"),
+        "target_low": info.get("targetLowPrice"),
+        "rec_key": info.get("recommendationKey"),
+        "analyst_count": info.get("numberOfAnalystOpinions"),
+        "inst_held": info.get("heldPercentInstitutions"),
+        "short_ratio": info.get("shortRatio"),
+        "hist": hist,
+        "news_bundle": news_bundle,
+        "tech": tech,
     }
 
 
@@ -1214,7 +1384,11 @@ def _get_kis_access_token(app_key: str, app_secret: str) -> tuple[str | None, st
     if not (app_key and app_secret):
         return None, "한투 API 키가 입력되지 않았습니다."
     try:
-        token_res = requests.post("https://openapi.koreainvestment.com:9443/oauth2/tokenP", json={"grant_type": "client_credentials", "appkey": app_key, "appsecret": app_secret}, timeout=4).json()
+        token_res = requests.post(
+            "https://openapi.koreainvestment.com:9443/oauth2/tokenP",
+            json={"grant_type": "client_credentials", "appkey": app_key, "appsecret": app_secret},
+            timeout=4,
+        ).json()
         if token_res.get("access_token"):
             return token_res["access_token"], None
         return None, f"한투 토큰 발급 실패: {token_res.get('error_description', token_res)}"
@@ -1224,16 +1398,37 @@ def _get_kis_access_token(app_key: str, app_secret: str) -> tuple[str | None, st
 
 def _request_kis_quotations(code: str, access_token: str, app_key: str, app_secret: str):
     base = "https://openapi.koreainvestment.com:9443"
-    common_headers = {"content-type": "application/json; charset=utf-8", "authorization": f"Bearer {access_token}", "appkey": app_key, "appsecret": app_secret}
+    common_headers = {
+        "content-type": "application/json; charset=utf-8",
+        "authorization": f"Bearer {access_token}",
+        "appkey": app_key,
+        "appsecret": app_secret,
+    }
     params = {"FID_COND_MRKT_DIV_CODE": "J", "FID_INPUT_ISCD": code}
-    res_inv = requests.get(f"{base}/uapi/domestic-stock/v1/quotations/inquire-investor", headers={**common_headers, "tr_id": "FHKST01010900"}, params=params, timeout=4).json()
-    res_prc = requests.get(f"{base}/uapi/domestic-stock/v1/quotations/inquire-price", headers={**common_headers, "tr_id": "FHKST01010100"}, params=params, timeout=4).json()
+    res_inv = requests.get(
+        f"{base}/uapi/domestic-stock/v1/quotations/inquire-investor",
+        headers={**common_headers, "tr_id": "FHKST01010900"},
+        params=params,
+        timeout=4,
+    ).json()
+    res_prc = requests.get(
+        f"{base}/uapi/domestic-stock/v1/quotations/inquire-price",
+        headers={**common_headers, "tr_id": "FHKST01010100"},
+        params=params,
+        timeout=4,
+    ).json()
     res_opn = {}
     try:
         res_opn = requests.get(
             f"{base}/uapi/domestic-stock/v1/quotations/invest-opinion",
             headers={**common_headers, "tr_id": "FHKST663300C0", "custtype": "P"},
-            params={"FID_COND_MRKT_DIV_CODE": "J", "FID_COND_SCR_DIV_CODE": "16633", "FID_INPUT_ISCD": code, "FID_INPUT_DATE_1": (now_kst() - timedelta(days=180)).strftime("%Y%m%d"), "FID_INPUT_DATE_2": now_kst().strftime("%Y%m%d")},
+            params={
+                "FID_COND_MRKT_DIV_CODE": "J",
+                "FID_COND_SCR_DIV_CODE": "16633",
+                "FID_INPUT_ISCD": code,
+                "FID_INPUT_DATE_1": (now_kst() - timedelta(days=180)).strftime("%Y%m%d"),
+                "FID_INPUT_DATE_2": now_kst().strftime("%Y%m%d"),
+            },
             timeout=4,
         ).json()
     except Exception:
@@ -1260,7 +1455,12 @@ def fetch_kis_full_data(ticker: str, app_key: str, app_secret: str):
             if not access_token:
                 return None, None, None, tok_err
             res_inv, res_prc, res_opn = _request_kis_quotations(code, access_token, app_key, app_secret)
-        return res_inv.get("output", [])[:7], res_prc.get("output", {}), (res_opn.get("output", []) if isinstance(res_opn, dict) else []), None
+        return (
+            res_inv.get("output", [])[:7],
+            res_prc.get("output", {}),
+            (res_opn.get("output", []) if isinstance(res_opn, dict) else []),
+            None,
+        )
     except Exception as e:
         return None, None, None, f"한투 API 통신 오류: {e}"
 
@@ -1312,8 +1512,26 @@ def build_kr_consensus_bundle(naver_fund: dict, kis_opinions: list | None) -> di
 def build_kr_opinion_bar_chart(counts: dict) -> go.Figure:
     labels = ["강력매수", "매수", "중립/보유", "비중축소/매도"]
     vals = [int(counts.get(k, 0)) for k in labels]
-    fig = go.Figure(data=[go.Bar(x=labels, y=vals, marker_color=["#15803d", "#22c55e", "#f59e0b", "#dc2626"], text=vals, textposition="auto")])
-    fig.update_layout(template="plotly_white", paper_bgcolor="#ffffff", plot_bgcolor="#f8fafc", margin=dict(l=12, r=12, t=24, b=12), height=250, yaxis=dict(title="증권사 건수", showgrid=True, gridcolor="#e2e8f0", dtick=1), xaxis=dict(showgrid=False))
+    fig = go.Figure(
+        data=[
+            go.Bar(
+                x=labels,
+                y=vals,
+                marker_color=["#15803d", "#22c55e", "#f59e0b", "#dc2626"],
+                text=vals,
+                textposition="auto",
+            )
+        ]
+    )
+    fig.update_layout(
+        template="plotly_white",
+        paper_bgcolor="#ffffff",
+        plot_bgcolor="#f8fafc",
+        margin=dict(l=12, r=12, t=24, b=12),
+        height=250,
+        yaxis=dict(title="증권사 건수", showgrid=True, gridcolor="#e2e8f0", dtick=1),
+        xaxis=dict(showgrid=False),
+    )
     return fig
 
 
@@ -1321,12 +1539,62 @@ def build_price_chart(data: dict) -> go.Figure:
     hist, tech = data["hist"], data["tech"]
     fmt = ",.0f" if data["currency"] == "KRW" else ",.2f"
     fig = go.Figure()
-    fig.add_trace(go.Scatter(x=hist.index, y=tech["bb_upper_s"], name="볼린저 상단(+2σ)", line=dict(color="rgba(148, 163, 184, 0.55)", width=1.1, dash="dot"), hoverinfo="skip"))
-    fig.add_trace(go.Scatter(x=hist.index, y=tech["bb_lower_s"], name="볼린저 하단(-2σ)", line=dict(color="rgba(148, 163, 184, 0.55)", width=1.1, dash="dot"), fill="tonexty", fillcolor="rgba(148, 163, 184, 0.10)", hoverinfo="skip"))
-    fig.add_trace(go.Scatter(x=hist.index, y=hist["Close"], name="종가", line=dict(color="#4f46e5", width=2.4), hovertemplate="%{x|%Y-%m-%d}<br>종가: %{y:" + fmt + "} " + data["currency"] + "<extra></extra>"))
-    fig.add_trace(go.Scatter(x=hist.index, y=data["ma20_series"], name="20일선", line=dict(color="#f59e0b", width=1.5, dash="dash")))
-    fig.add_trace(go.Scatter(x=hist.index, y=data["ma60_series"], name="60일선", line=dict(color="#10b981", width=1.5, dash="dashdot")))
-    fig.update_layout(template="plotly_white", paper_bgcolor="#ffffff", plot_bgcolor="#f8fafc", margin=dict(l=12, r=12, t=24, b=12), height=330, legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="left", x=0), xaxis=dict(showgrid=False), yaxis=dict(showgrid=True, gridcolor="#e2e8f0"), hovermode="x unified")
+    fig.add_trace(
+        go.Scatter(
+            x=hist.index,
+            y=tech["bb_upper_s"],
+            name="볼린저 상단(+2σ)",
+            line=dict(color="rgba(148, 163, 184, 0.55)", width=1.1, dash="dot"),
+            hoverinfo="skip",
+        )
+    )
+    fig.add_trace(
+        go.Scatter(
+            x=hist.index,
+            y=tech["bb_lower_s"],
+            name="볼린저 하단(-2σ)",
+            line=dict(color="rgba(148, 163, 184, 0.55)", width=1.1, dash="dot"),
+            fill="tonexty",
+            fillcolor="rgba(148, 163, 184, 0.10)",
+            hoverinfo="skip",
+        )
+    )
+    fig.add_trace(
+        go.Scatter(
+            x=hist.index,
+            y=hist["Close"],
+            name="종가",
+            line=dict(color="#4f46e5", width=2.4),
+            hovertemplate="%{x|%Y-%m-%d}<br>종가: %{y:" + fmt + "} " + data["currency"] + "<extra></extra>",
+        )
+    )
+    fig.add_trace(
+        go.Scatter(
+            x=hist.index,
+            y=data["ma20_series"],
+            name="20일선",
+            line=dict(color="#f59e0b", width=1.5, dash="dash"),
+        )
+    )
+    fig.add_trace(
+        go.Scatter(
+            x=hist.index,
+            y=data["ma60_series"],
+            name="60일선",
+            line=dict(color="#10b981", width=1.5, dash="dashdot"),
+        )
+    )
+    fig.update_layout(
+        template="plotly_white",
+        paper_bgcolor="#ffffff",
+        plot_bgcolor="#f8fafc",
+        margin=dict(l=12, r=12, t=24, b=12),
+        height=330,
+        legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="left", x=0),
+        xaxis=dict(showgrid=False),
+        yaxis=dict(showgrid=True, gridcolor="#e2e8f0"),
+        hovermode="x unified",
+    )
     return fig
 
 
@@ -1334,9 +1602,23 @@ def build_ib_recs_chart(fh_recs: list[dict]) -> go.Figure:
     rows = list(reversed(fh_recs))
     periods = [str(r.get("period", "")) for r in rows]
     fig = go.Figure()
-    for key, lbl, col in [("strongBuy", "Strong Buy", "#15803d"), ("buy", "Buy", "#22c55e"), ("hold", "Hold", "#f59e0b"), ("sell", "Sell", "#f97316"), ("strongSell", "Strong Sell", "#dc2626")]:
+    for key, lbl, col in [
+        ("strongBuy", "Strong Buy", "#15803d"),
+        ("buy", "Buy", "#22c55e"),
+        ("hold", "Hold", "#f59e0b"),
+        ("sell", "Sell", "#f97316"),
+        ("strongSell", "Strong Sell", "#dc2626"),
+    ]:
         fig.add_trace(go.Bar(name=lbl, x=periods, y=[int(r.get(key) or 0) for r in rows], marker_color=col))
-    fig.update_layout(barmode="stack", template="plotly_white", paper_bgcolor="#ffffff", plot_bgcolor="#f8fafc", margin=dict(l=12, r=12, t=24, b=12), height=270, legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="left", x=0))
+    fig.update_layout(
+        barmode="stack",
+        template="plotly_white",
+        paper_bgcolor="#ffffff",
+        plot_bgcolor="#f8fafc",
+        margin=dict(l=12, r=12, t=24, b=12),
+        height=270,
+        legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="left", x=0),
+    )
     return fig
 
 
@@ -1366,7 +1648,12 @@ st.markdown(
 
 s1, s2, s3 = st.columns([3.4, 1.3, 1.2])
 with s1:
-    user_query = st.text_input("종목 검색", value="삼성전자", label_visibility="collapsed", placeholder="한글 종목명 또는 티커 입력 (예: 삼성전자, SK하이닉스, 엔비디아, NVDA, AMZN)")
+    user_query = st.text_input(
+        "종목 검색",
+        value="삼성전자",
+        label_visibility="collapsed",
+        placeholder="한글 종목명 또는 티커 입력 (예: 삼성전자, SK하이닉스, 엔비디아, NVDA, AMZN)",
+    )
 with s2:
     horizon = st.selectbox("투자 시계", ["단기 (1~4주)", "중기 (1~6개월)", "장기 (1년+)"], label_visibility="collapsed")
 with s3:
@@ -1413,17 +1700,33 @@ if market_data["is_kr"] and kis_curr is not None and (kst_now_dt.hour >= 9):
 ext_est = market_data.get("ext_est")
 if market_data["is_kr"]:
     is_kr_regular_hours = (9 <= kst_now_dt.hour < 15) or (kst_now_dt.hour == 15 and kst_now_dt.minute < 30)
-    ext_est = None if (kis_curr is not None and is_kr_regular_hours) else _extract_kr_extended_estimate(kis_price, market_data.get("_naver_fund") or {}, market_data["price"])
+    ext_est = (
+        None
+        if (kis_curr is not None and is_kr_regular_hours)
+        else _extract_kr_extended_estimate(kis_price, market_data.get("_naver_fund") or {}, market_data["price"])
+    )
 
 kis_fund = extract_kis_fundamentals(kis_price)
 naver_fund = market_data.get("_naver_fund") or {}
 
-per_val, per_src = _pick_metric_with_source(market_data["is_kr"], kis_fund["per"], naver_fund.get("per"), market_data.get("per"))
-fwd_per_val, fwd_per_src = _pick_forward_per_with_source(market_data["is_kr"], naver_fund.get("est_per"), market_data.get("forward_per"), fallback_per=per_val, fallback_src=per_src)
-pbr_val, pbr_src = _pick_metric_with_source(market_data["is_kr"], kis_fund["pbr"], naver_fund.get("pbr"), market_data.get("pbr"))
+per_val, per_src = _pick_metric_with_source(
+    market_data["is_kr"], kis_fund["per"], naver_fund.get("per"), market_data.get("per")
+)
+fwd_per_val, fwd_per_src = _pick_forward_per_with_source(
+    market_data["is_kr"],
+    naver_fund.get("est_per"),
+    market_data.get("forward_per"),
+    fallback_per=per_val,
+    fallback_src=per_src,
+)
+pbr_val, pbr_src = _pick_metric_with_source(
+    market_data["is_kr"], kis_fund["pbr"], naver_fund.get("pbr"), market_data.get("pbr")
+)
 eps_val, eps_src = _pick_metric_with_source(market_data["is_kr"], kis_fund["eps"], naver_fund.get("eps"), None)
 bps_val, bps_src = _pick_metric_with_source(market_data["is_kr"], kis_fund["bps"], naver_fund.get("bps"), None)
-frgn_rate, frgn_src = _pick_metric_with_source(market_data["is_kr"], kis_fund["frgn_rate"], naver_fund.get("frgn_rate"), None)
+frgn_rate, frgn_src = _pick_metric_with_source(
+    market_data["is_kr"], kis_fund["frgn_rate"], naver_fund.get("frgn_rate"), None
+)
 tech = market_data["tech"]
 kr_consensus = build_kr_consensus_bundle(naver_fund, kis_opinions) if market_data["is_kr"] else {}
 
@@ -1444,7 +1747,14 @@ if ext_est:
     )
 
 q_scores, total_score, stance_label, core_thesis, key_risk = compute_quant_scores(
-    market_data, vix_bonds, kis_flow, fwd_per_val if fwd_per_val is not None else per_val, pbr_val, horizon, fh_recs, kr_consensus
+    market_data,
+    vix_bonds,
+    kis_flow,
+    fwd_per_val if fwd_per_val is not None else per_val,
+    pbr_val,
+    horizon,
+    fh_recs,
+    kr_consensus,
 )
 
 active_target_mean = kr_consensus.get("target_mean") if market_data["is_kr"] else market_data.get("target_mean")
@@ -1458,7 +1768,10 @@ else:
     cons_buy = f"반등 확인 후 20일선({market_data['ma20']:{fmt}}{unit}) 안착 또는 1차 매수가({tech['buy_1']:{fmt}}{unit}) 지지 시 소액 분할"
 
 upside_note = f" (컨센서스 목표가 여력 {upside_pct:+.1f}%)" if upside_pct is not None else ""
-cons_sell = f"1차 익절 {tech['sell_1']:{fmt}}{unit}·2차 {tech['sell_2']:{fmt}}{unit} 단계적 차익실현, 손절·관망 기준 {tech['stop_ref']:{fmt}}{unit} 이탈 시 비중 축소{upside_note}"
+cons_sell = (
+    f"1차 익절 {tech['sell_1']:{fmt}}{unit}·2차 {tech['sell_2']:{fmt}}{unit} 단계적 차익실현, "
+    f"손절·관망 기준 {tech['stop_ref']:{fmt}}{unit} 이탈 시 비중 축소{upside_note}"
+)
 
 mkt_tag = market_data["ticker"].split(".")[-1] if "." in market_data["ticker"] else "US"
 hero_left_html = (
@@ -1479,7 +1792,12 @@ with h_left:
     st.write("")
     g1, g2, g3, g4 = st.columns(4)
     cons_lbl = "국내증권 컨센" if market_data["is_kr"] else "해외IB 컨센"
-    for col_box, lbl, sc in [(g1, "수급·변동성", q_scores["flow"]), (g2, cons_lbl, q_scores["ib"]), (g3, "거시(Macro)", q_scores["macro"]), (g4, "미시(Micro)", q_scores["micro"])]:
+    for col_box, lbl, sc in [
+        (g1, "수급·변동성", q_scores["flow"]),
+        (g2, cons_lbl, q_scores["ib"]),
+        (g3, "거시(Macro)", q_scores["macro"]),
+        (g4, "미시(Micro)", q_scores["micro"]),
+    ]:
         sc_clamped = max(10, min(100, int(sc)))
         with col_box:
             st.markdown(
@@ -1622,7 +1940,11 @@ with tab2:
             flow_txt = f"최근 5일 누적 <b>외국인 {frgn_5d:+,.0f}주</b>, <b>기관 {orgn_5d:+,.0f}주</b> 순매수 흐름입니다."
         else:
             flow_txt = "실시간 일별 수급 표는 KIS API 연동 시 표시됩니다."
-        st.markdown(f"<div class='stat-tile'><div class='stat-tile-lbl'>수급 요약</div><div style='font-size:0.9rem; line-height:1.65; color:#1e293b; margin-top:8px;'>{flow_txt}</div></div>", unsafe_allow_html=True)
+        st.markdown(
+            f"<div class='stat-tile'><div class='stat-tile-lbl'>수급 요약</div>"
+            f"<div style='font-size:0.9rem; line-height:1.65; color:#1e293b; margin-top:8px;'>{flow_txt}</div></div>",
+            unsafe_allow_html=True,
+        )
 
 with tab3:
     if market_data["is_kr"]:
@@ -1634,11 +1956,26 @@ with tab3:
         t_lo_str = f"하단 {kr_consensus['target_low']:,.0f}원" if kr_consensus.get("target_low") else "-"
         k1, k2, k3 = st.columns(3)
         with k1:
-            st.markdown(f"<div class='stat-tile'><div class='stat-tile-lbl'>증권사 평균 목표주가</div><div class='stat-tile-val'>{t_mean_str}</div><div class='stat-tile-sub'>{t_upside_str}</div></div>", unsafe_allow_html=True)
+            st.markdown(
+                f"<div class='stat-tile'><div class='stat-tile-lbl'>증권사 평균 목표주가</div>"
+                f"<div class='stat-tile-val'>{t_mean_str}</div>"
+                f"<div class='stat-tile-sub'>{t_upside_str}</div></div>",
+                unsafe_allow_html=True,
+            )
         with k2:
-            st.markdown(f"<div class='stat-tile'><div class='stat-tile-lbl'>컨센서스 투자의견</div><div class='stat-tile-val'>{kr_consensus.get('recomm_label') or '매수 우위'}</div><div class='stat-tile-sub'>참여 {kr_consensus.get('analyst_cnt') or 0}건</div></div>", unsafe_allow_html=True)
+            st.markdown(
+                f"<div class='stat-tile'><div class='stat-tile-lbl'>컨센서스 투자의견</div>"
+                f"<div class='stat-tile-val'>{kr_consensus.get('recomm_label') or '매수 우위'}</div>"
+                f"<div class='stat-tile-sub'>참여 {kr_consensus.get('analyst_cnt') or 0}건</div></div>",
+                unsafe_allow_html=True,
+            )
         with k3:
-            st.markdown(f"<div class='stat-tile'><div class='stat-tile-lbl'>목표주가 상단 / 하단</div><div class='stat-tile-val'>{t_hi_str}</div><div class='stat-tile-sub'>{t_lo_str}</div></div>", unsafe_allow_html=True)
+            st.markdown(
+                f"<div class='stat-tile'><div class='stat-tile-lbl'>목표주가 상단 / 하단</div>"
+                f"<div class='stat-tile-val'>{t_hi_str}</div>"
+                f"<div class='stat-tile-sub'>{t_lo_str}</div></div>",
+                unsafe_allow_html=True,
+            )
         st.write("")
         if kr_consensus.get("reports"):
             c_bar, c_tbl = st.columns([1.0, 1.55])
@@ -1662,13 +1999,33 @@ with tab4:
     pbr_disp = f"{pbr_val:.2f}배" if pbr_val else "-"
     m1, m2, m3, m4 = st.columns(4)
     with m1:
-        st.markdown(f"<div class='stat-tile'><div class='stat-tile-lbl'>12M 선행 PER</div><div class='stat-tile-val'>{fper_disp}</div><div class='stat-tile-sub'>출처: {fwd_per_src}</div></div>", unsafe_allow_html=True)
+        st.markdown(
+            f"<div class='stat-tile'><div class='stat-tile-lbl'>12M 선행 PER</div>"
+            f"<div class='stat-tile-val'>{fper_disp}</div>"
+            f"<div class='stat-tile-sub'>출처: {fwd_per_src}</div></div>",
+            unsafe_allow_html=True,
+        )
     with m2:
-        st.markdown(f"<div class='stat-tile'><div class='stat-tile-lbl'>PBR</div><div class='stat-tile-val'>{pbr_disp}</div><div class='stat-tile-sub'>출처: {pbr_src}</div></div>", unsafe_allow_html=True)
+        st.markdown(
+            f"<div class='stat-tile'><div class='stat-tile-lbl'>PBR</div>"
+            f"<div class='stat-tile-val'>{pbr_disp}</div>"
+            f"<div class='stat-tile-sub'>출처: {pbr_src}</div></div>",
+            unsafe_allow_html=True,
+        )
     with m3:
-        st.markdown(f"<div class='stat-tile'><div class='stat-tile-lbl'>Z-Score (20일)</div><div class='stat-tile-val'>{tech['z_score']:+.2f}σ</div><div class='stat-tile-sub'>20일 평균 대비 표준편차</div></div>", unsafe_allow_html=True)
+        st.markdown(
+            f"<div class='stat-tile'><div class='stat-tile-lbl'>Z-Score (20일)</div>"
+            f"<div class='stat-tile-val'>{tech['z_score']:+.2f}σ</div>"
+            f"<div class='stat-tile-sub'>20일 평균 대비 표준편차</div></div>",
+            unsafe_allow_html=True,
+        )
     with m4:
-        st.markdown(f"<div class='stat-tile'><div class='stat-tile-lbl'>StochRSI</div><div class='stat-tile-val'>{tech['stoch_rsi']:.1f}</div><div class='stat-tile-sub'>0~100 과열/침체 지표</div></div>", unsafe_allow_html=True)
+        st.markdown(
+            f"<div class='stat-tile'><div class='stat-tile-lbl'>StochRSI</div>"
+            f"<div class='stat-tile-val'>{tech['stoch_rsi']:.1f}</div>"
+            f"<div class='stat-tile-sub'>0~100 과열/침체 지표</div></div>",
+            unsafe_allow_html=True,
+        )
     st.write("")
     st.plotly_chart(build_price_chart(market_data), width="stretch")
 
@@ -1694,17 +2051,45 @@ with tab5:
             orig_t = it.get("title") or ""
             src_t = it.get("source") or "News"
             dt_t = f" · {it['pub_date']}" if it.get("pub_date") else ""
-            tr_badge = "<span style='display:inline-block; background:#e0e7ff; color:#3730a3; font-size:0.68rem; font-weight:700; padding:1px 6px; border-radius:4px; margin-left:6px;'>해외·한글번역</span>" if (it.get("is_foreign") and ko_t != orig_t) else ""
-            fb_badge = f"<span style='display:inline-block; background:#f1f5f9; color:#475569; font-size:0.68rem; font-weight:600; padding:1px 6px; border-radius:4px; margin-left:6px;'>{it['fallback_tag']}</span>" if it.get("fallback_tag") else ""
-            orig_line = f"<div class='news-item-orig'>원문({src_t}{dt_t}): {orig_t}</div>" if (it.get("is_foreign") and ko_t != orig_t) else f"<div class='news-item-orig'>출처: {src_t}{dt_t}</div>"
-            blocks.append(f"<div class='news-item'><div class='news-item-title'><span style='color:{num_col}; font-family:\"JetBrains Mono\", monospace;'>#{idx}</span> {ko_t}{tr_badge}{fb_badge}</div>{orig_line}</div>")
+            tr_badge = (
+                "<span style='display:inline-block; background:#e0e7ff; color:#3730a3; font-size:0.68rem; "
+                "font-weight:700; padding:1px 6px; border-radius:4px; margin-left:6px;'>해외·한글번역</span>"
+                if (it.get("is_foreign") and ko_t != orig_t)
+                else ""
+            )
+            fb_badge = (
+                f"<span style='display:inline-block; background:#f1f5f9; color:#475569; font-size:0.68rem; "
+                f"font-weight:600; padding:1px 6px; border-radius:4px; margin-left:6px;'>{it['fallback_tag']}</span>"
+                if it.get("fallback_tag")
+                else ""
+            )
+            orig_line = (
+                f"<div class='news-item-orig'>원문({src_t}{dt_t}): {orig_t}</div>"
+                if (it.get("is_foreign") and ko_t != orig_t)
+                else f"<div class='news-item-orig'>출처: {src_t}{dt_t}</div>"
+            )
+            blocks.append(
+                f"<div class='news-item'><div class='news-item-title'>"
+                f"<span style='color:{num_col}; font-family:\"JetBrains Mono\", monospace;'>#{idx}</span> "
+                f"{ko_t}{tr_badge}{fb_badge}</div>{orig_line}</div>"
+            )
         return "".join(blocks)
 
     n1, n2 = st.columns(2)
     with n1:
-        st.markdown(f'<div class="thesis-pos" style="padding:18px 20px;"><div style="font-weight:800; color:#15803d; font-size:1.0rem; margin-bottom:12px;">🟢 긍정적 뉴스 ({len(pos_items)}건)</div>{_render_news_cards(pos_items, True)}</div>', unsafe_allow_html=True)
+        st.markdown(
+            f'<div class="thesis-pos" style="padding:18px 20px;">'
+            f'<div style="font-weight:800; color:#15803d; font-size:1.0rem; margin-bottom:12px;">🟢 긍정적 뉴스 ({len(pos_items)}건)</div>'
+            f'{_render_news_cards(pos_items, True)}</div>',
+            unsafe_allow_html=True,
+        )
     with n2:
-        st.markdown(f'<div class="thesis-neg" style="padding:18px 20px;"><div style="font-weight:800; color:#b91c1c; font-size:1.0rem; margin-bottom:12px;">🔴 부정적 뉴스 ({len(neg_items)}건)</div>{_render_news_cards(neg_items, False)}</div>', unsafe_allow_html=True)
+        st.markdown(
+            f'<div class="thesis-neg" style="padding:18px 20px;">'
+            f'<div style="font-weight:800; color:#b91c1c; font-size:1.0rem; margin-bottom:12px;">🔴 부정적 뉴스 ({len(neg_items)}건)</div>'
+            f'{_render_news_cards(neg_items, False)}</div>',
+            unsafe_allow_html=True,
+        )
 
 with tab6:
     st.markdown(
