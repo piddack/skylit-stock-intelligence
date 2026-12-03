@@ -63,6 +63,10 @@ button[data-baseweb="tab"][aria-selected="true"] { background-color: #4f46e5 !im
 .stat-tile-val { font-size: 1.25rem; font-weight: 800; color: #0f172a; font-family: 'JetBrains Mono', monospace; margin-top: 4px; }
 .stat-tile-sub { font-size: 0.78rem; color: #475569; margin-top: 4px; }
 .stat-tile-guide { font-size: 0.8rem; color: #334155; background: #ffffff; border-top: 1px dashed #cbd5e1; padding-top: 8px; margin-top: 10px; line-height: 1.5; }
+.news-item { background: #ffffff; border: 1px solid rgba(15, 23, 42, 0.08); border-radius: 10px; padding: 10px 12px; margin-bottom: 9px; line-height: 1.48; }
+.news-item-title { font-size: 0.89rem; font-weight: 700; color: #0f172a; }
+.news-item-orig { font-size: 0.76rem; color: #64748b; margin-top: 3px; }
+.news-verdict-box { background: linear-gradient(135deg, #f8fafc 0%, #eef2ff 100%); border: 1px solid #c7d2fe; border-left: 5px solid #4f46e5; border-radius: 14px; padding: 14px 18px; margin-bottom: 14px; }
 </style>
 """,
     unsafe_allow_html=True,
@@ -1297,29 +1301,66 @@ def fetch_global_flows():
     return pd.DataFrame(rows).sort_values(by="_sort", ascending=False).drop(columns=["_sort"])
 
 
-@st.cache_data(ttl=1800)
-def fetch_korean_news_rss(query: str, limit: int = 8) -> list[str]:
+@st.cache_data(ttl=86400)
+def translate_en_to_ko(text: str) -> str:
+    clean = (text or "").strip()
+    if not clean:
+        return ""
+    if re.search(r"[가-힣]", clean):
+        return clean
     try:
-        url = f"https://news.google.com/rss/search?q={quote(query)}&hl=ko&gl=KR&ceid=KR:ko"
-        res = requests.get(url, timeout=2.5)
+        url = (
+            "https://translate.googleapis.com/translate_a/single"
+            f"?client=gtx&sl=auto&tl=ko&dt=t&q={quote(clean)}"
+        )
+        resp = requests.get(url, headers={"User-Agent": "Mozilla/5.0"}, timeout=3.0)
+        if resp.status_code == 200:
+            data = resp.json()
+            if isinstance(data, list) and data and isinstance(data[0], list):
+                translated = "".join(
+                    str(chunk[0]) for chunk in data[0] if isinstance(chunk, list) and chunk and chunk[0]
+                ).strip()
+                if translated:
+                    return translated
+    except Exception:
+        pass
+    return clean
+
+
+@st.cache_data(ttl=1800)
+def fetch_google_news_rss_items(query: str, lang: str = "ko", limit: int = 12) -> list[dict]:
+    try:
+        if lang == "ko":
+            url = f"https://news.google.com/rss/search?q={quote(query)}&hl=ko&gl=KR&ceid=KR:ko"
+        else:
+            url = f"https://news.google.com/rss/search?q={quote(query)}&hl=en-US&gl=US&ceid=US:en"
+        res = requests.get(url, headers={"User-Agent": "Mozilla/5.0"}, timeout=3.5)
         root = ET.fromstring(res.content)
-        titles = []
+        out = []
         for item in root.findall(".//item")[:limit]:
-            t = item.findtext("title")
+            t = (item.findtext("title") or "").strip()
+            pub = (item.findtext("pubDate") or "").strip()
             if t:
-                titles.append(t)
-        return titles
+                out.append(
+                    {
+                        "title": t,
+                        "source": "Google News KR" if lang == "ko" else "Google News US",
+                        "is_foreign": (lang != "ko"),
+                        "pub_date": pub[:16] if pub else "",
+                    }
+                )
+        return out
     except Exception:
         return []
 
 
 @st.cache_data(ttl=900)
-def fetch_finnhub_news(ticker: str, finnhub_key: str, limit: int = 8) -> list[str]:
+def fetch_finnhub_news_items(ticker: str, finnhub_key: str, limit: int = 18) -> list[dict]:
     api_key = (finnhub_key or "").strip()
     if not api_key or ticker.endswith((".KS", ".KQ")):
         return []
     end_d = now_kst().strftime("%Y-%m-%d")
-    start_d = (now_kst() - timedelta(days=7)).strftime("%Y-%m-%d")
+    start_d = (now_kst() - timedelta(days=14)).strftime("%Y-%m-%d")
     try:
         url = (
             f"https://finnhub.io/api/v1/company-news"
@@ -1332,38 +1373,149 @@ def fetch_finnhub_news(ticker: str, finnhub_key: str, limit: int = 8) -> list[st
                 out = []
                 for item in arr[:limit]:
                     hl = str(item.get("headline") or "").strip()
-                    src = str(item.get("source") or "").strip()
+                    src = str(item.get("source") or "Finnhub").strip()
+                    ts = item.get("datetime")
+                    dt_str = ""
+                    if ts:
+                        try:
+                            dt_str = datetime.fromtimestamp(int(ts), ZoneInfo("Asia/Seoul")).strftime("%m-%d %H:%M")
+                        except Exception:
+                            dt_str = ""
                     if hl:
-                        out.append(f"[{src}] {hl}" if src else hl)
+                        out.append(
+                            {
+                                "title": hl,
+                                "source": src,
+                                "is_foreign": not bool(re.search(r"[가-힣]", hl)),
+                                "pub_date": dt_str,
+                            }
+                        )
                 return out
     except Exception:
         pass
     return []
 
 
-def classify_headlines_pos_neg(headlines: list[str]) -> tuple[list[str], list[str]]:
+def collect_and_analyze_news(
+    ticker: str,
+    is_kr: bool,
+    display_name: str,
+    finnhub_key: str = "",
+) -> dict:
     pos_kw = [
         "상승", "급등", "호재", "돌파", "신고가", "흑자", "실적 개선", "수주", "확대", "매수",
+        "목표가 상향", "최대 실적", "성장", "반등", "강세", "기대감", "투자 유치", "배당 확대", "자사주",
         "surge", "soar", "jump", "rally", "beat", "upgrade", "bullish", "record", "gain", "growth",
+        "strong", "outperform", "boost", "expand", "profit", "buy", "optimism", "breakthrough", "deal",
     ]
     neg_kw = [
-        "하락", "급락", "악재", "이탈", "신저가", "적자", "실적 부진", "감소", "축소", "리콜", "소송", "관세", "우려", "매도",
-        "drop", "plunge", "fall", "miss", "downgrade", "bearish", "loss", "cut", "lawsuit", "tariff", "risk", "warn",
+        "하락", "급락", "악재", "이탈", "신저가", "적자", "실적 부진", "감소", "축소", "리콜",
+        "소송", "관세", "우려", "매도", "목표가 하향", "약세", "둔화", "리스크", "규제", "경고", "충격",
+        "drop", "plunge", "fall", "miss", "downgrade", "bearish", "loss", "cut", "lawsuit",
+        "tariff", "risk", "warn", "weak", "decline", "slump", "investigation", "probe", "delay", "sell",
     ]
-    pos_list, neg_list = [], []
-    for h in headlines:
-        low = h.lower()
-        p_hit = any(k in low for k in pos_kw)
-        n_hit = any(k in low for k in neg_kw)
-        if p_hit and not n_hit:
-            pos_list.append(h)
-        elif n_hit and not p_hit:
-            neg_list.append(h)
-        elif p_hit:
-            pos_list.append(h)
-        elif n_hit:
-            neg_list.append(h)
-    return pos_list[:5], neg_list[:5]
+
+    raw_items: list[dict] = []
+    if is_kr:
+        q_base = (display_name or ticker.split(".")[0]).strip()
+        raw_items.extend(fetch_google_news_rss_items(f"{q_base} 주가", lang="ko", limit=12))
+        raw_items.extend(fetch_google_news_rss_items(f"{q_base} 호재 실적 수주 상승", lang="ko", limit=10))
+        raw_items.extend(fetch_google_news_rss_items(f"{q_base} 악재 우려 하락 리스크", lang="ko", limit=10))
+        raw_items.extend(fetch_google_news_rss_items(f"{q_base} stock", lang="en", limit=6))
+    else:
+        raw_items.extend(fetch_finnhub_news_items(ticker, finnhub_key, limit=20))
+        raw_items.extend(fetch_google_news_rss_items(f"{ticker} stock news", lang="en", limit=12))
+        raw_items.extend(fetch_google_news_rss_items(f"{ticker} stock surge growth upgrade", lang="en", limit=10))
+        raw_items.extend(fetch_google_news_rss_items(f"{ticker} stock drop risk warning downgrade", lang="en", limit=10))
+        if display_name and re.search(r"[가-힣]", display_name):
+            raw_items.extend(fetch_google_news_rss_items(f"{display_name} 주가", lang="ko", limit=8))
+
+    seen = set()
+    deduped: list[dict] = []
+    for it in raw_items:
+        norm = re.sub(r"\s+", " ", it["title"]).strip().lower()
+        key_short = norm[:65]
+        if norm and key_short not in seen:
+            seen.add(key_short)
+            deduped.append(it)
+
+    pos_bucket: list[dict] = []
+    neg_bucket: list[dict] = []
+    neutral_bucket: list[dict] = []
+
+    for it in deduped:
+        low = it["title"].lower()
+        p_hits = sum(1 for k in pos_kw if k in low)
+        n_hits = sum(1 for k in neg_kw if k in low)
+        item_copy = {**it, "p_hits": p_hits, "n_hits": n_hits}
+        if p_hits > n_hits:
+            pos_bucket.append(item_copy)
+        elif n_hits > p_hits:
+            neg_bucket.append(item_copy)
+        elif p_hits > 0:
+            pos_bucket.append(item_copy)
+        else:
+            neutral_bucket.append(item_copy)
+
+    pos_bucket.sort(key=lambda x: x["p_hits"], reverse=True)
+    neg_bucket.sort(key=lambda x: x["n_hits"], reverse=True)
+
+    # 최소 5개 이상 보장을 위해 중립/일반 헤드라인에서 순차 보충
+    while len(pos_bucket) < 5 and neutral_bucket:
+        cand = neutral_bucket.pop(0)
+        cand["fallback_tag"] = "모멘텀·동향"
+        pos_bucket.append(cand)
+
+    while len(neg_bucket) < 5 and neutral_bucket:
+        cand = neutral_bucket.pop(0)
+        cand["fallback_tag"] = "점검·변수"
+        neg_bucket.append(cand)
+
+    pos_final = pos_bucket[:6]
+    neg_final = neg_bucket[:6]
+
+    for bucket in (pos_final, neg_final):
+        for it in bucket:
+            if it.get("is_foreign") and not re.search(r"[가-힣]", it["title"]):
+                it["ko_title"] = translate_en_to_ko(it["title"])
+            else:
+                it["ko_title"] = it["title"]
+
+    pos_signal_cnt = sum(1 for x in pos_final if x.get("p_hits", 0) > 0)
+    neg_signal_cnt = sum(1 for x in neg_final if x.get("n_hits", 0) > 0)
+    pos_weight = sum(max(1, x.get("p_hits", 0)) for x in pos_final)
+    neg_weight = sum(max(1, x.get("n_hits", 0)) for x in neg_final)
+
+    if pos_signal_cnt > neg_signal_cnt or (pos_signal_cnt == neg_signal_cnt and pos_weight > neg_weight + 1):
+        dominant = "긍정(호재) 뉴스 우세"
+        summary_line = (
+            f"최근 뉴스 흐름은 <b>긍정(호재) 요인이 주가에 더 우세</b>합니다 "
+            f"(명시적 호재 {pos_signal_cnt}건 vs 악재 {neg_signal_cnt}건). "
+            f"실적·수급 개선 모멘텀이 단기 경계 요인을 상쇄하며 하방 경직성과 상단 시도를 지지하고 있습니다."
+        )
+    elif neg_signal_cnt > pos_signal_cnt or (pos_signal_cnt == neg_signal_cnt and neg_weight > pos_weight + 1):
+        dominant = "부정(악재) 뉴스 우세"
+        summary_line = (
+            f"최근 뉴스 흐름은 <b>부정(악재·리스크) 요인이 주가에 더 우세</b>합니다 "
+            f"(명시적 악재 {neg_signal_cnt}건 vs 호재 {pos_signal_cnt}건). "
+            f"단기 변동성 확대와 차익실현 압력이 상단을 제한할 수 있어 지지선 확인 후 보수적 접근이 유리합니다."
+        )
+    else:
+        dominant = "호재 · 악재 팽팽 (중립 혼조)"
+        summary_line = (
+            f"최근 뉴스는 <b>호재와 악재 재료가 팽팽하게 맞서는 혼조 국면</b>입니다 "
+            f"(호재 {pos_signal_cnt}건 vs 악재 {neg_signal_cnt}건). "
+            f"재료별 방향성이 상쇄되고 있어 뉴스 추격 매매보다는 이평선·수급 확인 후 대응이 적절합니다."
+        )
+
+    return {
+        "pos": pos_final,
+        "neg": neg_final,
+        "dominant": dominant,
+        "summary_line": summary_line,
+        "pos_signal_cnt": pos_signal_cnt,
+        "neg_signal_cnt": neg_signal_cnt,
+    }
 
 
 @st.cache_data(ttl=120)
@@ -1427,12 +1579,13 @@ def fetch_real_market_data(ticker: str, display_query: str, finnhub_key: str = "
     kst_dt = now_kst()
     ext_est = None if is_kr else _fetch_us_extended_estimate(tk, info, curr_price, kst_dt)
 
-    if is_kr:
-        q_name = naver_fund.get("name") or display_query
-        headlines = fetch_korean_news_rss(q_name, limit=8)
-    else:
-        fh_news = fetch_finnhub_news(ticker, finnhub_key, limit=8)
-        headlines = fh_news if fh_news else fetch_korean_news_rss(f"{ticker} stock", limit=8)
+    resolved_name = (naver_fund.get("name") or display_query) if is_kr else (info.get("shortName") or info.get("longName") or ticker)
+    news_bundle = collect_and_analyze_news(
+        ticker=ticker,
+        is_kr=is_kr,
+        display_name=naver_fund.get("name") or display_query or resolved_name,
+        finnhub_key=finnhub_key,
+    )
 
     tech = build_technical_signals(close, ma20, ma60, low_52w)
 
@@ -1443,7 +1596,7 @@ def fetch_real_market_data(ticker: str, display_query: str, finnhub_key: str = "
     return {
         "ticker": ticker,
         "is_kr": is_kr,
-        "name": (naver_fund.get("name") or display_query) if is_kr else (info.get("shortName") or info.get("longName") or ticker),
+        "name": resolved_name,
         "sector": info.get("sector") or ("국내 주식 / KRX" if is_kr else "Global Equity"),
         "currency": "KRW" if is_kr else (info.get("currency") or "USD"),
         "price": curr_price,
@@ -1475,7 +1628,7 @@ def fetch_real_market_data(ticker: str, display_query: str, finnhub_key: str = "
         "inst_held": info.get("heldPercentInstitutions"),
         "short_ratio": info.get("shortRatio"),
         "hist": hist,
-        "headlines": headlines[:8],
+        "news_bundle": news_bundle,
         "tech": tech,
     }
 
@@ -1809,7 +1962,8 @@ if quick_btn:
     fetch_naver_kr_fundamentals.clear()
     fetch_kis_full_data.clear()
     fetch_finnhub_recommendations.clear()
-    fetch_finnhub_news.clear()
+    fetch_finnhub_news_items.clear()
+    fetch_google_news_rss_items.clear()
 
 ticker = resolve_ticker(user_query)
 
@@ -2333,24 +2487,78 @@ with tab4:
     st.plotly_chart(build_price_chart(market_data), width="stretch")
 
 with tab5:
-    pos_items, neg_items = classify_headlines_pos_neg(market_data["headlines"])
+    nb = market_data["news_bundle"]
+    pos_items = nb["pos"]
+    neg_items = nb["neg"]
+
+    st.markdown(
+        f'<div class="news-verdict-box">'
+        f'<div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:6px;">'
+        f'<strong style="font-size:1.0rem; color:#0f172a;">⚖️ 호재 vs 악재 주가 영향력 매칭 요약</strong>'
+        f'<span class="tag-chip">{nb["dominant"]}</span>'
+        f'</div>'
+        f'<div style="font-size:0.92rem; color:#1e293b; line-height:1.58;">{nb["summary_line"]}</div>'
+        f'</div>',
+        unsafe_allow_html=True,
+    )
+
+    def _render_news_cards(items: list[dict], is_pos: bool) -> str:
+        if not items:
+            return "<div class='news-item'>수집된 뉴스가 없습니다.</div>"
+        blocks = []
+        for idx, it in enumerate(items, start=1):
+            ko_t = it.get("ko_title") or it.get("title") or ""
+            orig_t = it.get("title") or ""
+            src_t = it.get("source") or "News"
+            dt_t = f" · {it['pub_date']}" if it.get("pub_date") else ""
+            tr_badge = (
+                "<span style='display:inline-block; background:#e0e7ff; color:#3730a3; "
+                "font-size:0.68rem; font-weight:700; padding:1px 6px; border-radius:4px; margin-left:6px;'>해외·한글번역</span>"
+                if (it.get("is_foreign") and ko_t != orig_t)
+                else ""
+            )
+            fb_badge = (
+                f"<span style='display:inline-block; background:#f1f5f9; color:#475569; "
+                f"font-size:0.68rem; font-weight:600; padding:1px 6px; border-radius:4px; margin-left:6px;'>{it['fallback_tag']}</span>"
+                if it.get("fallback_tag")
+                else ""
+            )
+            orig_line = (
+                f"<div class='news-item-orig'>원문({src_t}{dt_t}): {orig_t}</div>"
+                if (it.get("is_foreign") and ko_t != orig_t)
+                else f"<div class='news-item-orig'>출처: {src_t}{dt_t}</div>"
+            )
+            num_col = "#15803d" if is_pos else "#b91c1c"
+            blocks.append(
+                f"<div class='news-item'>"
+                f"<div class='news-item-title'><span style='color:{num_col}; font-family:\"JetBrains Mono\", monospace;'>#{idx}</span> {ko_t}{tr_badge}{fb_badge}</div>"
+                f"{orig_line}"
+                f"</div>"
+            )
+        return "".join(blocks)
+
     n1, n2 = st.columns(2)
     with n1:
-        shown_pos = pos_items if pos_items else market_data["headlines"][:3]
-        li_pos = "".join(f"<li style='margin-bottom:8px;'>{x}</li>" for x in shown_pos) if shown_pos else "<li>수집된 호재 키워드 뉴스가 없습니다.</li>"
+        pos_cards_html = _render_news_cards(pos_items, is_pos=True)
         st.markdown(
             f'<div class="thesis-pos" style="padding:18px 20px;">'
-            f'<div style="font-weight:800; color:#15803d; margin-bottom:10px;">🟢 긍정적 뉴스 (호재 · 촉매 키워드 분류)</div>'
-            f'<ul style="margin:0; padding-left:18px; color:#0f172a; font-size:0.9rem;">{li_pos}</ul>'
+            f'<div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">'
+            f'<span style="font-weight:800; color:#15803d; font-size:1.0rem;">🟢 긍정적 뉴스 ({len(pos_items)}건)</span>'
+            f'<span style="font-size:0.75rem; font-weight:700; color:#15803d;">호재·상승 모멘텀</span>'
+            f'</div>'
+            f'{pos_cards_html}'
             f'</div>',
             unsafe_allow_html=True,
         )
     with n2:
-        li_neg = "".join(f"<li style='margin-bottom:8px;'>{x}</li>" for x in neg_items) if neg_items else "<li>최근 수집된 헤드라인 중 뚜렷한 악재 키워드 뉴스가 적습니다.</li>"
+        neg_cards_html = _render_news_cards(neg_items, is_pos=False)
         st.markdown(
             f'<div class="thesis-neg" style="padding:18px 20px;">'
-            f'<div style="font-weight:800; color:#b91c1c; margin-bottom:10px;">🔴 부정적 뉴스 (경계 · 리스크 키워드 분류)</div>'
-            f'<ul style="margin:0; padding-left:18px; color:#0f172a; font-size:0.9rem;">{li_neg}</ul>'
+            f'<div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">'
+            f'<span style="font-weight:800; color:#b91c1c; font-size:1.0rem;">🔴 부정적 뉴스 ({len(neg_items)}건)</span>'
+            f'<span style="font-size:0.75rem; font-weight:700; color:#b91c1c;">악재·경계 리스크</span>'
+            f'</div>'
+            f'{neg_cards_html}'
             f'</div>',
             unsafe_allow_html=True,
         )
