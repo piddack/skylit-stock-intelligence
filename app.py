@@ -622,7 +622,6 @@ def fetch_cnn_fear_and_greed(vix_val: float | None = None, vix_series: pd.Series
         "https://production.dataviz.cnn.io/index/fearandgreed/graphdata",
     ]
 
-    # 1차: CNN 공식 Dataviz 엔드포인트 (날짜 경로 + 브라우저 헤더 우회)
     for url in cnn_endpoints:
         try:
             resp = requests.get(url, headers=browser_headers, timeout=4.5)
@@ -643,7 +642,6 @@ def fetch_cnn_fear_and_greed(vix_val: float | None = None, vix_series: pd.Series
         except Exception:
             continue
 
-    # 2차: 클라우드 IP 차단 시 외부 공개 JSON 미러/피드 시도
     fallback_json_urls = [
         "https://raw.githubusercontent.com/whit3rabbit/fear-greed-data/main/fear-greed-2011-2023.json",
         "https://raw.githubusercontent.com/hackingthemarkets/fear-and-greed-index/master/data/fear-and-greed.json",
@@ -669,7 +667,6 @@ def fetch_cnn_fear_and_greed(vix_val: float | None = None, vix_series: pd.Series
         except Exception:
             continue
 
-    # 3차: 위 소스가 모두 막혔을 때만 VIX 기반 추정 폴백
     score = 50
     if vix_val is not None:
         base_score = 100.0 - ((vix_val - 11.0) / 26.0) * 85.0
@@ -1584,9 +1581,10 @@ def build_kr_opinion_bar_chart(counts: dict) -> go.Figure:
     return fig
 
 
-def build_price_chart(data: dict) -> go.Figure:
+def build_price_chart(data: dict, chart_height: int = 330, show_trade_lines: bool = True) -> go.Figure:
     hist, tech = data["hist"], data["tech"]
     fmt = ",.0f" if data["currency"] == "KRW" else ",.2f"
+    unit = "원" if data["currency"] == "KRW" else f" {data['currency']}"
     fig = go.Figure()
     fig.add_trace(
         go.Scatter(
@@ -1612,9 +1610,9 @@ def build_price_chart(data: dict) -> go.Figure:
         go.Scatter(
             x=hist.index,
             y=hist["Close"],
-            name="종가",
-            line=dict(color="#4f46e5", width=2.4),
-            hovertemplate="%{x|%Y-%m-%d}<br>종가: %{y:" + fmt + "} " + data["currency"] + "<extra></extra>",
+            name="종가(일간)",
+            line=dict(color="#4f46e5", width=2.5),
+            hovertemplate="%{x|%Y-%m-%d}<br>종가: %{y:" + fmt + "}" + unit + "<extra></extra>",
         )
     )
     fig.add_trace(
@@ -1622,7 +1620,7 @@ def build_price_chart(data: dict) -> go.Figure:
             x=hist.index,
             y=data["ma20_series"],
             name="20일선",
-            line=dict(color="#f59e0b", width=1.5, dash="dash"),
+            line=dict(color="#f59e0b", width=1.6, dash="dash"),
         )
     )
     fig.add_trace(
@@ -1630,15 +1628,43 @@ def build_price_chart(data: dict) -> go.Figure:
             x=hist.index,
             y=data["ma60_series"],
             name="60일선",
-            line=dict(color="#10b981", width=1.5, dash="dashdot"),
+            line=dict(color="#10b981", width=1.6, dash="dashdot"),
         )
     )
+    if show_trade_lines:
+        fig.add_hline(
+            y=tech["sell_1"],
+            line_dash="dot",
+            line_color="#2563eb",
+            line_width=1.2,
+            annotation_text=f"1차 익절 {tech['sell_1']:{fmt}}",
+            annotation_position="top right",
+            annotation_font=dict(size=10, color="#1d4ed8"),
+        )
+        fig.add_hline(
+            y=tech["buy_1"],
+            line_dash="dot",
+            line_color="#16a34a",
+            line_width=1.2,
+            annotation_text=f"1차 매수 {tech['buy_1']:{fmt}}",
+            annotation_position="bottom right",
+            annotation_font=dict(size=10, color="#15803d"),
+        )
+        fig.add_hline(
+            y=tech["stop_ref"],
+            line_dash="dot",
+            line_color="#dc2626",
+            line_width=1.2,
+            annotation_text=f"지지·손절 {tech['stop_ref']:{fmt}}",
+            annotation_position="bottom left",
+            annotation_font=dict(size=10, color="#b91c1c"),
+        )
     fig.update_layout(
         template="plotly_white",
         paper_bgcolor="#ffffff",
         plot_bgcolor="#f8fafc",
-        margin=dict(l=12, r=12, t=24, b=12),
-        height=330,
+        margin=dict(l=12, r=12, t=28, b=12),
+        height=chart_height,
         legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="left", x=0),
         xaxis=dict(showgrid=False),
         yaxis=dict(showgrid=True, gridcolor="#e2e8f0"),
@@ -1883,6 +1909,18 @@ with h_right:
 
 st.write("")
 
+# 상단 요약 영역 바로 아래 (탭 메뉴 위) 일간 주가 및 기술적 지표선 차트
+st.markdown(
+    f'<div class="sub-card" style="padding:14px 18px; margin-bottom:10px;">'
+    f'<div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">'
+    f'<div><span class="tag-chip">DAILY CHART &amp; INDICATORS</span>'
+    f'<strong style="font-size:1.0rem; color:#0f172a;">{market_data["name"]} ({market_data["ticker"]}) 일간 차트 · 이평선·볼린저·타점</strong></div>'
+    f'<span class="tag-gray tag-chip">20일선 {market_data["ma20"]:{fmt}}{unit} · 60일선 {market_data["ma60"]:{fmt}}{unit} · Z-Score {tech["z_score"]:+.2f}σ · StochRSI {tech["stoch_rsi"]:.1f}</span>'
+    f'</div></div>',
+    unsafe_allow_html=True,
+)
+st.plotly_chart(build_price_chart(market_data, chart_height=340, show_trade_lines=True), width="stretch", key="top_daily_chart")
+
 tab3_title = "3. 증권사 컨센서스 · 리포트" if market_data["is_kr"] else "3. 해외 기관 분석 (Finnhub·컨센서스)"
 tab1, tab2, tab3, tab4, tab5, tab6 = st.tabs([
     "1. VIX · 채권 & 글로벌 수급",
@@ -1965,7 +2003,7 @@ with tab1:
     with g_left:
         st.markdown(build_cnn_fear_greed_html(cnn_fg), unsafe_allow_html=True)
     with g_right:
-        st.plotly_chart(build_vix_chart(vix_series), width="stretch")
+        st.plotly_chart(build_vix_chart(vix_series), width="stretch", key="tab1_vix_chart")
     st.write("")
     if not df_global.empty:
         st.dataframe(df_global, width="stretch", hide_index=True)
@@ -2030,7 +2068,7 @@ with tab3:
         if kr_consensus.get("reports"):
             c_bar, c_tbl = st.columns([1.0, 1.55])
             with c_bar:
-                st.plotly_chart(build_kr_opinion_bar_chart(kr_consensus.get("counts") or {}), width="stretch")
+                st.plotly_chart(build_kr_opinion_bar_chart(kr_consensus.get("counts") or {}), width="stretch", key="tab3_kr_bar")
             with c_tbl:
                 df_rep = pd.DataFrame(kr_consensus["reports"])
                 if "목표주가" in df_rep.columns:
@@ -2039,7 +2077,7 @@ with tab3:
     else:
         st.markdown('<div class="sub-card"><strong style="font-size:1.05rem;">🌐 해외 기관(IB) 컨센서스</strong></div>', unsafe_allow_html=True)
         if fh_recs:
-            st.plotly_chart(build_ib_recs_chart(fh_recs), width="stretch")
+            st.plotly_chart(build_ib_recs_chart(fh_recs), width="stretch", key="tab3_ib_bar")
 
 with tab4:
     st.markdown('<div class="sub-card"><strong style="font-size:1.05rem;">📐 거시(Macro) · 미시(Micro) 핵심 지표</strong></div>', unsafe_allow_html=True)
@@ -2077,7 +2115,7 @@ with tab4:
             unsafe_allow_html=True,
         )
     st.write("")
-    st.plotly_chart(build_price_chart(market_data), width="stretch")
+    st.plotly_chart(build_price_chart(market_data, chart_height=330, show_trade_lines=True), width="stretch", key="tab4_price_chart")
 
 with tab5:
     nb = market_data["news_bundle"]
