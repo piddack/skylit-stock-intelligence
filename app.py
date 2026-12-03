@@ -3,6 +3,7 @@ import re
 import math
 import xml.etree.ElementTree as ET
 from datetime import datetime, timedelta
+from email.utils import parsedate_to_datetime
 from urllib.parse import quote
 from zoneinfo import ZoneInfo
 
@@ -1327,40 +1328,82 @@ def translate_en_to_ko(text: str) -> str:
     return clean
 
 
-@st.cache_data(ttl=1800)
-def fetch_google_news_rss_items(query: str, lang: str = "ko", limit: int = 12) -> list[dict]:
+def _parse_news_pub_dt(pub_raw: str) -> datetime | None:
+    s = (pub_raw or "").strip()
+    if not s:
+        return None
     try:
+        dt = parsedate_to_datetime(s)
+        if dt.tzinfo is None:
+            dt = dt.replace(tzinfo=ZoneInfo("UTC"))
+        return dt.astimezone(ZoneInfo("Asia/Seoul"))
+    except Exception:
+        pass
+    for fmt_str in ("%Y-%m-%d %H:%M:%S", "%Y-%m-%dT%H:%M:%SZ", "%Y-%m-%d"):
+        try:
+            dt = datetime.strptime(s[:19], fmt_str).replace(tzinfo=ZoneInfo("UTC"))
+            return dt.astimezone(ZoneInfo("Asia/Seoul"))
+        except Exception:
+            continue
+    return None
+
+
+@st.cache_data(ttl=900)
+def fetch_google_news_rss_items(query: str, lang: str = "ko", max_age_days: int = 7, limit: int = 15) -> list[dict]:
+    try:
+        q_with_when = f"{query} when:{max_age_days}d"
         if lang == "ko":
-            url = f"https://news.google.com/rss/search?q={quote(query)}&hl=ko&gl=KR&ceid=KR:ko"
+            url = f"https://news.google.com/rss/search?q={quote(q_with_when)}&hl=ko&gl=KR&ceid=KR:ko"
         else:
-            url = f"https://news.google.com/rss/search?q={quote(query)}&hl=en-US&gl=US&ceid=US:en"
+            url = f"https://news.google.com/rss/search?q={quote(q_with_when)}&hl=en-US&gl=US&ceid=US:en"
         res = requests.get(url, headers={"User-Agent": "Mozilla/5.0"}, timeout=3.5)
         root = ET.fromstring(res.content)
+        now_dt = now_kst()
+        cutoff_dt = now_dt - timedelta(days=max_age_days, hours=6)
         out = []
-        for item in root.findall(".//item")[:limit]:
+        for item in root.findall(".//item")[: limit * 2]:
             t = (item.findtext("title") or "").strip()
-            pub = (item.findtext("pubDate") or "").strip()
-            if t:
-                out.append(
-                    {
-                        "title": t,
-                        "source": "Google News KR" if lang == "ko" else "Google News US",
-                        "is_foreign": (lang != "ko"),
-                        "pub_date": pub[:16] if pub else "",
-                    }
-                )
+            pub_raw = (item.findtext("pubDate") or "").strip()
+            if not t:
+                continue
+            pub_dt = _parse_news_pub_dt(pub_raw)
+            if pub_dt is not None:
+                if pub_dt < cutoff_dt:
+                    continue
+                age_hours = max(0.0, (now_dt - pub_dt).total_seconds() / 3600.0)
+                dt_label = pub_dt.strftime("%m-%d %H:%M")
+                ts_sort = pub_dt.timestamp()
+            else:
+                age_hours = 72.0
+                dt_label = "최근"
+                ts_sort = (now_dt - timedelta(days=3)).timestamp()
+
+            out.append(
+                {
+                    "title": t,
+                    "source": "Google News KR" if lang == "ko" else "Google News US",
+                    "is_foreign": (lang != "ko"),
+                    "pub_date": dt_label,
+                    "age_hours": age_hours,
+                    "ts_sort": ts_sort,
+                }
+            )
+            if len(out) >= limit:
+                break
         return out
     except Exception:
         return []
 
 
-@st.cache_data(ttl=900)
-def fetch_finnhub_news_items(ticker: str, finnhub_key: str, limit: int = 18) -> list[dict]:
+@st.cache_data(ttl=600)
+def fetch_finnhub_news_items(ticker: str, finnhub_key: str, max_age_days: int = 7, limit: int = 20) -> list[dict]:
     api_key = (finnhub_key or "").strip()
     if not api_key or ticker.endswith((".KS", ".KQ")):
         return []
-    end_d = now_kst().strftime("%Y-%m-%d")
-    start_d = (now_kst() - timedelta(days=14)).strftime("%Y-%m-%d")
+    now_dt = now_kst()
+    end_d = now_dt.strftime("%Y-%m-%d")
+    start_d = (now_dt - timedelta(days=max_age_days)).strftime("%Y-%m-%d")
+    cutoff_ts = (now_dt - timedelta(days=max_age_days, hours=6)).timestamp()
     try:
         url = (
             f"https://finnhub.io/api/v1/company-news"
@@ -1371,25 +1414,34 @@ def fetch_finnhub_news_items(ticker: str, finnhub_key: str, limit: int = 18) -> 
             arr = resp.json()
             if isinstance(arr, list):
                 out = []
-                for item in arr[:limit]:
+                for item in arr:
                     hl = str(item.get("headline") or "").strip()
                     src = str(item.get("source") or "Finnhub").strip()
                     ts = item.get("datetime")
-                    dt_str = ""
-                    if ts:
-                        try:
-                            dt_str = datetime.fromtimestamp(int(ts), ZoneInfo("Asia/Seoul")).strftime("%m-%d %H:%M")
-                        except Exception:
-                            dt_str = ""
-                    if hl:
-                        out.append(
-                            {
-                                "title": hl,
-                                "source": src,
-                                "is_foreign": not bool(re.search(r"[가-힣]", hl)),
-                                "pub_date": dt_str,
-                            }
-                        )
+                    if not hl or not ts:
+                        continue
+                    try:
+                        ts_num = float(ts)
+                        if ts_num < cutoff_ts:
+                            continue
+                        pub_dt = datetime.fromtimestamp(ts_num, ZoneInfo("Asia/Seoul"))
+                        dt_str = pub_dt.strftime("%m-%d %H:%M")
+                        age_hours = max(0.0, (now_dt - pub_dt).total_seconds() / 3600.0)
+                    except Exception:
+                        continue
+
+                    out.append(
+                        {
+                            "title": hl,
+                            "source": src,
+                            "is_foreign": not bool(re.search(r"[가-힣]", hl)),
+                            "pub_date": dt_str,
+                            "age_hours": age_hours,
+                            "ts_sort": ts_num,
+                        }
+                    )
+                    if len(out) >= limit:
+                        break
                 return out
     except Exception:
         pass
@@ -1404,37 +1456,51 @@ def collect_and_analyze_news(
 ) -> dict:
     pos_kw = [
         "상승", "급등", "호재", "돌파", "신고가", "흑자", "실적 개선", "수주", "확대", "매수",
-        "목표가 상향", "최대 실적", "성장", "반등", "강세", "기대감", "투자 유치", "배당 확대", "자사주",
+        "목표가 상향", "최대 실적", "성장", "반등", "강세", "기대감", "투자 유치", "배당", "자사주", "견조",
         "surge", "soar", "jump", "rally", "beat", "upgrade", "bullish", "record", "gain", "growth",
-        "strong", "outperform", "boost", "expand", "profit", "buy", "optimism", "breakthrough", "deal",
+        "strong", "outperform", "boost", "expand", "profit", "buy", "optimism", "breakthrough", "deal", "rebound",
     ]
     neg_kw = [
         "하락", "급락", "악재", "이탈", "신저가", "적자", "실적 부진", "감소", "축소", "리콜",
-        "소송", "관세", "우려", "매도", "목표가 하향", "약세", "둔화", "리스크", "규제", "경고", "충격",
+        "소송", "관세", "우려", "매도", "목표가 하향", "약세", "둔화", "리스크", "규제", "경고", "충격", "저항",
         "drop", "plunge", "fall", "miss", "downgrade", "bearish", "loss", "cut", "lawsuit",
-        "tariff", "risk", "warn", "weak", "decline", "slump", "investigation", "probe", "delay", "sell",
+        "tariff", "risk", "warn", "weak", "decline", "slump", "investigation", "probe", "delay", "sell", "pressure",
     ]
 
+    # 1단계: 최근 3일(when:3d) 최우선 수집 → 부족 시 최대 7일(when:7d)까지만 확장 (일주일 초과 기사 원천 배제)
     raw_items: list[dict] = []
     if is_kr:
         q_base = (display_name or ticker.split(".")[0]).strip()
-        raw_items.extend(fetch_google_news_rss_items(f"{q_base} 주가", lang="ko", limit=12))
-        raw_items.extend(fetch_google_news_rss_items(f"{q_base} 호재 실적 수주 상승", lang="ko", limit=10))
-        raw_items.extend(fetch_google_news_rss_items(f"{q_base} 악재 우려 하락 리스크", lang="ko", limit=10))
-        raw_items.extend(fetch_google_news_rss_items(f"{q_base} stock", lang="en", limit=6))
+        raw_items.extend(fetch_google_news_rss_items(f'"{q_base}" 주가', lang="ko", max_age_days=3, limit=12))
+        raw_items.extend(fetch_google_news_rss_items(f'"{q_base}" 호재 상승 실적 수주', lang="ko", max_age_days=3, limit=10))
+        raw_items.extend(fetch_google_news_rss_items(f'"{q_base}" 악재 하락 우려 리스크', lang="ko", max_age_days=3, limit=10))
+        raw_items.extend(fetch_google_news_rss_items(f'"{q_base}" stock', lang="en", max_age_days=3, limit=6))
+
+        if len(raw_items) < 12:
+            raw_items.extend(fetch_google_news_rss_items(f'"{q_base}" 주가', lang="ko", max_age_days=7, limit=10))
+            raw_items.extend(fetch_google_news_rss_items(f'"{q_base}" 실적 전망', lang="ko", max_age_days=7, limit=10))
     else:
-        raw_items.extend(fetch_finnhub_news_items(ticker, finnhub_key, limit=20))
-        raw_items.extend(fetch_google_news_rss_items(f"{ticker} stock news", lang="en", limit=12))
-        raw_items.extend(fetch_google_news_rss_items(f"{ticker} stock surge growth upgrade", lang="en", limit=10))
-        raw_items.extend(fetch_google_news_rss_items(f"{ticker} stock drop risk warning downgrade", lang="en", limit=10))
+        raw_items.extend(fetch_finnhub_news_items(ticker, finnhub_key, max_age_days=4, limit=20))
+        raw_items.extend(fetch_google_news_rss_items(f"{ticker} stock", lang="en", max_age_days=3, limit=12))
+        raw_items.extend(fetch_google_news_rss_items(f"{ticker} stock surge growth upgrade", lang="en", max_age_days=3, limit=10))
+        raw_items.extend(fetch_google_news_rss_items(f"{ticker} stock drop risk warning downgrade", lang="en", max_age_days=3, limit=10))
         if display_name and re.search(r"[가-힣]", display_name):
-            raw_items.extend(fetch_google_news_rss_items(f"{display_name} 주가", lang="ko", limit=8))
+            raw_items.extend(fetch_google_news_rss_items(f'"{display_name}" 주가', lang="ko", max_age_days=3, limit=8))
+
+        if len(raw_items) < 12:
+            raw_items.extend(fetch_finnhub_news_items(ticker, finnhub_key, max_age_days=7, limit=15))
+            raw_items.extend(fetch_google_news_rss_items(f"{ticker} stock news", lang="en", max_age_days=7, limit=10))
+
+    # 최신 기사 우선 정렬 후 중복 제거
+    raw_items.sort(key=lambda x: x.get("ts_sort", 0.0), reverse=True)
 
     seen = set()
     deduped: list[dict] = []
     for it in raw_items:
+        if it.get("age_hours", 0.0) > 7 * 24 + 6:
+            continue
         norm = re.sub(r"\s+", " ", it["title"]).strip().lower()
-        key_short = norm[:65]
+        key_short = norm[:60]
         if norm and key_short not in seen:
             seen.add(key_short)
             deduped.append(it)
@@ -1447,7 +1513,8 @@ def collect_and_analyze_news(
         low = it["title"].lower()
         p_hits = sum(1 for k in pos_kw if k in low)
         n_hits = sum(1 for k in neg_kw if k in low)
-        item_copy = {**it, "p_hits": p_hits, "n_hits": n_hits}
+        recency_bonus = 2 if it.get("age_hours", 99.0) <= 72.0 else 0
+        item_copy = {**it, "p_hits": p_hits, "n_hits": n_hits, "recency_bonus": recency_bonus}
         if p_hits > n_hits:
             pos_bucket.append(item_copy)
         elif n_hits > p_hits:
@@ -1457,18 +1524,20 @@ def collect_and_analyze_news(
         else:
             neutral_bucket.append(item_copy)
 
-    pos_bucket.sort(key=lambda x: x["p_hits"], reverse=True)
-    neg_bucket.sort(key=lambda x: x["n_hits"], reverse=True)
+    # 최근 72시간(3일) 이내 기사 우선 + 키워드 매칭 강도 순 정렬
+    pos_bucket.sort(key=lambda x: (x["recency_bonus"] + x["p_hits"], x.get("ts_sort", 0.0)), reverse=True)
+    neg_bucket.sort(key=lambda x: (x["recency_bonus"] + x["n_hits"], x.get("ts_sort", 0.0)), reverse=True)
+    neutral_bucket.sort(key=lambda x: x.get("ts_sort", 0.0), reverse=True)
 
-    # 최소 5개 이상 보장을 위해 중립/일반 헤드라인에서 순차 보충
+    # 최소 5개 이상 보장을 위해 7일 이내 최신 일반 헤드라인에서 보충
     while len(pos_bucket) < 5 and neutral_bucket:
         cand = neutral_bucket.pop(0)
-        cand["fallback_tag"] = "모멘텀·동향"
+        cand["fallback_tag"] = "최신 동향"
         pos_bucket.append(cand)
 
     while len(neg_bucket) < 5 and neutral_bucket:
         cand = neutral_bucket.pop(0)
-        cand["fallback_tag"] = "점검·변수"
+        cand["fallback_tag"] = "체크 변수"
         neg_bucket.append(cand)
 
     pos_final = pos_bucket[:6]
@@ -1485,27 +1554,28 @@ def collect_and_analyze_news(
     neg_signal_cnt = sum(1 for x in neg_final if x.get("n_hits", 0) > 0)
     pos_weight = sum(max(1, x.get("p_hits", 0)) for x in pos_final)
     neg_weight = sum(max(1, x.get("n_hits", 0)) for x in neg_final)
+    recent_3d_cnt = sum(1 for x in (pos_final + neg_final) if x.get("age_hours", 99.0) <= 72.0)
 
     if pos_signal_cnt > neg_signal_cnt or (pos_signal_cnt == neg_signal_cnt and pos_weight > neg_weight + 1):
         dominant = "긍정(호재) 뉴스 우세"
         summary_line = (
-            f"최근 뉴스 흐름은 <b>긍정(호재) 요인이 주가에 더 우세</b>합니다 "
-            f"(명시적 호재 {pos_signal_cnt}건 vs 악재 {neg_signal_cnt}건). "
-            f"실적·수급 개선 모멘텀이 단기 경계 요인을 상쇄하며 하방 경직성과 상단 시도를 지지하고 있습니다."
+            f"최근 2~3일(최대 7일) 기사 기준 <b>긍정(호재) 요인이 주가에 더 우세</b>합니다 "
+            f"(명시적 호재 {pos_signal_cnt}건 vs 악재 {neg_signal_cnt}건 · 72시간 내 기사 {recent_3d_cnt}건). "
+            f"수급 반등·실적 모멘텀이 단기 경계 요인을 상쇄하며 하방 지지와 상단 시도를 뒷받침하고 있습니다."
         )
     elif neg_signal_cnt > pos_signal_cnt or (pos_signal_cnt == neg_signal_cnt and neg_weight > pos_weight + 1):
         dominant = "부정(악재) 뉴스 우세"
         summary_line = (
-            f"최근 뉴스 흐름은 <b>부정(악재·리스크) 요인이 주가에 더 우세</b>합니다 "
-            f"(명시적 악재 {neg_signal_cnt}건 vs 호재 {pos_signal_cnt}건). "
-            f"단기 변동성 확대와 차익실현 압력이 상단을 제한할 수 있어 지지선 확인 후 보수적 접근이 유리합니다."
+            f"최근 2~3일(최대 7일) 기사 기준 <b>부정(악재·리스크) 요인이 주가에 더 우세</b>합니다 "
+            f"(명시적 악재 {neg_signal_cnt}건 vs 호재 {pos_signal_cnt}건 · 72시간 내 기사 {recent_3d_cnt}건). "
+            f"단기 변동성 확대와 저항선 부담이 상단을 누를 수 있어 지지선 확인 후 보수적 대응이 유리합니다."
         )
     else:
-        dominant = "호재 · 악재 팽팽 (중립 혼조)"
+        dominant = "호재 · 악재 팽팽 (단기 혼조)"
         summary_line = (
-            f"최근 뉴스는 <b>호재와 악재 재료가 팽팽하게 맞서는 혼조 국면</b>입니다 "
-            f"(호재 {pos_signal_cnt}건 vs 악재 {neg_signal_cnt}건). "
-            f"재료별 방향성이 상쇄되고 있어 뉴스 추격 매매보다는 이평선·수급 확인 후 대응이 적절합니다."
+            f"최근 2~3일(최대 7일) 기사 기준 <b>호재와 악재 재료가 팽팽하게 맞서는 혼조 국면</b>입니다 "
+            f"(호재 {pos_signal_cnt}건 vs 악재 {neg_signal_cnt}건 · 72시간 내 기사 {recent_3d_cnt}건). "
+            f"재료별 방향성이 상쇄되고 있어 뉴스 추격 매매보다 20일선·수급 확인 후 분할 접근이 적절합니다."
         )
 
     return {
@@ -1967,7 +2037,7 @@ if quick_btn:
 
 ticker = resolve_ticker(user_query)
 
-with st.spinner("실시간 시세·KIS 밸류에이션/수급·국내외 증권사 컨센서스·VIX·채권 지표 불러오는 중..."):
+with st.spinner("실시간 시세·KIS 밸류에이션/수급·국내외 증권사 컨센서스·최신 뉴스 불러오는 중..."):
     market_data = fetch_real_market_data(ticker, user_query.strip(), finnhub_key)
     if not market_data:
         st.error(f"'{user_query}'({ticker}) 데이터를 찾지 못했습니다. 정확한 종목명 또는 영문 티커(예: AMZN, NVDA, 005930)를 입력해 주세요.")
@@ -2277,341 +2347,4 @@ with tab2:
                 flow_txt = f"현재 기준 <b>외인 소진율은 {frgn_rate:.2f}%({frgn_src})</b>이며, 단기 수급 위치는 Z-Score({tech['z_score']:+.2f}σ) 및 20일선 이격과 함께 점검하는 것이 좋습니다."
             else:
                 inst_pct = f"{market_data['inst_held']*100:.1f}%" if market_data["inst_held"] else "N/A"
-                flow_txt = f"기관 보유 비중은 <b>{inst_pct}</b>이며, 단기 수급 강도는 Z-Score({tech['z_score']:+.2f}σ) 및 20일선 이격과 함께 점검하는 것이 좋습니다."
-        st.markdown(f"<div class='stat-tile'><div class='stat-tile-lbl'>수급 요약</div><div style='font-size:0.9rem; line-height:1.65; color:#1e293b; margin-top:8px;'>{flow_txt}</div></div>", unsafe_allow_html=True)
-
-with tab3:
-    if market_data["is_kr"]:
-        st.markdown(
-            '<div class="sub-card"><strong style="font-size:1.05rem;">🏛️ 국내 증권사 컨센서스 · 투자의견 및 리포트 (KIS · 네이버 금융)</strong></div>',
-            unsafe_allow_html=True,
-        )
-        kr_t_mean = kr_consensus.get("target_mean")
-        kr_t_hi = kr_consensus.get("target_high")
-        kr_t_lo = kr_consensus.get("target_low")
-        kr_r_lbl = kr_consensus.get("recomm_label") or "매수 우위"
-        kr_r_score = kr_consensus.get("recomm_mean")
-        kr_cnt = kr_consensus.get("analyst_cnt") or 0
-        kr_reports = kr_consensus.get("reports") or []
-
-        k1, k2, k3 = st.columns(3)
-        with k1:
-            if kr_t_mean:
-                kr_up = (kr_t_mean / market_data["price"] - 1.0) * 100.0
-                st.markdown(f"<div class='stat-tile'><div class='stat-tile-lbl'>증권사 평균 목표주가</div><div class='stat-tile-val'>{kr_t_mean:,.0f}원</div><div class='stat-tile-sub'>현재가 대비 여력 {kr_up:+.1f}%</div><div class='stat-tile-guide'>국내 리서치 컨센서스 기준 기대 상승·괴리 여력</div></div>", unsafe_allow_html=True)
-            else:
-                est_p = market_data.get("forward_per")
-                st.markdown(f"<div class='stat-tile'><div class='stat-tile-lbl'>추정 PER / 현재 PER</div><div class='stat-tile-val'>{est_p:.2f}배</div><div class='stat-tile-sub'>현재 PER {per_val:.2f}배 ({per_src})</div><div class='stat-tile-guide'>실적 추정치 반영 여부에 따른 멀티플 변화 점검</div></div>" if (est_p and per_val) else "<div class='stat-tile'><div class='stat-tile-lbl'>증권사 평균 목표주가</div><div class='stat-tile-val'>집계 대기</div><div class='stat-tile-sub'>컨센서스 미제공 종목</div><div class='stat-tile-guide'>중소형주·ETF는 증권사 목표가 커버리지가 적을 수 있습니다</div></div>", unsafe_allow_html=True)
-        with k2:
-            score_sub = f"평점 {kr_r_score:.2f} / 5.0 · 참여 {kr_cnt}건" if kr_r_score else f"최근 리포트 {kr_cnt}건 기준"
-            st.markdown(f"<div class='stat-tile'><div class='stat-tile-lbl'>컨센서스 투자의견</div><div class='stat-tile-val'>{kr_r_lbl}</div><div class='stat-tile-sub'>{score_sub}</div><div class='stat-tile-guide'>국내 증권사 투자의견 분포 및 커버리지 강도</div></div>", unsafe_allow_html=True)
-        with k3:
-            hi_txt = f"{kr_t_hi:,.0f}원" if kr_t_hi else "-"
-            lo_txt = f"{kr_t_lo:,.0f}원" if kr_t_lo else "-"
-            st.markdown(f"<div class='stat-tile'><div class='stat-tile-lbl'>목표주가 상단 / 하단</div><div class='stat-tile-val'>{hi_txt}</div><div class='stat-tile-sub'>하단 {lo_txt}</div><div class='stat-tile-guide'>증권사별 목표가 최고치와 보수적 하단 밴드</div></div>", unsafe_allow_html=True)
-
-        st.write("")
-        if kr_reports:
-            c_bar, c_tbl = st.columns([1.0, 1.55])
-            with c_bar:
-                st.markdown("<div class='sub-card'><strong>📊 증권사 투자의견 분포</strong></div>", unsafe_allow_html=True)
-                st.plotly_chart(build_kr_opinion_bar_chart(kr_consensus.get("counts") or {}), width="stretch")
-            with c_tbl:
-                st.markdown("<div class='sub-card'><strong>📑 최근 증권사 리포트 및 목표가</strong></div>", unsafe_allow_html=True)
-                df_rep = pd.DataFrame(kr_reports)
-                if "목표주가" in df_rep.columns:
-                    df_rep["목표주가"] = df_rep["목표주가"].map(lambda x: f"{int(x):,}원" if pd.notna(x) and x else "-")
-                st.dataframe(df_rep, width="stretch", hide_index=True)
-        else:
-            st.info("해당 종목은 최근 집계된 국내 증권사 목표가/리포트 데이터가 적습니다. 대형주(삼성전자, SK하이닉스 등) 조회 시 투자의견 분포 차트와 리포트 목록이 표시됩니다.")
-    else:
-        st.markdown('<div class="sub-card"><strong style="font-size:1.05rem;">🌐 해외 기관(IB) 컨센서스 및 애널리스트 등급 추이 (Finnhub · yfinance)</strong></div>', unsafe_allow_html=True)
-        if market_data["target_mean"]:
-            ib1, ib2, ib3 = st.columns(3)
-            t_mean = market_data["target_mean"]
-            upside = ((t_mean / market_data["price"]) - 1) * 100
-            with ib1:
-                st.markdown(f"<div class='stat-tile'><div class='stat-tile-lbl'>평균 목표주가</div><div class='stat-tile-val'>{t_mean:{fmt}}{unit}</div><div class='stat-tile-sub'>현재가 대비 여력 {upside:+.1f}%</div><div class='stat-tile-guide'>애널리스트 컨센서스 기준 기대 수익·조정 여력</div></div>", unsafe_allow_html=True)
-            with ib2:
-                st.markdown(f"<div class='stat-tile'><div class='stat-tile-lbl'>컨센서스 투자의견</div><div class='stat-tile-val'>{(market_data['rec_key'] or 'N/A').upper()}</div><div class='stat-tile-sub'>참여 기관 {market_data['analyst_count'] or 0}곳</div><div class='stat-tile-guide'>매수(Buy) 비중 및 기관 커버리지 두께 확인</div></div>", unsafe_allow_html=True)
-            with ib3:
-                hi_s = f"{market_data['target_high']:{fmt}}{unit}" if market_data["target_high"] else "-"
-                lo_s = f"{market_data['target_low']:{fmt}}{unit}" if market_data["target_low"] else "-"
-                st.markdown(f"<div class='stat-tile'><div class='stat-tile-lbl'>목표가 상단 / 하단</div><div class='stat-tile-val'>{hi_s}</div><div class='stat-tile-sub'>하단 {lo_s}</div><div class='stat-tile-guide'>낙관적 리레이팅 상단과 보수적 하단 밴드</div></div>", unsafe_allow_html=True)
-            st.write("")
-
-        if fh_recs:
-            latest_r = fh_recs[0]
-            sb = int(latest_r.get("strongBuy") or 0)
-            b = int(latest_r.get("buy") or 0)
-            h = int(latest_r.get("hold") or 0)
-            s = int(latest_r.get("sell") or 0)
-            ss = int(latest_r.get("strongSell") or 0)
-            tot_r = max(1, sb + b + h + s + ss)
-            st.markdown(
-                f"<div class='sub-card'>"
-                f"<strong>📊 Finnhub 최신 월별 등급 분포 ({latest_r.get('period', '')})</strong> — "
-                f"매수 우위 비중 <b>{((sb + b) / tot_r * 100):.1f}%</b> "
-                f"(Strong Buy {sb} / Buy {b} / Hold {h} / Sell {s} / Strong Sell {ss})"
-                f"</div>",
-                unsafe_allow_html=True,
-            )
-            st.plotly_chart(build_ib_recs_chart(fh_recs), width="stretch")
-        elif not finnhub_key:
-            st.info("사이드바에 무료 **Finnhub API Key**를 입력하거나 Streamlit Secrets에 `FINNHUB_API_KEY`를 저장하면 미국/해외 종목의 월별 애널리스트 등급 분포 차트가 표시됩니다.")
-
-with tab4:
-    st.markdown('<div class="sub-card"><strong style="font-size:1.05rem;">📐 거시(Macro) · 미시(Micro) 핵심 지표 및 해석 가이드</strong></div>', unsafe_allow_html=True)
-
-    if market_data["is_kr"]:
-        st.markdown(format_kis_metric_box(kis_price, kis_err), unsafe_allow_html=True)
-        with st.expander("🔍 KIS inquire-price 응답 필드 확인 (디버그)"):
-            st.json(kis_price or {})
-
-    def _badge_html(label: str, tone: str = "neutral") -> str:
-        palette = {
-            "pos": ("#dcfce7", "#15803d"),
-            "neg": ("#fee2e2", "#b91c1c"),
-            "warn": ("#fef3c7", "#b45309"),
-            "neutral": ("#e0e7ff", "#3730a3"),
-        }
-        bg, fg = palette.get(tone, palette["neutral"])
-        return (
-            f"<span style='display:inline-block; background:{bg}; color:{fg}; "
-            f"font-size:0.72rem; font-weight:700; padding:2px 8px; border-radius:999px; "
-            f"margin-left:6px; vertical-align:middle;'>{label}</span>"
-        )
-
-    sec_name = market_data["sector"]
-    room_txt = (
-        f"컨센서스 목표가 기준 추가 상승 여력 약 {upside_pct:+.1f}%"
-        if upside_pct is not None
-        else f"단기 저항선({tech['sell_1']:{fmt}}{unit}) 및 상단 밴드({tech['bb_upper']:{fmt}}{unit}) 돌파 여부가 관건"
-    )
-
-    curr_per_note = f" / 현재 PER {per_val:.2f}배({per_src})" if (per_val is not None and _is_valid_num(per_val)) else ""
-    if fwd_per_val is None or not _is_valid_num(fwd_per_val):
-        fper_str, fper_badge = "-", _badge_html("선행 데이터 없음", "warn")
-        fper_guide = f"<b>{sec_name} 내 위치·여력:</b> 12M 선행 이익 추정치 미집계. 실적 안정성과 {room_txt}을 함께 확인하세요."
-    elif fwd_per_val <= 12:
-        fper_str, fper_badge = f"{fwd_per_val:.2f}배", _badge_html("12M 저PER 매력", "pos")
-        fper_guide = f"<b>저평가·여력{curr_per_note}:</b> {sec_name} 내 선행 이익 대비 부담이 낮은 구간입니다. 추정 실적 달성 시 멀티플 리레이팅 및 {room_txt} 기대."
-    elif fwd_per_val <= 25:
-        fper_str, fper_badge = f"{fwd_per_val:.2f}배", _badge_html("12M 적정·중립", "neutral")
-        fper_guide = f"<b>적정·여력{curr_per_note}:</b> {sec_name} 평균 수준에 가까운 선행 배수이며, 추가 상승 여력은 추정 이익 성장률에 달려 있습니다({room_txt})."
-    else:
-        fper_str, fper_badge = f"{fwd_per_val:.2f}배", _badge_html("12M 고배수·성장 기대", "warn")
-        fper_guide = f"<b>고평가 경계·여력{curr_per_note}:</b> {sec_name} 대비 선행 성장 기대가 선반영된 높은 배수입니다. 실적 둔화 시 밸류에이션 압축 주의({room_txt})."
-
-    if pbr_val is None or not _is_valid_num(pbr_val):
-        pbr_str, pbr_badge = "-", _badge_html("데이터 없음", "warn")
-        pbr_guide = f"<b>{sec_name} 내 위치·여력:</b> 순자산 배수 미집계. ROE와 {room_txt}을 함께 보세요."
-    elif pbr_val < 1.0:
-        pbr_str, pbr_badge = f"{pbr_val:.2f}배", _badge_html("장부가 하회·저평가", "pos")
-        pbr_guide = f"<b>저평가·여력:</b> 청산·장부가치 아래 거래되는 {sec_name} 저PBR 구간으로, ROE 개선 시 하방 지지와 1배 복귀 여력이 있습니다."
-    elif pbr_val <= 2.5:
-        pbr_str, pbr_badge = f"{pbr_val:.2f}배", _badge_html("보통·균형", "neutral")
-        bps_note = f" (BPS {int(round(bps_val)):,}원·{bps_src})" if (market_data["is_kr"] and bps_val is not None) else ""
-        pbr_guide = f"<b>보통·여력{bps_note}:</b> {sec_name} 내 무난한 자산가치 수준이며, 자본효율성(ROE) 개선 여부에 따라 추가 상승 여지가 열립니다."
-    else:
-        pbr_str, pbr_badge = f"{pbr_val:.2f}배", _badge_html("고PBR·프리미엄", "warn")
-        bps_note = f" (BPS {int(round(bps_val)):,}원·{bps_src})" if (market_data["is_kr"] and bps_val is not None) else ""
-        pbr_guide = f"<b>고평가·프리미엄{bps_note}:</b> {sec_name} 내 고ROE·브랜드 프리미엄이 반영된 높은 수준으로, 마진 방어력이 유지되어야 추가 상승이 가능합니다."
-
-    z_val = tech["z_score"]
-    z_badge = _badge_html("과매도·반등 후보", "pos") if z_val <= -1.5 else (_badge_html("단기 과열 경계", "neg") if z_val >= 1.5 else _badge_html("평균 회귀 구간", "neutral"))
-
-    srsi_val = tech["stoch_rsi"]
-    srsi_badge = _badge_html("침체·저점 탐색", "pos") if srsi_val <= 20 else (_badge_html("과열·속도 조절", "neg") if srsi_val >= 80 else _badge_html("중립·모멘텀 확인", "neutral"))
-
-    m1, m2, m3, m4 = st.columns(4)
-    with m1:
-        st.markdown(f"<div class='stat-tile'><div class='stat-tile-lbl'>12M 선행 PER (추정){fper_badge}</div><div class='stat-tile-val'>{fper_str}</div><div class='stat-tile-sub'>출처: {fwd_per_src} · 추정 이익 대비 배수</div><div class='stat-tile-guide'>{fper_guide}</div></div>", unsafe_allow_html=True)
-    with m2:
-        st.markdown(f"<div class='stat-tile'><div class='stat-tile-lbl'>PBR (주가순자산비율){pbr_badge}</div><div class='stat-tile-val'>{pbr_str}</div><div class='stat-tile-sub'>출처: {pbr_src} · 장부가치 대비 수준</div><div class='stat-tile-guide'>{pbr_guide}</div></div>", unsafe_allow_html=True)
-    with m3:
-        st.markdown(f"<div class='stat-tile'><div class='stat-tile-lbl'>Z-Score (20일 종가){z_badge}</div><div class='stat-tile-val'>{z_val:+.2f}σ</div><div class='stat-tile-sub'>20일 평균 대비 표준편차 위치</div><div class='stat-tile-guide'><b>해석:</b> -1.5σ 이하는 과매도 반등 후보, +1.5σ 이상은 단기 과열·차익실현 압력 구간입니다.</div></div>", unsafe_allow_html=True)
-    with m4:
-        st.markdown(f"<div class='stat-tile'><div class='stat-tile-lbl'>StochRSI (14, 3, 14){srsi_badge}</div><div class='stat-tile-val'>{srsi_val:.1f}</div><div class='stat-tile-sub'>0~100 모멘텀 과열/침체 지표</div><div class='stat-tile-guide'><b>해석:</b> 20 이하 침체권에서 반등 전환, 80 이상 과열권에서 상승 탄력 둔화를 점검합니다.</div></div>", unsafe_allow_html=True)
-
-    st.write("")
-
-    if usdkrw is None:
-        fx_str, fx_badge = "-", _badge_html("조회 대기", "neutral")
-    elif usdkrw >= 1400:
-        fx_str, fx_badge = f"{usdkrw:,.2f}원", _badge_html("고환율 부담·수출 우위", "warn")
-    elif usdkrw >= 1330:
-        fx_str, fx_badge = f"{usdkrw:,.2f}원", _badge_html("중립·변동성 주시", "neutral")
-    else:
-        fx_str, fx_badge = f"{usdkrw:,.2f}원", _badge_html("환율 안정·수급 우호", "pos")
-
-    gap20 = (market_data["price"] / market_data["ma20"] - 1) * 100
-    ma20_badge = _badge_html("20일선 상회·지지", "pos") if gap20 >= 0 else _badge_html("20일선 하회·저항", "neg")
-
-    gap60 = (market_data["price"] / market_data["ma60"] - 1) * 100
-    ma60_badge = _badge_html("중기 상승 추세", "pos") if gap60 >= 0 else _badge_html("중기 조정·회복 필요", "neg")
-
-    if market_data["is_kr"] and eps_val is not None:
-        sub_val = f"{int(round(eps_val)):,}원"
-        sub_lbl = "EPS (주당순이익)"
-        sub_sub = f"출처: {eps_src} · 한 주당 순이익"
-        sub_badge = _badge_html("이익 체력 확인", "neutral")
-        div_note = f" / 배당수익률 {naver_fund['div_yield']:.2f}%" if naver_fund.get("div_yield") else ""
-        sub_gd = f"<b>{sec_name} 내 위치·여력:</b> 한 주당 순이익 수준{div_note}으로, 이익 증가세 확인 시 {room_txt}."
-    elif market_data.get("op_margin"):
-        opm_pct = market_data["op_margin"] * 100
-        sub_val = f"{opm_pct:.1f}%"
-        sub_lbl = "영업이익률 (OPM)"
-        sub_sub = "매출 대비 영업이익 비율"
-        sub_badge = _badge_html("고수익·우량 마진", "pos") if opm_pct >= 15 else (_badge_html("보통 마진", "neutral") if opm_pct >= 5 else _badge_html("저마진·원가 압박", "warn"))
-        sub_gd = f"<b>{sec_name} 내 위치·여력:</b> 매출 대비 영업이익률로, 마진 방어력이 강할수록 {room_txt}."
-    else:
-        high_pos_pct = (market_data["price"] / market_data["high_52w"] - 1) * 100 if market_data["high_52w"] else 0.0
-        sub_val = f"{market_data['high_52w']:{fmt}}{unit}"
-        sub_lbl = "52주 최고가"
-        sub_sub = f"52주 범위 {market_data['low_52w']:{fmt}} ~ {market_data['high_52w']:{fmt}}"
-        sub_badge = _badge_html("고점 근접·돌파/차익", "warn") if high_pos_pct >= -5 else _badge_html("연간 레인지 추적", "neutral")
-        sub_gd = f"<b>{sec_name} 내 위치·여력:</b> 52주 고점 대비 {high_pos_pct:+.1f}% 위치(저점 {market_data['low_52w']:{fmt}}{unit})이며, {room_txt}."
-
-    m5, m6, m7, m8 = st.columns(4)
-    with m5:
-        st.markdown(f"<div class='stat-tile'><div class='stat-tile-lbl'>USD / KRW 환율{fx_badge}</div><div class='stat-tile-val'>{fx_str}</div><div class='stat-tile-sub'>외국인 수급·환차익 변수</div><div class='stat-tile-guide'><b>해석:</b> 원화 약세 시 외국인 수급 부담이 생길 수 있으나 수출주 원화 환산 매출에는 유리할 수 있습니다.</div></div>", unsafe_allow_html=True)
-    with m6:
-        st.markdown(f"<div class='stat-tile'><div class='stat-tile-lbl'>20일 이평선 & 이격{ma20_badge}</div><div class='stat-tile-val'>{market_data['ma20']:{fmt}}{unit}</div><div class='stat-tile-sub'>현재가 이격도 {gap20:+.2f}%</div><div class='stat-tile-guide'><b>해석:</b> 단기(약 1개월) 추세선으로, 지지선 안착 여부와 단기 과열·눌림목 위치를 가늠합니다.</div></div>", unsafe_allow_html=True)
-    with m7:
-        st.markdown(f"<div class='stat-tile'><div class='stat-tile-lbl'>60일 이평선 & 이격{ma60_badge}</div><div class='stat-tile-val'>{market_data['ma60']:{fmt}}{unit}</div><div class='stat-tile-sub'>현재가 이격도 {gap60:+.2f}%</div><div class='stat-tile-guide'><b>해석:</b> 중기(약 3개월) 추세선으로, 중기 방향성과 핵심 리스크 관리 기준선을 잡을 때 봅니다.</div></div>", unsafe_allow_html=True)
-    with m8:
-        st.markdown(f"<div class='stat-tile'><div class='stat-tile-lbl'>{sub_lbl}{sub_badge}</div><div class='stat-tile-val'>{sub_val}</div><div class='stat-tile-sub'>{sub_sub}</div><div class='stat-tile-guide'>{sub_gd}</div></div>", unsafe_allow_html=True)
-
-    st.write("")
-    st.plotly_chart(build_price_chart(market_data), width="stretch")
-
-with tab5:
-    nb = market_data["news_bundle"]
-    pos_items = nb["pos"]
-    neg_items = nb["neg"]
-
-    st.markdown(
-        f'<div class="news-verdict-box">'
-        f'<div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:6px;">'
-        f'<strong style="font-size:1.0rem; color:#0f172a;">⚖️ 호재 vs 악재 주가 영향력 매칭 요약</strong>'
-        f'<span class="tag-chip">{nb["dominant"]}</span>'
-        f'</div>'
-        f'<div style="font-size:0.92rem; color:#1e293b; line-height:1.58;">{nb["summary_line"]}</div>'
-        f'</div>',
-        unsafe_allow_html=True,
-    )
-
-    def _render_news_cards(items: list[dict], is_pos: bool) -> str:
-        if not items:
-            return "<div class='news-item'>수집된 뉴스가 없습니다.</div>"
-        blocks = []
-        for idx, it in enumerate(items, start=1):
-            ko_t = it.get("ko_title") or it.get("title") or ""
-            orig_t = it.get("title") or ""
-            src_t = it.get("source") or "News"
-            dt_t = f" · {it['pub_date']}" if it.get("pub_date") else ""
-            tr_badge = (
-                "<span style='display:inline-block; background:#e0e7ff; color:#3730a3; "
-                "font-size:0.68rem; font-weight:700; padding:1px 6px; border-radius:4px; margin-left:6px;'>해외·한글번역</span>"
-                if (it.get("is_foreign") and ko_t != orig_t)
-                else ""
-            )
-            fb_badge = (
-                f"<span style='display:inline-block; background:#f1f5f9; color:#475569; "
-                f"font-size:0.68rem; font-weight:600; padding:1px 6px; border-radius:4px; margin-left:6px;'>{it['fallback_tag']}</span>"
-                if it.get("fallback_tag")
-                else ""
-            )
-            orig_line = (
-                f"<div class='news-item-orig'>원문({src_t}{dt_t}): {orig_t}</div>"
-                if (it.get("is_foreign") and ko_t != orig_t)
-                else f"<div class='news-item-orig'>출처: {src_t}{dt_t}</div>"
-            )
-            num_col = "#15803d" if is_pos else "#b91c1c"
-            blocks.append(
-                f"<div class='news-item'>"
-                f"<div class='news-item-title'><span style='color:{num_col}; font-family:\"JetBrains Mono\", monospace;'>#{idx}</span> {ko_t}{tr_badge}{fb_badge}</div>"
-                f"{orig_line}"
-                f"</div>"
-            )
-        return "".join(blocks)
-
-    n1, n2 = st.columns(2)
-    with n1:
-        pos_cards_html = _render_news_cards(pos_items, is_pos=True)
-        st.markdown(
-            f'<div class="thesis-pos" style="padding:18px 20px;">'
-            f'<div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">'
-            f'<span style="font-weight:800; color:#15803d; font-size:1.0rem;">🟢 긍정적 뉴스 ({len(pos_items)}건)</span>'
-            f'<span style="font-size:0.75rem; font-weight:700; color:#15803d;">호재·상승 모멘텀</span>'
-            f'</div>'
-            f'{pos_cards_html}'
-            f'</div>',
-            unsafe_allow_html=True,
-        )
-    with n2:
-        neg_cards_html = _render_news_cards(neg_items, is_pos=False)
-        st.markdown(
-            f'<div class="thesis-neg" style="padding:18px 20px;">'
-            f'<div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">'
-            f'<span style="font-weight:800; color:#b91c1c; font-size:1.0rem;">🔴 부정적 뉴스 ({len(neg_items)}건)</span>'
-            f'<span style="font-size:0.75rem; font-weight:700; color:#b91c1c;">악재·경계 리스크</span>'
-            f'</div>'
-            f'{neg_cards_html}'
-            f'</div>',
-            unsafe_allow_html=True,
-        )
-
-with tab6:
-    tech_hdr_html = (
-        f'<div class="sub-card">'
-        f'<div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:8px;">'
-        f'<div><span class="tag-chip">TECHNICAL LEVELS</span><strong style="font-size:1.05rem;">기술적 매수 · 매도 포인트 ({tech["signal_title"]})</strong></div>'
-        f'<span class="tag-chip tag-gray">Z-Score {tech["z_score"]:+.2f} · StochRSI {tech["stoch_rsi"]:.1f}</span>'
-        f'</div>'
-        f'<div style="font-size:0.88rem; color:#475569;">{tech["signal_desc"]}</div>'
-        f'</div>'
-    )
-    st.markdown(tech_hdr_html, unsafe_allow_html=True)
-
-    t_b1, t_b2, t_b3, t_s1, t_s2, t_stop = st.columns(6)
-    with t_b1:
-        st.metric("1차 매수 (30%)", f"{tech['buy_1']:{fmt}}{unit}", "단기 지지/하단")
-    with t_b2:
-        st.metric("2차 매수 (35%)", f"{tech['buy_2']:{fmt}}{unit}", "20일선/밴드 하단")
-    with t_b3:
-        st.metric("3차 매수 (35%)", f"{tech['buy_3']:{fmt}}{unit}", "60일선/심층 지지")
-    with t_s1:
-        st.metric("1차 매도·익절", f"{tech['sell_1']:{fmt}}{unit}", "중심선/단기 저항")
-    with t_s2:
-        st.metric("2차 매도·익절", f"{tech['sell_2']:{fmt}}{unit}", "볼린저 상단 접근")
-    with t_stop:
-        st.metric("손절·관망 기준", f"{tech['stop_ref']:{fmt}}{unit}", "지지 이탈 시 점검")
-
-    st.write("")
-    s1, s2, s3 = st.columns(3)
-    with s1:
-        st.markdown(
-            f"<div class='thesis-pos' style='height:100%; padding:18px;'>"
-            f"<div style='font-weight:800; color:#15803d; margin-bottom:8px;'>▲ 강세 시나리오 (BULL)</div>"
-            f"<div style='font-size:0.9rem; line-height:1.6;'>20일선({market_data['ma20']:{fmt}}{unit}) 안착 및 1차 목표가({tech['sell_1']:{fmt}}{unit}) 돌파 시 2차 목표가({tech['sell_2']:{fmt}}{unit}) 및 볼린저 상단({tech['bb_upper']:{fmt}}{unit})까지 추세 확장 기대</div>"
-            f"</div>",
-            unsafe_allow_html=True,
-        )
-    with s2:
-        st.markdown(
-            f"<div class='stat-tile' style='height:100%; background:#eff6ff; border-color:#bfdbfe; padding:18px;'>"
-            f"<div style='font-weight:800; color:#1d4ed8; margin-bottom:8px;'>■ 기본 시나리오 (BASE)</div>"
-            f"<div style='font-size:0.9rem; line-height:1.6; color:#0f172a;'>볼린저 하단({tech['bb_lower']:{fmt}}{unit})~상단({tech['bb_upper']:{fmt}}{unit}) 레인지 내 분할 매수·분할 익절 반복 및 거시/수급 지표 확인 대응</div>"
-            f"</div>",
-            unsafe_allow_html=True,
-        )
-    with s3:
-        st.markdown(
-            f"<div class='thesis-neg' style='height:100%; padding:18px;'>"
-            f"<div style='font-weight:800; color:#b91c1c; margin-bottom:8px;'>▼ 약세 시나리오 (BEAR)</div>"
-            f"<div style='font-size:0.9rem; line-height:1.6;'>손절·관망 기준({tech['stop_ref']:{fmt}}{unit}) 및 60일선({market_data['ma60']:{fmt}}{unit}) 하향 이탈 시 변동성 확대 가능성에 대비한 비중 축소</div>"
-            f"</div>",
-            unsafe_allow_html=True,
-        )
+                flow_txt = f"기관 보유 비중은 
