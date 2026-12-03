@@ -604,29 +604,72 @@ def _rating_from_score(score: int) -> tuple[str, str]:
 
 @st.cache_data(ttl=300)
 def fetch_cnn_fear_and_greed(vix_val: float | None = None, vix_series: pd.Series | None = None) -> dict:
-    try:
-        resp = requests.get(
-            "https://production.dataviz.cnn.io/index/fearandgreed/graphdata",
-            headers={"User-Agent": "Mozilla/5.0", "Referer": "https://www.cnn.com/markets/fear-and-greed"},
-            timeout=4.0,
-        )
-        if resp.status_code == 200:
-            fg = resp.json().get("fear_and_greed") or {}
-            if fg.get("score") is not None:
-                score = max(0, min(100, int(round(float(fg["score"])))))
-                rating_raw = str(fg.get("rating") or _rating_from_score(score)[0]).strip().upper()
-                _, color = _rating_from_score(score)
-                prev_close = fg.get("previous_close")
-                return {
-                    "score": score,
-                    "rating": rating_raw,
-                    "color": color,
-                    "prev_close": f"{float(prev_close):.0f}" if prev_close is not None else "-",
-                    "source": "CNN Business",
-                }
-    except Exception:
-        pass
+    browser_headers = {
+        "User-Agent": (
+            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
+            "AppleWebKit/537.36 (KHTML, like Gecko) "
+            "Chrome/131.0.0.0 Safari/537.36"
+        ),
+        "Accept": "application/json, text/plain, */*",
+        "Accept-Language": "en-US,en;q=0.9",
+        "Origin": "https://edition.cnn.com",
+        "Referer": "https://edition.cnn.com/markets/fear-and-greed",
+    }
 
+    today_ny = datetime.now(ZoneInfo("America/New_York")).strftime("%Y-%m-%d")
+    cnn_endpoints = [
+        f"https://production.dataviz.cnn.io/index/fearandgreed/graphdata/{today_ny}",
+        "https://production.dataviz.cnn.io/index/fearandgreed/graphdata",
+    ]
+
+    # 1차: CNN 공식 Dataviz 엔드포인트 (날짜 경로 + 브라우저 헤더 우회)
+    for url in cnn_endpoints:
+        try:
+            resp = requests.get(url, headers=browser_headers, timeout=4.5)
+            if resp.status_code == 200:
+                fg = (resp.json() or {}).get("fear_and_greed") or {}
+                if fg.get("score") is not None:
+                    score = max(0, min(100, int(round(float(fg["score"])))))
+                    rating_raw = str(fg.get("rating") or _rating_from_score(score)[0]).strip().upper()
+                    _, color = _rating_from_score(score)
+                    prev_close = fg.get("previous_close")
+                    return {
+                        "score": score,
+                        "rating": rating_raw,
+                        "color": color,
+                        "prev_close": f"{float(prev_close):.0f}" if prev_close is not None else "-",
+                        "source": "CNN Business",
+                    }
+        except Exception:
+            continue
+
+    # 2차: 클라우드 IP 차단 시 외부 공개 JSON 미러/피드 시도
+    fallback_json_urls = [
+        "https://raw.githubusercontent.com/whit3rabbit/fear-greed-data/main/fear-greed-2011-2023.json",
+        "https://raw.githubusercontent.com/hackingthemarkets/fear-and-greed-index/master/data/fear-and-greed.json",
+    ]
+    for f_url in fallback_json_urls:
+        try:
+            f_resp = requests.get(f_url, headers={"User-Agent": "Mozilla/5.0"}, timeout=4.0)
+            if f_resp.status_code == 200:
+                payload = f_resp.json()
+                fg = payload.get("fear_and_greed") if isinstance(payload, dict) else None
+                if isinstance(fg, dict) and fg.get("score") is not None:
+                    score = max(0, min(100, int(round(float(fg["score"])))))
+                    rating_raw = str(fg.get("rating") or _rating_from_score(score)[0]).strip().upper()
+                    _, color = _rating_from_score(score)
+                    prev_close = fg.get("previous_close")
+                    return {
+                        "score": score,
+                        "rating": rating_raw,
+                        "color": color,
+                        "prev_close": f"{float(prev_close):.0f}" if prev_close is not None else "-",
+                        "source": "External JSON",
+                    }
+        except Exception:
+            continue
+
+    # 3차: 위 소스가 모두 막혔을 때만 VIX 기반 추정 폴백
     score = 50
     if vix_val is not None:
         base_score = 100.0 - ((vix_val - 11.0) / 26.0) * 85.0
@@ -635,7 +678,13 @@ def fetch_cnn_fear_and_greed(vix_val: float | None = None, vix_series: pd.Series
             base_score += ((ma20 - vix_val) / max(ma20, 1.0)) * 25.0
         score = int(max(0, min(100, round(base_score))))
     rating_txt, color = _rating_from_score(score)
-    return {"score": score, "rating": rating_txt, "color": color, "prev_close": "-", "source": "VIX 추정 폴백"}
+    return {
+        "score": score,
+        "rating": rating_txt,
+        "color": color,
+        "prev_close": "-",
+        "source": "VIX 추정 폴백",
+    }
 
 
 def _polar_xy(cx: float, cy: float, r: float, score: float) -> tuple[float, float]:
@@ -1667,6 +1716,7 @@ if quick_btn:
     fetch_finnhub_recommendations.clear()
     fetch_finnhub_news_items.clear()
     fetch_google_news_rss_items.clear()
+    fetch_cnn_fear_and_greed.clear()
 
 ticker = resolve_ticker(user_query)
 
