@@ -1,6 +1,6 @@
+import math
 import os
 import re
-import math
 import xml.etree.ElementTree as ET
 from datetime import datetime, timedelta
 from email.utils import parsedate_to_datetime
@@ -1526,19 +1526,72 @@ tab1, tab2, tab3, tab4, tab5, tab6 = st.tabs([
 ])
 
 with tab1:
-    vix_d, us10_d, us3m_d, tlt_d, hyg_d, spr_val = vix_bonds.get("VIX"), vix_bonds.get("US10Y"), vix_bonds.get("US3M"), vix_bonds.get("TLT"), vix_bonds.get("HYG"), vix_bonds.get("spread_10y_3m")
-    st.markdown('<div class="sub-card"><span class="tag-chip">SENTIMENT · VOLATILITY & BONDS</span><strong style="font-size:1.05rem;">CNN 공포·탐욕 지수, VIX 및 주요 채권 지표</strong></div>', unsafe_allow_html=True)
+    vix_d, us10_d, us3m_d, tlt_d, hyg_d, spr_val = (
+        vix_bonds.get("VIX"),
+        vix_bonds.get("US10Y"),
+        vix_bonds.get("US3M"),
+        vix_bonds.get("TLT"),
+        vix_bonds.get("HYG"),
+        vix_bonds.get("spread_10y_3m"),
+    )
+    st.markdown(
+        '<div class="sub-card"><span class="tag-chip">SENTIMENT · VOLATILITY & BONDS</span>'
+        '<strong style="font-size:1.05rem;">CNN 공포·탐욕 지수, VIX 및 주요 채권 지표</strong></div>',
+        unsafe_allow_html=True,
+    )
+
+    vix_val_str = f"{vix_d['val']:.2f}" if vix_d else "-"
+    vix_sub_str = f"전일비 {vix_d['chg']:+.2f} ({vix_d['pct']:+.2f}%)" if vix_d else "조회 대기"
+    us10_val_str = f"{us10_d['val']:.2f}%" if us10_d else "-"
+    us10_sub_str = f"전일비 {us10_d['chg']:+.2f}%p" if us10_d else "조회 대기"
+    spr_val_str = f"{spr_val:+.2f}%p" if spr_val is not None else "-"
+    spr_sub_str = f"3개월물 {us3m_d['val']:.2f}%" if us3m_d else "단기금리 대기"
+    tlt_val_str = f"${tlt_d['val']:.2f}" if tlt_d else "-"
+    tlt_sub_str = f"전일비 {tlt_d['pct']:+.2f}%" if tlt_d else "조회 대기"
+    hyg_val_str = f"${hyg_d['val']:.2f}" if hyg_d else "-"
+    hyg_sub_str = f"전일비 {hyg_d['pct']:+.2f}%" if hyg_d else "조회 대기"
+
     b1, b2, b3, b4, b5 = st.columns(5)
     with b1:
-        st.markdown(f"<div class='stat-tile'><div class='stat-tile-lbl'>CBOE VIX 지수</div><div class='stat-tile-val'>{f'{vix_d[\"val\"]:.2f}' if vix_d else '-'}</div><div class='stat-tile-sub'>{f'전일비 {vix_d[\"chg\"]:+.2f} ({vix_d[\"pct\"]:+.2f}%)' if vix_d else '조회 대기'}</div><div class='stat-tile-guide'>20 미만 안정, 20~30 경계, 30 이상 공포 구간</div></div>", unsafe_allow_html=True)
+        st.markdown(
+            f"<div class='stat-tile'><div class='stat-tile-lbl'>CBOE VIX 지수</div>"
+            f"<div class='stat-tile-val'>{vix_val_str}</div>"
+            f"<div class='stat-tile-sub'>{vix_sub_str}</div>"
+            f"<div class='stat-tile-guide'>20 미만 안정, 20~30 경계, 30 이상 공포 구간</div></div>",
+            unsafe_allow_html=True,
+        )
     with b2:
-        st.markdown(f"<div class='stat-tile'><div class='stat-tile-lbl'>미국 10년물 국채금리</div><div class='stat-tile-val'>{f'{us10_d[\"val\"]:.2f}%' if us10_d else '-'}</div><div class='stat-tile-sub'>{f'전일비 {us10_d[\"chg\"]:+.2f}%p' if us10_d else '조회 대기'}</div><div class='stat-tile-guide'>장기 할인율·성장주 밸류에이션 기준 금리</div></div>", unsafe_allow_html=True)
+        st.markdown(
+            f"<div class='stat-tile'><div class='stat-tile-lbl'>미국 10년물 국채금리</div>"
+            f"<div class='stat-tile-val'>{us10_val_str}</div>"
+            f"<div class='stat-tile-sub'>{us10_sub_str}</div>"
+            f"<div class='stat-tile-guide'>장기 할인율·성장주 밸류에이션 기준 금리</div></div>",
+            unsafe_allow_html=True,
+        )
     with b3:
-        st.markdown(f"<div class='stat-tile'><div class='stat-tile-lbl'>미 10Y-3M 금리차</div><div class='stat-tile-val'>{f'{spr_val:+.2f}%p' if spr_val is not None else '-'}</div><div class='stat-tile-sub'>{f'3개월물 {us3m_d[\"val\"]:.2f}%' if us3m_d else '단기금리 대기'}</div><div class='stat-tile-guide'>플러스 전환/확대 시 경기·유동성 국면 점검</div></div>", unsafe_allow_html=True)
+        st.markdown(
+            f"<div class='stat-tile'><div class='stat-tile-lbl'>미 10Y-3M 금리차</div>"
+            f"<div class='stat-tile-val'>{spr_val_str}</div>"
+            f"<div class='stat-tile-sub'>{spr_sub_str}</div>"
+            f"<div class='stat-tile-guide'>플러스 전환/확대 시 경기·유동성 국면 점검</div></div>",
+            unsafe_allow_html=True,
+        )
     with b4:
-        st.markdown(f"<div class='stat-tile'><div class='stat-tile-lbl'>미 장기국채 ETF (TLT)</div><div class='stat-tile-val'>{f'${tlt_d[\"val\"]:.2f}' if tlt_d else '-'}</div><div class='stat-tile-sub'>{f'전일비 {tlt_d[\"pct\"]:+.2f}%' if tlt_d else '조회 대기'}</div><div class='stat-tile-guide'>금리 하락·안전선호 유입 시 반등, 금리 상승 시 하락</div></div>", unsafe_allow_html=True)
+        st.markdown(
+            f"<div class='stat-tile'><div class='stat-tile-lbl'>미 장기국채 ETF (TLT)</div>"
+            f"<div class='stat-tile-val'>{tlt_val_str}</div>"
+            f"<div class='stat-tile-sub'>{tlt_sub_str}</div>"
+            f"<div class='stat-tile-guide'>금리 하락·안전선호 유입 시 반등, 금리 상승 시 하락</div></div>",
+            unsafe_allow_html=True,
+        )
     with b5:
-        st.markdown(f"<div class='stat-tile'><div class='stat-tile-lbl'>미 하이일드 채권 (HYG)</div><div class='stat-tile-val'>{f'${hyg_d[\"val\"]:.2f}' if hyg_d else '-'}</div><div class='stat-tile-sub'>{f'전일비 {hyg_d[\"pct\"]:+.2f}%' if hyg_d else '조회 대기'}</div><div class='stat-tile-guide'>신용스프레드 안정 여부 확인 (하락 시 신용 경계)</div></div>", unsafe_allow_html=True)
+        st.markdown(
+            f"<div class='stat-tile'><div class='stat-tile-lbl'>미 하이일드 채권 (HYG)</div>"
+            f"<div class='stat-tile-val'>{hyg_val_str}</div>"
+            f"<div class='stat-tile-sub'>{hyg_sub_str}</div>"
+            f"<div class='stat-tile-guide'>신용스프레드 안정 여부 확인 (하락 시 신용 경계)</div></div>",
+            unsafe_allow_html=True,
+        )
     st.write("")
     g_left, g_right = st.columns([1.05, 1.55])
     with g_left:
@@ -1560,7 +1613,8 @@ with tab2:
                 df_flow[col] = pd.to_numeric(df_flow[col], errors="coerce").map(lambda x: f"{x:+,.0f}" if pd.notna(x) else "-")
             st.dataframe(df_flow, width="stretch", hide_index=True)
         else:
-            st.info(f"**외인 소진율:** {f'{frgn_rate:.2f}% ({frgn_src})' if frgn_rate else '집계 미제공'}")
+            frgn_disp = f"{frgn_rate:.2f}% ({frgn_src})" if frgn_rate else "집계 미제공"
+            st.info(f"**외인 소진율:** {frgn_disp}")
     with c_r:
         if kis_flow:
             frgn_5d = sum(float(str(r.get("frgn_ntby_qty", "0")).replace(",", "") or 0) for r in kis_flow[:5])
@@ -1574,13 +1628,17 @@ with tab3:
     if market_data["is_kr"]:
         st.markdown('<div class="sub-card"><strong style="font-size:1.05rem;">🏛️ 국내 증권사 컨센서스 · 투자의견 및 리포트</strong></div>', unsafe_allow_html=True)
         kr_t_mean = kr_consensus.get("target_mean")
+        t_mean_str = f"{kr_t_mean:,.0f}원" if kr_t_mean else "집계 대기"
+        t_upside_str = f"현재가 대비 {(kr_t_mean / market_data['price'] - 1) * 100:+.1f}%" if kr_t_mean else "-"
+        t_hi_str = f"{kr_consensus['target_high']:,.0f}원" if kr_consensus.get("target_high") else "-"
+        t_lo_str = f"하단 {kr_consensus['target_low']:,.0f}원" if kr_consensus.get("target_low") else "-"
         k1, k2, k3 = st.columns(3)
         with k1:
-            st.markdown(f"<div class='stat-tile'><div class='stat-tile-lbl'>증권사 평균 목표주가</div><div class='stat-tile-val'>{f'{kr_t_mean:,.0f}원' if kr_t_mean else '집계 대기'}</div><div class='stat-tile-sub'>{f'현재가 대비 {(kr_t_mean / market_data[\"price\"] - 1) * 100:+.1f}%' if kr_t_mean else '-'}</div></div>", unsafe_allow_html=True)
+            st.markdown(f"<div class='stat-tile'><div class='stat-tile-lbl'>증권사 평균 목표주가</div><div class='stat-tile-val'>{t_mean_str}</div><div class='stat-tile-sub'>{t_upside_str}</div></div>", unsafe_allow_html=True)
         with k2:
             st.markdown(f"<div class='stat-tile'><div class='stat-tile-lbl'>컨센서스 투자의견</div><div class='stat-tile-val'>{kr_consensus.get('recomm_label') or '매수 우위'}</div><div class='stat-tile-sub'>참여 {kr_consensus.get('analyst_cnt') or 0}건</div></div>", unsafe_allow_html=True)
         with k3:
-            st.markdown(f"<div class='stat-tile'><div class='stat-tile-lbl'>목표주가 상단 / 하단</div><div class='stat-tile-val'>{f'{kr_consensus[\"target_high\"]:,.0f}원' if kr_consensus.get('target_high') else '-'}</div><div class='stat-tile-sub'>{f'하단 {kr_consensus[\"target_low\"]:,.0f}원' if kr_consensus.get('target_low') else '-'}</div></div>", unsafe_allow_html=True)
+            st.markdown(f"<div class='stat-tile'><div class='stat-tile-lbl'>목표주가 상단 / 하단</div><div class='stat-tile-val'>{t_hi_str}</div><div class='stat-tile-sub'>{t_lo_str}</div></div>", unsafe_allow_html=True)
         st.write("")
         if kr_consensus.get("reports"):
             c_bar, c_tbl = st.columns([1.0, 1.55])
@@ -1600,11 +1658,13 @@ with tab4:
     st.markdown('<div class="sub-card"><strong style="font-size:1.05rem;">📐 거시(Macro) · 미시(Micro) 핵심 지표</strong></div>', unsafe_allow_html=True)
     if market_data["is_kr"]:
         st.markdown(format_kis_metric_box(kis_price, kis_err), unsafe_allow_html=True)
+    fper_disp = f"{fwd_per_val:.2f}배" if fwd_per_val else "-"
+    pbr_disp = f"{pbr_val:.2f}배" if pbr_val else "-"
     m1, m2, m3, m4 = st.columns(4)
     with m1:
-        st.markdown(f"<div class='stat-tile'><div class='stat-tile-lbl'>12M 선행 PER</div><div class='stat-tile-val'>{f'{fwd_per_val:.2f}배' if fwd_per_val else '-'}</div><div class='stat-tile-sub'>출처: {fwd_per_src}</div></div>", unsafe_allow_html=True)
+        st.markdown(f"<div class='stat-tile'><div class='stat-tile-lbl'>12M 선행 PER</div><div class='stat-tile-val'>{fper_disp}</div><div class='stat-tile-sub'>출처: {fwd_per_src}</div></div>", unsafe_allow_html=True)
     with m2:
-        st.markdown(f"<div class='stat-tile'><div class='stat-tile-lbl'>PBR</div><div class='stat-tile-val'>{f'{pbr_val:.2f}배' if pbr_val else '-'}</div><div class='stat-tile-sub'>출처: {pbr_src}</div></div>", unsafe_allow_html=True)
+        st.markdown(f"<div class='stat-tile'><div class='stat-tile-lbl'>PBR</div><div class='stat-tile-val'>{pbr_disp}</div><div class='stat-tile-sub'>출처: {pbr_src}</div></div>", unsafe_allow_html=True)
     with m3:
         st.markdown(f"<div class='stat-tile'><div class='stat-tile-lbl'>Z-Score (20일)</div><div class='stat-tile-val'>{tech['z_score']:+.2f}σ</div><div class='stat-tile-sub'>20일 평균 대비 표준편차</div></div>", unsafe_allow_html=True)
     with m4:
