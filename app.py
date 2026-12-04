@@ -244,6 +244,13 @@ STOCK_NAME_MAP = {
     "nvdl": "NVDL",
 }
 
+FOREIGN_IB_KEYWORDS = (
+    "모건스탠리", "morgan stanley", "골드만삭스", "goldman", "jp모건", "jpmorgan", "jp morgan",
+    "씨티", "citi", "citigroup", "ubs", "노무라", "nomura", "clsa", "맥쿼리", "macquarie",
+    "bofa", "뱅크오브아메리카", "메릴린치", "merrill", "바클레이즈", "barclays", "hsbc",
+    "도이치", "deutsche", "제프리스", "jefferies", "다이와", "daiwa", "미즈호", "mizuho",
+)
+
 SECTOR_ETFS = {
     "XLK": "미국 테크(XLK)",
     "XLF": "미국 금융(XLF)",
@@ -258,6 +265,11 @@ REGION_ETFS = {
     "EWJ": "일본(EWJ)",
     "EZU": "유로존(EZU)",
 }
+
+
+def _is_foreign_ib_name(name: str) -> bool:
+    low = (name or "").lower()
+    return any(k in low for k in FOREIGN_IB_KEYWORDS)
 
 
 def _extract_close_series(df: pd.DataFrame, sym: str) -> pd.Series:
@@ -568,12 +580,12 @@ def _infer_opinion_from_text(txt: str) -> str:
 
 def _extract_target_price_from_text(txt: str) -> float | None:
     s = txt or ""
-    m_won = re.search(r"(?:목표\s*주가|목표가|tp|target)\s*[:\-]?\s*([0-9]{2,3}(?:,[0-9]{3})+)\s*원?", s, flags=re.IGNORECASE)
+    m_won = re.search(r"(?:목표\s*주가|목표가|목표치|tp|target)\s*[:\-]?\s*([0-9]{2,3}(?:,[0-9]{3})+)\s*원?", s, flags=re.IGNORECASE)
     if m_won:
         val = _safe_float(m_won.group(1))
         if val and val >= 1000:
             return val
-    m_man = re.search(r"(?:목표\s*주가|목표가|tp|target)\s*[:\-]?\s*([0-9]+(?:\.[0-9]+)?)\s*만\s*원?", s, flags=re.IGNORECASE)
+    m_man = re.search(r"(?:목표\s*주가|목표가|목표치|tp|target)\s*[:\-]?\s*([0-9]+(?:\.[0-9]+)?)\s*만\s*원?", s, flags=re.IGNORECASE)
     if m_man:
         val = _safe_float(m_man.group(1))
         if val:
@@ -1421,15 +1433,62 @@ def fetch_finnhub_price_target(ticker: str, finnhub_key: str) -> dict:
     return {}
 
 
+def extract_foreign_ib_from_kis_and_naver(kis_opinions: list | None, naver_fund: dict | None) -> list[dict]:
+    out = []
+    seen = set()
+    if isinstance(kis_opinions, list):
+        for item in kis_opinions:
+            if not isinstance(item, dict):
+                continue
+            firm = str(item.get("mbcr_name") or "").strip()
+            if firm and _is_foreign_ib_name(firm):
+                opn = str(item.get("invt_opnn") or item.get("invt_opnn_cls_code") or "매수").strip()
+                tgt = _safe_float(item.get("hts_goal_prc"))
+                dt = str(item.get("stck_bsop_date") or "-").strip()
+                key = f"{firm}_{dt}_{tgt}"
+                if key not in seen:
+                    seen.add(key)
+                    tp_txt = f" · 목표가 {int(tgt):,}원" if tgt else ""
+                    out.append({
+                        "매체/기관": firm,
+                        "내용 요약": f"[{firm}] 투자의견 {opn}{tp_txt}",
+                        "원문": "-",
+                        "시점": dt,
+                        "_target": tgt,
+                        "_opinion": opn,
+                    })
+    for r in (naver_fund or {}).get("kr_reports") or []:
+        firm = str(r.get("증권사") or "").strip()
+        if firm and _is_foreign_ib_name(firm):
+            opn = str(r.get("투자의견") or "매수").strip()
+            tgt = _safe_float(r.get("목표주가"))
+            dt = str(r.get("발행일") or "-").strip()
+            title = str(r.get("리포트 제목") or "").strip()
+            key = f"{firm}_{dt}_{title[:20]}"
+            if key not in seen:
+                seen.add(key)
+                out.append({
+                    "매체/기관": firm,
+                    "내용 요약": title or f"[{firm}] 투자의견 {opn}",
+                    "원문": "-",
+                    "시점": dt,
+                    "_target": tgt,
+                    "_opinion": opn,
+                })
+    return out
+
+
 def parse_global_ib_consensus_from_reports(reports: list[dict], curr_price: float) -> dict:
     targets = []
     op_scores = []
     for r in reports or []:
+        preset_tp = _safe_float(r.get("_target"))
         txt = f"{r.get('내용 요약', '')} {r.get('원문', '')}"
-        tp = _extract_target_price_from_text(txt)
+
+        tp = preset_tp if preset_tp else _extract_target_price_from_text(txt)
         if tp is None:
             m_arrow = re.search(
-                r"(?:목표가|목표주가|TP|target)\s*[^0-9]{0,12}[0-9,.]+\s*(?:원|만원)?\s*(?:→|->|~|-)\s*([0-9]+(?:\.[0-9]+)?)\s*(만\s*원|원)?",
+                r"(?:목표가|목표주가|목표치|TP|target)\s*[^0-9]{0,14}[0-9,.]+\s*(?:원|만원)?\s*(?:→|->|~|-)\s*([0-9]+(?:\.[0-9]+)?)\s*(만\s*원|원)?",
                 txt,
                 flags=re.IGNORECASE,
             )
@@ -1437,15 +1496,22 @@ def parse_global_ib_consensus_from_reports(reports: list[dict], curr_price: floa
                 v = _safe_float(m_arrow.group(1))
                 if v:
                     tp = v * 10000.0 if (m_arrow.group(2) and "만" in m_arrow.group(2)) else v
-        if tp and curr_price > 0 and (curr_price * 0.3 <= tp <= curr_price * 3.5):
+        if tp is None:
+            m_man2 = re.search(r"(?:목표가|목표주가|목표치|TP)\s*[:\-]?\s*([0-9]+(?:\.[0-9]+)?)\s*만", txt, flags=re.IGNORECASE)
+            if m_man2:
+                v = _safe_float(m_man2.group(1))
+                if v:
+                    tp = v * 10000.0
+
+        if tp and curr_price > 0 and (curr_price * 0.35 <= tp <= curr_price * 3.5):
             targets.append(float(tp))
 
-        low = txt.lower()
-        if any(k in low for k in ["비중확대", "매수", "상향", "overweight", "buy", "outperform", "upgrade"]):
+        op_txt = f"{r.get('_opinion', '')} {txt}".lower()
+        if any(k in op_txt for k in ["비중확대", "매수", "상향", "overweight", "buy", "outperform", "upgrade", "top pick"]):
             op_scores.append(4.2)
-        elif any(k in low for k in ["비중축소", "매도", "하향", "underweight", "sell", "underperform", "downgrade"]):
+        elif any(k in op_txt for k in ["비중축소", "매도", "하향", "underweight", "sell", "underperform", "downgrade", "reduce"]):
             op_scores.append(2.0)
-        elif any(k in low for k in ["중립", "보유", "neutral", "hold", "equal-weight"]):
+        elif any(k in op_txt for k in ["중립", "보유", "neutral", "hold", "equal-weight", "market perform"]):
             op_scores.append(3.0)
 
     mean_tp = float(np.mean(targets)) if targets else None
@@ -1468,20 +1534,16 @@ def parse_global_ib_consensus_from_reports(reports: list[dict], curr_price: floa
 @st.cache_data(ttl=900)
 def fetch_global_ib_reports(ticker: str, display_name: str, is_kr: bool) -> list[dict]:
     if is_kr:
-        q = f'"{display_name}" (Morgan Stanley OR Goldman Sachs OR JPMorgan OR Citi OR UBS OR Nomura OR CLSA OR BofA OR Macquarie OR 목표가 OR 투자의견) when:14d'
-        items = fetch_google_news_rss_items(q, lang="ko", limit=8, max_age_days=14)
-        en_items = fetch_google_news_rss_items(
-            f'"{display_name}" (Morgan Stanley OR Goldman Sachs OR JPMorgan OR Citi OR UBS OR Nomura OR CLSA) target price rating when:21d',
-            lang="en",
-            limit=6,
-            max_age_days=21,
-        )
+        q_ko = f'"{display_name}" (모건스탠리 OR 골드만삭스 OR JP모건 OR 씨티 OR UBS OR 노무라 OR CLSA OR 맥쿼리 OR BofA) when:30d'
+        q_en = f'"{display_name}" (Morgan Stanley OR Goldman Sachs OR JPMorgan OR Citi OR UBS OR Nomura OR CLSA OR Macquarie) when:30d'
+        items = fetch_google_news_rss_items(q_ko, lang="ko", limit=10, max_age_days=30)
+        en_items = fetch_google_news_rss_items(q_en, lang="en", limit=8, max_age_days=30)
         combined = items + en_items
         if display_name:
             combined = [it for it in combined if display_name.lower() in (it.get("title") or "").lower()]
     else:
-        q_en = f'{ticker} (Morgan Stanley OR Goldman Sachs OR JPMorgan OR Citi OR UBS OR Bank of America OR Barclays OR Jefferies OR Wedbush OR Bernstein) (price target OR rating OR upgrade OR downgrade) when:14d'
-        combined = fetch_google_news_rss_items(q_en, lang="en", limit=10, max_age_days=14)
+        q_en = f'{ticker} (Morgan Stanley OR Goldman Sachs OR JPMorgan OR Citi OR UBS OR Bank of America OR Barclays OR Jefferies OR Wedbush OR Bernstein) (price target OR rating OR upgrade OR downgrade) when:21d'
+        combined = fetch_google_news_rss_items(q_en, lang="en", limit=10, max_age_days=21)
 
     seen, out = set(), []
     for it in sorted(combined, key=lambda x: x.get("pub_ts", 0), reverse=True):
@@ -1496,7 +1558,7 @@ def fetch_global_ib_reports(ticker: str, display_name: str, is_kr: bool) -> list
                 "원문": clean_t if it.get("is_foreign") else "-",
                 "시점": it.get("pub_date") or "-",
             })
-        if len(out) >= 7:
+        if len(out) >= 8:
             break
     return out
 
@@ -2718,7 +2780,8 @@ with tab2:
         )
 
 with tab3:
-    global_ib_list = market_data.get("global_ib_reports") or []
+    kis_foreign_ibs = extract_foreign_ib_from_kis_and_naver(kis_opinions, naver_fund) if market_data["is_kr"] else []
+    global_ib_list = kis_foreign_ibs + (market_data.get("global_ib_reports") or [])
     ib_parsed = parse_global_ib_consensus_from_reports(global_ib_list, market_data["price"])
 
     yf_t_mean = market_data.get("target_mean") or ib_parsed.get("target_mean")
@@ -2805,7 +2868,9 @@ with tab3:
             )
         if global_ib_list:
             st.write("")
-            st.dataframe(pd.DataFrame(global_ib_list), width="stretch", hide_index=True)
+            df_gib = pd.DataFrame(global_ib_list)
+            show_cols = [c for c in ["매체/기관", "내용 요약", "원문", "시점"] if c in df_gib.columns]
+            st.dataframe(df_gib[show_cols], width="stretch", hide_index=True)
 
     else:
         st.markdown(
@@ -2844,7 +2909,9 @@ with tab3:
             st.plotly_chart(build_ib_recs_chart(fh_recs), width="stretch", key="tab3_ib_bar")
         if global_ib_list:
             st.markdown("**📑 최근 해외 IB · 증권사 목표가 · 투자의견 변경 동향**")
-            st.dataframe(pd.DataFrame(global_ib_list), width="stretch", hide_index=True)
+            df_gib = pd.DataFrame(global_ib_list)
+            show_cols = [c for c in ["매체/기관", "내용 요약", "원문", "시점"] if c in df_gib.columns]
+            st.dataframe(df_gib[show_cols], width="stretch", hide_index=True)
 
 with tab4:
     st.markdown('<div class="sub-card"><strong style="font-size:1.05rem;">📐 거시(Macro) · 미시(Micro) 핵심 지표</strong></div>', unsafe_allow_html=True)
