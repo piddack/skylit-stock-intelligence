@@ -39,7 +39,7 @@ html, body, [class*="css"] { font-family: 'Inter', -apple-system, BlinkMacSystem
 .price-row { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px; margin: 10px 0 6px 0; }
 .price-main-group { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
 .price-big { font-size: 2.35rem; font-weight: 800; color: #0f172a; font-family: 'JetBrains Mono', monospace; letter-spacing: -0.03em; line-height: 1.05; }
-.ext-price-box { background: #f8fafc; border: 1px solid #cbd5e1; border-radius: 12px; padding: 9px 13px; text-align: right; line-height: 1.32; min-width: 156px; }
+.ext-price-box { background: #f8fafc; border: 1px solid #cbd5e1; border-radius: 12px; padding: 9px 13px; text-align: right; line-height: 1.32; min-width: 168px; }
 .ext-price-lbl { font-size: 0.74rem; font-weight: 700; color: #475569; letter-spacing: 0.01em; display: flex; align-items: center; justify-content: flex-end; gap: 5px; }
 .ext-price-val { font-size: 1.05rem; font-weight: 800; color: #0f172a; font-family: 'JetBrains Mono', monospace; margin-top: 2px; }
 .ext-price-sub { font-size: 0.72rem; font-weight: 600; color: #64748b; font-family: 'JetBrains Mono', monospace; margin-top: 1px; }
@@ -85,16 +85,16 @@ def now_kst() -> datetime:
 
 def is_kr_market_closed(kst_dt: datetime, naver_fund: dict | None = None) -> bool:
     """한국 정규장(평일 09:00 ~ 15:30 KST) 마감 여부 판별"""
-    if naver_fund:
-        st_txt = str(naver_fund.get("market_status") or "").upper()
-        if st_txt in ("CLOSE", "CLOSED", "END"):
-            return True
-        if st_txt in ("OPEN", "TRADING", "IN_MARKET"):
-            return False
     if kst_dt.weekday() >= 5:
         return True
     mins = kst_dt.hour * 60 + kst_dt.minute
-    return mins < 540 or mins >= 930
+    if mins < 540 or mins >= 930:
+        return True
+    if naver_fund:
+        st_txt = str(naver_fund.get("market_status") or "").upper()
+        if any(k in st_txt for k in ("CLOSE", "END", "AFTER")):
+            return True
+    return False
 
 
 def get_secret_or_env(key_name: str) -> str:
@@ -552,6 +552,48 @@ def _parse_naver_pc_fundamentals(code: str) -> dict:
     return out
 
 
+def _fetch_naver_frgn_daily_html(code: str) -> tuple[float | None, str, str]:
+    """네이버 금융 투자자별 매매동향(item/frgn.naver) HTML 테이블에서 최신 일별 외국인 순매수량·날짜·장중집계시간 파싱"""
+    try:
+        url = f"https://finance.naver.com/item/frgn.naver?code={code}"
+        resp = requests.get(
+            url,
+            headers={
+                "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36",
+                "Referer": f"https://finance.naver.com/item/main.naver?code={code}",
+            },
+            timeout=4.0,
+        )
+        if resp.status_code != 200:
+            return None, "", ""
+        html = resp.content.decode("euc-kr", errors="replace")
+
+        # 장중 잠정 집계 기준 시각 문구 추출 (예: "장중 잠정집계 14:30 기준")
+        time_note = ""
+        m_t = re.search(r"(\d{1,2}:\d{2})\s*기준", html)
+        if m_t:
+            time_note = m_t.group(1)
+
+        # 일별 거래 테이블 행 추출: 날짜(YYYY.MM.DD), 종가, 전일비, 등락률, 거래량, 기관 순매매량, 외국인 순매매량
+        row_matches = re.findall(
+            r"<tr[^>]*>\s*<td[^>]*class=[\"']tc[\"'][^>]*>\s*<span[^>]*>(\d{4}\.\d{2}\.\d{2})</span>\s*</td>"
+            r"(.*?)</tr>",
+            html,
+            flags=re.DOTALL | re.IGNORECASE,
+        )
+        for dt_str, row_inner in row_matches:
+            tds = re.findall(r"<td[^>]*>(.*?)</td>", row_inner, flags=re.DOTALL | re.IGNORECASE)
+            if len(tds) >= 6:
+                frgn_txt = re.sub(r"<[^>]+>", "", tds[5]).strip()
+                frgn_val = _safe_signed_float(frgn_txt)
+                ymd = re.sub(r"[^0-9]", "", dt_str)
+                if frgn_val is not None and len(ymd) == 8:
+                    return frgn_val, ymd, time_note
+    except Exception:
+        pass
+    return None, "", ""
+
+
 def _extract_naver_consensus(ji: dict) -> dict:
     out = {
         "kr_target_mean": None, "kr_target_high": None, "kr_target_low": None,
@@ -591,7 +633,7 @@ def _extract_naver_consensus(ji: dict) -> dict:
     return out
 
 
-@st.cache_data(ttl=45)
+@st.cache_data(ttl=30)
 def fetch_naver_kr_fundamentals(code: str) -> dict:
     out = {}
     headers = {
@@ -637,7 +679,6 @@ def fetch_naver_kr_fundamentals(code: str) -> dict:
             out["high_52w"] = _safe_float(kv.get("highpriceof52weeks") or kv.get("highPriceOf52Weeks") or kv.get("52주 최고"))
             out["low_52w"] = _safe_float(kv.get("lowpriceof52weeks") or kv.get("lowPriceOf52Weeks") or kv.get("52주 최저"))
 
-            # 네이버 일별 매매동향(외국인 순매수 수량만 정확히 추출, 보유비율 필드 제외)
             deal_trends = ji.get("dealTrendInfos") or []
             if isinstance(deal_trends, list) and deal_trends:
                 latest_dt = deal_trends[0]
@@ -649,31 +690,21 @@ def fetch_naver_kr_fundamentals(code: str) -> dict:
                     b_date = re.sub(r"[^0-9]", "", str(latest_dt.get("bizdate") or ""))
                     if f_qty is not None:
                         out["naver_frgn_net"] = f_qty
-                        out["naver_frgn_date"] = b_date
+                        out["naver_frgn_date"] = b_date[:8]
 
             out.update(_extract_naver_consensus(ji))
     except Exception:
         pass
 
-    # 네이버 모바일 investor/trend 엔드포인트에서 장중 잠정/당일 수급 보강
-    if out.get("naver_frgn_net") is None:
-        try:
-            r_tr = requests.get(
-                f"https://m.stock.naver.com/api/stock/{code}/investor/trend?pageSize=3&page=1",
-                headers=headers,
-                timeout=3.0,
-            )
-            if r_tr.status_code == 200:
-                tr_data = r_tr.json()
-                rows = tr_data if isinstance(tr_data, list) else (tr_data.get("items") or tr_data.get("dealTrendInfos") or [])
-                if rows and isinstance(rows[0], dict):
-                    f_qty = _safe_signed_float(rows[0].get("foreignerPureBuyQuant") or rows[0].get("frgnPureBuyQuant"))
-                    b_date = re.sub(r"[^0-9]", "", str(rows[0].get("bizdate") or ""))
-                    if f_qty is not None:
-                        out["naver_frgn_net"] = f_qty
-                        out["naver_frgn_date"] = b_date
-        except Exception:
-            pass
+    # 네이버 PC 투자자별 매매동향(frgn.naver)에서 가장 정확한 최신 일별/잠정 외국인 순매수량 보강
+    html_qty, html_ymd, html_time = _fetch_naver_frgn_daily_html(code)
+    if html_qty is not None:
+        cur_ymd = out.get("naver_frgn_date") or ""
+        if not cur_ymd or html_ymd >= cur_ymd:
+            out["naver_frgn_net"] = html_qty
+            out["naver_frgn_date"] = html_ymd
+        if html_time:
+            out["naver_frgn_time"] = html_time
 
     if out.get("per") is None or out.get("pbr") is None or out.get("est_per") is None:
         for k, v in _parse_naver_pc_fundamentals(code).items():
@@ -694,78 +725,81 @@ def build_kr_foreign_box_html(
     curr_price: float,
     kst_dt: datetime,
 ) -> str:
-    """장중(잠정치)과 장마감(당일 확정치)을 날짜 검증으로 정확히 분리해 외국인 순매매 표시"""
+    """
+    - 장중(09:00~15:30): KRX 장중 잠정 집계(09:30, 11:30, 13:30, 14:30) 네이버/KIS 오늘 데이터 우선 표시
+    - 장마감(15:30 이후): KIS inquire-price 추정 잠정치는 절대 사용 금지, 오직 확정 일별 매매동향만 사용
+    """
     closed = is_kr_market_closed(kst_dt, naver_fund)
     today_ymd = kst_dt.strftime("%Y%m%d")
-
-    status_badge = (
-        '<span class="closed-badge">장마감</span>'
-        if closed
-        else '<span class="live-dot-badge">● 장중 잠정</span>'
-    )
-    title_txt = "외국인 순매매" if closed else "실시간 외국인 순매매"
-
-    # 각 소스별 수치 수집
-    kis_intraday_qty = _safe_signed_float(kis_price.get("frgn_ntby_qty")) if isinstance(kis_price, dict) else None
+    today_mmdd = kst_dt.strftime("%m/%d")
 
     kis_daily_qty, kis_daily_ymd = None, ""
     if isinstance(kis_flow, list) and kis_flow and isinstance(kis_flow[0], dict):
         kis_daily_qty = _safe_signed_float(kis_flow[0].get("frgn_ntby_qty"))
         kis_daily_ymd = _normalize_ymd(kis_flow[0].get("stck_bsop_date"))
 
-    naver_qty, naver_ymd = None, ""
+    naver_qty, naver_ymd, naver_time = None, "", ""
     if isinstance(naver_fund, dict):
         naver_qty = _safe_signed_float(naver_fund.get("naver_frgn_net"))
         naver_ymd = _normalize_ymd(naver_fund.get("naver_frgn_date"))
+        naver_time = str(naver_fund.get("naver_frgn_time") or "").strip()
+
+    kis_intraday_qty = _safe_signed_float(kis_price.get("frgn_ntby_qty")) if isinstance(kis_price, dict) else None
 
     frgn_qty = None
     src_note = ""
+    is_confirmed_final = False
 
     if not closed:
         # [장중 09:00 ~ 15:30]
-        # 1순위: KIS 현재가 API 장중 외국인 순매매 잠정치 (어제 날짜인 kis_flow[0] 절대 사용 안 함)
-        if kis_intraday_qty is not None and abs(kis_intraday_qty) > 0:
-            frgn_qty = kis_intraday_qty
-            src_note = "KIS 장중잠정"
-        # 2순위: 네이버 금융 오늘 날짜 잠정치
-        elif naver_qty is not None and naver_ymd == today_ymd:
+        # 1순위: 네이버 금융(KRX 공식 잠정집계 09:30/11:30/13:30/14:30 반영) 오늘 날짜 데이터
+        if naver_qty is not None and naver_ymd == today_ymd:
             frgn_qty = naver_qty
-            src_note = "NAVER 장중잠정"
-        # 3순위: KIS 일별 데이터에 이미 오늘 날짜가 찍힌 경우
+            t_lbl = f" {naver_time}집계" if naver_time else ""
+            src_note = f"KRX 잠정{t_lbl}"
+        # 2순위: KIS 일별 투자자 동향에 오늘 날짜 잠정치가 올라온 경우
         elif kis_daily_qty is not None and kis_daily_ymd == today_ymd:
             frgn_qty = kis_daily_qty
             src_note = "KIS 잠정"
-        elif kis_intraday_qty == 0:
-            frgn_qty = 0.0
-            src_note = "KIS 집계중"
-    else:
-        # [장마감 후]
-        # 1순위: 오늘 날짜 확정치 (KIS 일별 투자자)
-        if kis_daily_qty is not None and kis_daily_ymd == today_ymd:
-            frgn_qty = kis_daily_qty
-            src_note = "KIS 확정"
-        # 2순위: 오늘 날짜 확정치 (네이버 일별 매매동향)
-        elif naver_qty is not None and naver_ymd == today_ymd:
-            frgn_qty = naver_qty
-            src_note = "NAVER 확정"
-        # 3순위: 15:30 직후 KRX 확정 전에는 KIS 장중 최종 잠정치 유지
+        # 3순위: KIS 현재가 API 추정 잠정치
         elif kis_intraday_qty is not None and abs(kis_intraday_qty) > 0:
             frgn_qty = kis_intraday_qty
-            src_note = "KIS 최종잠정"
-        # 4순위: 휴일/주말인 경우 가장 최근 영업일 확정치 + 날짜 표시
-        elif kis_daily_qty is not None:
-            frgn_qty = kis_daily_qty
-            dt_disp = f"{kis_daily_ymd[4:6]}/{kis_daily_ymd[6:8]}" if len(kis_daily_ymd) == 8 else "직전일"
-            src_note = f"KIS {dt_disp}확정"
-        elif naver_qty is not None:
+            src_note = "KIS 실시간추정"
+    else:
+        # [장마감 후] — KIS inquire-price 추정치(kis_intraday_qty)는 부정확하므로 절대 미사용
+        # 1순위: 네이버 금융 일별 매매동향 오늘 날짜 확정치
+        if naver_qty is not None and naver_ymd == today_ymd:
             frgn_qty = naver_qty
-            dt_disp = f"{naver_ymd[4:6]}/{naver_ymd[6:8]}" if len(naver_ymd) == 8 else "직전일"
-            src_note = f"NAVER {dt_disp}확정"
+            src_note = f"{today_mmdd} 확정 · NAVER"
+            is_confirmed_final = True
+        # 2순위: KIS 일별 투자자 동향 오늘 날짜 확정치
+        elif kis_daily_qty is not None and kis_daily_ymd == today_ymd:
+            frgn_qty = kis_daily_qty
+            src_note = f"{today_mmdd} 확정 · KIS"
+            is_confirmed_final = True
+        # 3순위: 주말/공휴일 또는 장마감 직후 확정 반영 전 → 가장 최근 영업일 확정치 + 날짜 명시
+        elif naver_qty is not None and len(naver_ymd) == 8:
+            frgn_qty = naver_qty
+            dt_disp = f"{naver_ymd[4:6]}/{naver_ymd[6:8]}"
+            src_note = f"{dt_disp} 확정 · NAVER"
+            is_confirmed_final = True
+        elif kis_daily_qty is not None and len(kis_daily_ymd) == 8:
+            frgn_qty = kis_daily_qty
+            dt_disp = f"{kis_daily_ymd[4:6]}/{kis_daily_ymd[6:8]}"
+            src_note = f"{dt_disp} 확정 · KIS"
+            is_confirmed_final = True
+
+    if closed:
+        status_badge = '<span class="closed-badge">장마감 확정</span>' if is_confirmed_final else '<span class="closed-badge">장마감</span>'
+        title_txt = "외국인 순매매"
+    else:
+        status_badge = '<span class="live-dot-badge">● 장중 잠정</span>'
+        title_txt = "외국인 순매매"
 
     if frgn_qty is not None:
         qty_int = int(round(frgn_qty))
         val_cls = "frgn-buy" if qty_int > 0 else ("frgn-sell" if qty_int < 0 else "")
-        side_lbl = "순매수" if qty_int > 0 else ("순매도" if qty_int < 0 else "집계대기/보합")
+        side_lbl = "순매수" if qty_int > 0 else ("순매도" if qty_int < 0 else "보합")
         est_amt_eok = (qty_int * curr_price) / 1e8 if curr_price > 0 else 0.0
         if abs(est_amt_eok) >= 1:
             amt_str = f"약 {est_amt_eok:+,.0f}억 · {side_lbl} ({src_note})"
@@ -775,7 +809,7 @@ def build_kr_foreign_box_html(
         sub_html = f'<div class="ext-price-sub">{amt_str}</div>'
     else:
         val_html = '<div class="ext-price-val" style="color:#64748b;">집계 대기</div>'
-        sub_html = '<div class="ext-price-sub">장중 잠정집계(09:30~) 대기</div>'
+        sub_html = '<div class="ext-price-sub">09:30 첫 장중잠정 집계 전</div>'
 
     return (
         f'<div class="ext-price-box">'
@@ -1610,7 +1644,7 @@ def collect_and_analyze_news(ticker: str, is_kr: bool, display_name: str, finnhu
     }
 
 
-@st.cache_data(ttl=120)
+@st.cache_data(ttl=90)
 def fetch_real_market_data(ticker: str, display_query: str, finnhub_key: str = ""):
     is_kr = ticker.endswith((".KS", ".KQ"))
     code = ticker.split(".")[0] if is_kr else ""
