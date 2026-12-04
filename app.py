@@ -582,6 +582,71 @@ def fetch_naver_kr_history(code: str, count: int = 160) -> pd.DataFrame:
         return pd.DataFrame()
 
 
+@st.cache_data(ttl=120)
+def fetch_kospi200_futures() -> dict | None:
+    headers = {
+        "User-Agent": "Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Mobile Safari/537.36",
+        "Referer": "https://m.stock.naver.com/",
+    }
+    endpoints = [
+        "https://m.stock.naver.com/api/index/FUT/basic",
+        "https://m.stock.naver.com/api/index/K200F/basic",
+        "https://m.stock.naver.com/api/futures/kospi200/basic",
+    ]
+    for url in endpoints:
+        try:
+            resp = requests.get(url, headers=headers, timeout=3.0)
+            if resp.status_code != 200:
+                continue
+            data = resp.json()
+            if not isinstance(data, dict):
+                continue
+            val = _safe_float(data.get("closePrice") or data.get("nowVal") or data.get("currentPrice"))
+            chg = _safe_signed_float(data.get("compareToPreviousClosePrice") or data.get("changeVal"))
+            pct = _safe_signed_float(data.get("fluctuationsRatio") or data.get("changeRate"))
+            if val is not None:
+                if chg is None:
+                    chg = 0.0
+                if pct is None:
+                    prev = val - chg
+                    pct = (chg / prev * 100.0) if prev > 0 else 0.0
+                return {"val": val, "chg": chg, "pct": pct}
+        except Exception:
+            continue
+
+    try:
+        ac_resp = requests.get(
+            f"https://ac.stock.naver.com/ac?q={quote('코스피200 선물')}&target=stock",
+            headers={"User-Agent": "Mozilla/5.0"},
+            timeout=3.0,
+        )
+        if ac_resp.status_code == 200:
+            items = (ac_resp.json() or {}).get("items") or []
+            for it in items:
+                code = str(it.get("code") or "").strip()
+                if code:
+                    r_b = requests.get(
+                        f"https://m.stock.naver.com/api/stock/{quote(code)}/basic",
+                        headers=headers,
+                        timeout=3.0,
+                    )
+                    if r_b.status_code == 200:
+                        jb = r_b.json()
+                        val = _safe_float(jb.get("closePrice"))
+                        chg = _safe_signed_float(jb.get("compareToPreviousClosePrice"))
+                        pct = _safe_signed_float(jb.get("fluctuationsRatio"))
+                        if val is not None:
+                            return {
+                                "val": val,
+                                "chg": chg if chg is not None else 0.0,
+                                "pct": pct if pct is not None else 0.0,
+                            }
+    except Exception:
+        pass
+
+    return None
+
+
 def _opinion_label_from_score(score: float | None) -> str:
     if score is None or not _is_valid_num(score):
         return "매수 우위"
@@ -2543,19 +2608,27 @@ kst_now = kst_now_dt.strftime("%Y-%m-%d %H:%M:%S (KST)")
 
 with st.spinner("실시간 시세·수급·국내외 증권사 및 해외 IB 컨센서스 불러오는 중..."):
     vix_bonds = fetch_vix_bonds_and_fx()
+    k200_fut = fetch_kospi200_futures()
     nq_d = vix_bonds.get("NQ") if vix_bonds else None
+
     if nq_d:
         nq_cls = "nq-pill-pos" if nq_d["chg"] >= 0 else "nq-pill-neg"
         nq_badge_html = f'<span class="{nq_cls}">NQ=F {nq_d["val"]:,.2f} ({nq_d["pct"]:+.2f}%)</span>'
     else:
         nq_badge_html = '<span class="meta-pill">NQ=F -</span>'
 
+    if k200_fut:
+        k200_cls = "nq-pill-pos" if k200_fut["chg"] >= 0 else "nq-pill-neg"
+        k200_badge_html = f'<span class="{k200_cls}">K200선물 {k200_fut["val"]:,.2f} ({k200_fut["pct"]:+.2f}%)</span>'
+    else:
+        k200_badge_html = '<span class="meta-pill">K200선물 -</span>'
+
     st.markdown(
         f'<div class="top-nav"><div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">'
         f'<span class="brand-title">Skylit Stock Intelligence</span>'
         f'<span class="live-pill">KIS · FINNHUB · NAVER · QUANT</span>'
         f'<span style="font-size:0.78rem; color:#94a3b8;">국내외 전 종목(우선주·ETF 포함) · 실시간 수급 · 국내외 컨센서스</span></div>'
-        f'<div class="meta-group">{nq_badge_html}<div class="meta-pill">기준: {kst_now}</div></div></div>',
+        f'<div class="meta-group">{nq_badge_html}{k200_badge_html}<div class="meta-pill">기준: {kst_now}</div></div></div>',
         unsafe_allow_html=True,
     )
 
@@ -2577,6 +2650,7 @@ with st.spinner("실시간 시세·수급·국내외 증권사 및 해외 IB 컨
         fetch_real_market_data.clear()
         fetch_naver_kr_history.clear()
         fetch_naver_kr_fundamentals.clear()
+        fetch_kospi200_futures.clear()
         fetch_kis_full_data.clear()
         fetch_finnhub_recommendations.clear()
         fetch_finnhub_price_target.clear()
