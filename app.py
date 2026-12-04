@@ -16,7 +16,6 @@ import yfinance as yf
 
 st.set_page_config(
     page_title="Skylit Stock Intelligence",
-    page_icon="📈",
     layout="wide",
     initial_sidebar_state="collapsed",
 )
@@ -69,6 +68,10 @@ button[data-baseweb="tab"][aria-selected="true"] { background-color: #4f46e5 !im
 .stat-tile-val { font-size: 1.25rem; font-weight: 800; color: #0f172a; font-family: 'JetBrains Mono', monospace; margin-top: 4px; }
 .stat-tile-sub { font-size: 0.78rem; color: #475569; margin-top: 4px; }
 .stat-tile-guide { font-size: 0.8rem; color: #334155; background: #ffffff; border-top: 1px dashed #cbd5e1; padding-top: 8px; margin-top: 10px; line-height: 1.5; }
+.tech-target-card { background: #ffffff; border: 1px solid #e2e8f0; border-radius: 12px; padding: 11px 12px; height: 100%; }
+.tech-target-lbl { font-size: 0.73rem; font-weight: 700; color: #64748b; }
+.tech-target-val { font-size: 1.02rem; font-weight: 800; color: #0f172a; font-family: 'JetBrains Mono', monospace; margin-top: 4px; }
+.tech-target-sub { font-size: 0.72rem; color: #475569; margin-top: 3px; }
 .news-item { background: #ffffff; border: 1px solid rgba(15, 23, 42, 0.08); border-radius: 10px; padding: 10px 12px; margin-bottom: 9px; line-height: 1.48; }
 .news-item-title { font-size: 0.89rem; font-weight: 700; color: #0f172a; }
 .news-item-orig { font-size: 0.76rem; color: #64748b; margin-top: 3px; }
@@ -498,7 +501,7 @@ def format_kis_metric_box(
         k_frgn = f"{kf['frgn_rate']:.2f}%" if kf["frgn_rate"] is not None else "-"
         return (
             f"<div class='sub-card' style='border-left:4px solid #4f46e5;'>"
-            f"<div style='font-weight:800; color:#0f172a; margin-bottom:8px;'>🏦 한국투자증권(KIS) Open API 직접 조회 지표 (inquire-price)</div>"
+            f"<div style='font-weight:800; color:#0f172a; margin-bottom:8px;'>한국투자증권(KIS) Open API 직접 조회 지표 (inquire-price)</div>"
             f"<div style='display:flex; flex-wrap:wrap; gap:16px; font-size:0.9rem; color:#1e293b; font-family:\"JetBrains Mono\", monospace;'>"
             f"<span><b>KIS PER:</b> {k_per}</span><span><b>KIS PBR:</b> {k_pbr}</span>"
             f"<span><b>KIS EPS:</b> {k_eps}</span><span><b>KIS BPS:</b> {k_bps}</span>"
@@ -514,7 +517,7 @@ def format_kis_metric_box(
     n_frgn = f"{nf['frgn_rate']:.2f}%" if _is_valid_num(nf.get("frgn_rate")) else "-"
     return (
         f"<div class='sub-card' style='border-left:4px solid #059669;'>"
-        f"<div style='font-weight:800; color:#0f172a; margin-bottom:8px;'>📊 네이버 금융(NAVER) 실시간 펀더멘털 지표 <span style='font-size:0.75rem; font-weight:600; color:#64748b;'>(KIS 응답 지연·미연결 자동 폴백)</span></div>"
+        f"<div style='font-weight:800; color:#0f172a; margin-bottom:8px;'>네이버 금융(NAVER) 실시간 펀더멘털 지표 <span style='font-size:0.75rem; font-weight:600; color:#64748b;'>(KIS 응답 지연·미연결 자동 폴백)</span></div>"
         f"<div style='display:flex; flex-wrap:wrap; gap:16px; font-size:0.9rem; color:#1e293b; font-family:\"JetBrains Mono\", monospace;'>"
         f"<span><b>PER:</b> {n_per}</span><span><b>PBR:</b> {n_pbr}</span>"
         f"<span><b>EPS:</b> {n_eps}</span><span><b>BPS:</b> {n_bps}</span>"
@@ -1029,7 +1032,7 @@ def build_kr_foreign_box_html(
         status_badge = '<span class="closed-badge">장마감 확정</span>' if is_confirmed_final else '<span class="closed-badge">장마감</span>'
         title_txt = "외국인 순매매"
     else:
-        status_badge = '<span class="live-dot-badge">● 장중 잠정</span>'
+        status_badge = '<span class="live-dot-badge">장중 잠정</span>'
         title_txt = "외국인 순매매"
 
     if frgn_qty is not None:
@@ -1451,7 +1454,7 @@ def extract_foreign_ib_from_kis_and_naver(kis_opinions: list | None, naver_fund:
                     tp_txt = f" · 목표가 {int(tgt):,}원" if tgt else ""
                     out.append({
                         "매체/기관": firm,
-                        "내용 요약": f"[{firm}] 투자의견 {opn}{tp_txt}",
+                        "해외 IB 컨센서스": f"[{firm}] 투자의견 {opn}{tp_txt}",
                         "원문": "-",
                         "시점": dt,
                         "_target": tgt,
@@ -1469,7 +1472,7 @@ def extract_foreign_ib_from_kis_and_naver(kis_opinions: list | None, naver_fund:
                 seen.add(key)
                 out.append({
                     "매체/기관": firm,
-                    "내용 요약": title or f"[{firm}] 투자의견 {opn}",
+                    "해외 IB 컨센서스": title or f"[{firm}] 투자의견 {opn}",
                     "원문": "-",
                     "시점": dt,
                     "_target": tgt,
@@ -1483,7 +1486,7 @@ def parse_global_ib_consensus_from_reports(reports: list[dict], curr_price: floa
     op_scores = []
     for r in reports or []:
         preset_tp = _safe_float(r.get("_target"))
-        txt = f"{r.get('내용 요약', '')} {r.get('원문', '')}"
+        txt = f"{r.get('해외 IB 컨센서스', r.get('내용 요약', ''))} {r.get('원문', '')}"
 
         tp = preset_tp if preset_tp else _extract_target_price_from_text(txt)
         if tp is None:
@@ -1554,7 +1557,7 @@ def fetch_global_ib_reports(ticker: str, display_name: str, is_kr: bool) -> list
             ko_t = translate_en_to_ko(clean_t) if it.get("is_foreign") else clean_t
             out.append({
                 "매체/기관": it.get("source") or "Global IB",
-                "내용 요약": ko_t,
+                "해외 IB 컨센서스": ko_t,
                 "원문": clean_t if it.get("is_foreign") else "-",
                 "시점": it.get("pub_date") or "-",
             })
@@ -2412,7 +2415,7 @@ default_kis_key = get_secret_or_env("KIS_APP_KEY")
 default_kis_secret = get_secret_or_env("KIS_APP_SECRET")
 
 with st.sidebar:
-    st.markdown("### 🔑 API 키 설정")
+    st.markdown("### API 키 설정")
     if default_finnhub or (default_kis_key and default_kis_secret):
         st.success("Secrets 키가 자동 연결되었습니다.")
     finnhub_key = st.text_input("Finnhub API Key (무료)", value=default_finnhub, type="password")
@@ -2424,8 +2427,8 @@ kst_now = kst_now_dt.strftime("%Y-%m-%d %H:%M:%S (KST)")
 
 st.markdown(
     f'<div class="top-nav"><div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">'
-    f'<span class="brand-title">📊 Skylit Stock Intelligence</span>'
-    f'<span class="live-pill">● KIS · FINNHUB · NAVER · QUANT</span>'
+    f'<span class="brand-title">Skylit Stock Intelligence</span>'
+    f'<span class="live-pill">KIS · FINNHUB · NAVER · QUANT</span>'
     f'<span style="font-size:0.78rem; color:#94a3b8;">국내외 전 종목(우선주·ETF 포함) · 실시간 외국인 수급 · 국내·해외IB 컨센서스</span></div>'
     f'<div class="meta-pill">기준: {kst_now}</div></div>',
     unsafe_allow_html=True,
@@ -2610,11 +2613,11 @@ with h_right:
     with t_col:
         st.markdown(
             f'<div class="hero-card">'
-            f'<div class="thesis-pos"><div style="font-size:0.82rem; font-weight:800; color:#15803d; margin-bottom:4px;">▲ 핵심 상승 동력 (Core Thesis)</div>'
+            f'<div class="thesis-pos"><div style="font-size:0.82rem; font-weight:800; color:#15803d; margin-bottom:4px;">핵심 상승 동력 (Core Thesis)</div>'
             f'<div style="font-size:0.86rem; color:#1e293b; line-height:1.48;">{core_thesis}</div></div>'
-            f'<div class="thesis-neg"><div style="font-size:0.82rem; font-weight:800; color:#b91c1c; margin-bottom:4px;">▼ 핵심 경계 리스크 (Key Risk)</div>'
+            f'<div class="thesis-neg"><div style="font-size:0.82rem; font-weight:800; color:#b91c1c; margin-bottom:4px;">핵심 경계 리스크 (Key Risk)</div>'
             f'<div style="font-size:0.86rem; color:#1e293b; line-height:1.48;">{key_risk}</div></div>'
-            f'<div class="conservative-box"><div style="font-size:0.8rem; font-weight:800; color:#0f172a; margin-bottom:4px;">🛡️ 보수적 매수 · 매도 요약</div>'
+            f'<div class="conservative-box"><div style="font-size:0.8rem; font-weight:800; color:#0f172a; margin-bottom:4px;">보수적 매수 · 매도 요약</div>'
             f'<div style="font-size:0.84rem; color:#1e293b; line-height:1.48;"><b>매수:</b> {cons_buy}<br><b>매도·방어:</b> {cons_sell}</div></div></div>',
             unsafe_allow_html=True,
         )
@@ -2719,7 +2722,7 @@ with tab1:
         st.dataframe(df_global, width="stretch", hide_index=True)
 
 with tab2:
-    st.markdown('<div class="sub-card"><strong style="font-size:1.05rem;">🏦 종목 수급 (외국인 · 기관 · 개인)</strong></div>', unsafe_allow_html=True)
+    st.markdown('<div class="sub-card"><strong style="font-size:1.05rem;">종목 수급 (외국인 · 기관 · 개인)</strong></div>', unsafe_allow_html=True)
     c_l, c_r = st.columns([1.15, 1.25])
     naver_trends = naver_fund.get("naver_deal_trends") or []
     with c_l:
@@ -2782,23 +2785,13 @@ with tab2:
 with tab3:
     kis_foreign_ibs = extract_foreign_ib_from_kis_and_naver(kis_opinions, naver_fund) if market_data["is_kr"] else []
     global_ib_list = kis_foreign_ibs + (market_data.get("global_ib_reports") or [])
-    ib_parsed = parse_global_ib_consensus_from_reports(global_ib_list, market_data["price"])
-
-    yf_t_mean = market_data.get("target_mean") or ib_parsed.get("target_mean")
-    yf_t_high = market_data.get("target_high") or ib_parsed.get("target_high")
-    yf_t_low = market_data.get("target_low") or ib_parsed.get("target_low")
-    raw_rec_key = str(market_data.get("rec_key") or "").upper()
-    yf_rec_key = (
-        raw_rec_key
-        if (raw_rec_key and raw_rec_key not in ("-", "NONE"))
-        else (ib_parsed.get("rec_label") or "-")
-    )
-    yf_analyst_cnt = market_data.get("analyst_count") or ib_parsed.get("count") or 0
+    for row in global_ib_list:
+        if "내용 요약" in row and "해외 IB 컨센서스" not in row:
+            row["해외 IB 컨센서스"] = row.pop("내용 요약")
 
     if market_data["is_kr"]:
         st.markdown(
-            '<div class="sub-card"><span class="tag-chip">DOMESTIC BROKERS · NAVER &amp; KIS</span>'
-            '<strong style="font-size:1.05rem;">🏛️ 국내 증권사 컨센서스 · 투자의견 및 리포트</strong></div>',
+            '<div class="sub-card"><strong style="font-size:1.05rem;">국내 증권사 컨센서스 · 투자의견 및 리포트</strong></div>',
             unsafe_allow_html=True,
         )
         kr_t_mean = kr_consensus.get("target_mean")
@@ -2835,86 +2828,23 @@ with tab3:
                 df_rep["목표주가"] = df_rep["목표주가"].map(lambda x: f"{int(x):,}원" if pd.notna(x) and x else "-")
             st.dataframe(df_rep, width="stretch", hide_index=True)
 
-        st.write("")
-        st.markdown(
-            '<div class="sub-card"><span class="tag-chip">GLOBAL IB · WALL STREET CONSENSUS</span>'
-            '<strong style="font-size:1.05rem;">🌐 해외 IB · 글로벌 증권사 컨센서스 (Morgan Stanley · Goldman Sachs · JPMorgan · Citi 등)</strong></div>',
-            unsafe_allow_html=True,
-        )
-        g_t_mean_str = f"{yf_t_mean:,.0f}원" if yf_t_mean else "글로벌 커버리지 집계 중"
-        g_t_up_str = f"현재가 대비 {(yf_t_mean / market_data['price'] - 1) * 100:+.1f}%" if yf_t_mean else "하단 글로벌 IB 리포트 동향 참고"
-        g_hi_lo = f"{yf_t_high:,.0f}원 / {yf_t_low:,.0f}원" if (yf_t_high and yf_t_low) else "-"
-        gi1, gi2, gi3 = st.columns(3)
-        with gi1:
-            st.markdown(
-                f"<div class='stat-tile'><div class='stat-tile-lbl'>해외 IB 평균 목표주가</div>"
-                f"<div class='stat-tile-val'>{g_t_mean_str}</div>"
-                f"<div class='stat-tile-sub'>{g_t_up_str}</div></div>",
-                unsafe_allow_html=True,
-            )
-        with gi2:
-            st.markdown(
-                f"<div class='stat-tile'><div class='stat-tile-lbl'>해외 기관 투자의견</div>"
-                f"<div class='stat-tile-val'>{yf_rec_key}</div>"
-                f"<div class='stat-tile-sub'>글로벌 리포트·기관 {yf_analyst_cnt}건</div></div>",
-                unsafe_allow_html=True,
-            )
-        with gi3:
-            st.markdown(
-                f"<div class='stat-tile'><div class='stat-tile-lbl'>해외 IB 목표가 상단 / 하단</div>"
-                f"<div class='stat-tile-val'>{g_hi_lo}</div>"
-                f"<div class='stat-tile-sub'>외국인 지분율: {f'{frgn_rate:.2f}%' if frgn_rate else '-'}</div></div>",
-                unsafe_allow_html=True,
-            )
         if global_ib_list:
             st.write("")
             df_gib = pd.DataFrame(global_ib_list)
-            show_cols = [c for c in ["매체/기관", "내용 요약", "원문", "시점"] if c in df_gib.columns]
+            show_cols = [c for c in ["매체/기관", "해외 IB 컨센서스", "원문", "시점"] if c in df_gib.columns]
             st.dataframe(df_gib[show_cols], width="stretch", hide_index=True)
 
     else:
-        st.markdown(
-            '<div class="sub-card"><span class="tag-chip">GLOBAL IB · FINNHUB &amp; WALL STREET</span>'
-            '<strong style="font-size:1.05rem;">🌐 해외 IB · 글로벌 증권사 컨센서스 및 투자의견 추이</strong></div>',
-            unsafe_allow_html=True,
-        )
-        u_mean_str = f"${yf_t_mean:,.2f}" if yf_t_mean else "집계 대기"
-        u_up_str = f"현재가 대비 {(yf_t_mean / market_data['price'] - 1) * 100:+.1f}%" if yf_t_mean else "-"
-        u_hi_str = f"${yf_t_high:,.2f}" if yf_t_high else "-"
-        u_lo_str = f"하단 ${yf_t_low:,.2f}" if yf_t_low else "-"
-        u1, u2, u3 = st.columns(3)
-        with u1:
-            st.markdown(
-                f"<div class='stat-tile'><div class='stat-tile-lbl'>해외 IB · 증권사 평균 목표가</div>"
-                f"<div class='stat-tile-val'>{u_mean_str}</div>"
-                f"<div class='stat-tile-sub'>{u_up_str}</div></div>",
-                unsafe_allow_html=True,
-            )
-        with u2:
-            st.markdown(
-                f"<div class='stat-tile'><div class='stat-tile-lbl'>월가 투자의견 컨센서스</div>"
-                f"<div class='stat-tile-val'>{yf_rec_key if yf_rec_key != '-' else 'BUY'}</div>"
-                f"<div class='stat-tile-sub'>참여 애널리스트 {yf_analyst_cnt}명</div></div>",
-                unsafe_allow_html=True,
-            )
-        with u3:
-            st.markdown(
-                f"<div class='stat-tile'><div class='stat-tile-lbl'>목표주가 상단 / 하단</div>"
-                f"<div class='stat-tile-val'>{u_hi_str}</div>"
-                f"<div class='stat-tile-sub'>{u_lo_str}</div></div>",
-                unsafe_allow_html=True,
-            )
-        st.write("")
         if fh_recs:
             st.plotly_chart(build_ib_recs_chart(fh_recs), width="stretch", key="tab3_ib_bar")
         if global_ib_list:
-            st.markdown("**📑 최근 해외 IB · 증권사 목표가 · 투자의견 변경 동향**")
+            st.markdown("**최근 해외 IB · 증권사 목표가 · 투자의견 변경 동향**")
             df_gib = pd.DataFrame(global_ib_list)
-            show_cols = [c for c in ["매체/기관", "내용 요약", "원문", "시점"] if c in df_gib.columns]
+            show_cols = [c for c in ["매체/기관", "해외 IB 컨센서스", "원문", "시점"] if c in df_gib.columns]
             st.dataframe(df_gib[show_cols], width="stretch", hide_index=True)
 
 with tab4:
-    st.markdown('<div class="sub-card"><strong style="font-size:1.05rem;">📐 거시(Macro) · 미시(Micro) 핵심 지표</strong></div>', unsafe_allow_html=True)
+    st.markdown('<div class="sub-card"><strong style="font-size:1.05rem;">거시(Macro) · 미시(Micro) 핵심 지표</strong></div>', unsafe_allow_html=True)
     if market_data["is_kr"]:
         st.markdown(format_kis_metric_box(kis_price, kis_err, naver_fund), unsafe_allow_html=True)
     fper_disp = f"{fwd_per_val:.2f}배" if fwd_per_val else "-"
@@ -2948,8 +2878,6 @@ with tab4:
             f"<div class='stat-tile-sub'>0~100 과열/침체 지표</div></div>",
             unsafe_allow_html=True,
         )
-    st.write("")
-    st.plotly_chart(build_price_chart(market_data, chart_height=330, show_trade_lines=True), width="stretch", key="tab4_price_chart")
 
 with tab5:
     nb = market_data["news_bundle"]
@@ -2957,7 +2885,7 @@ with tab5:
     st.markdown(
         f'<div class="news-verdict-box">'
         f'<div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:6px;">'
-        f'<strong style="font-size:1.0rem; color:#0f172a;">⚖️ 호재 vs 악재 주가 영향력 매칭 요약 (최근 {nb.get("window_days", 3)}일 이내 기사 기준)</strong>'
+        f'<strong style="font-size:1.0rem; color:#0f172a;">호재 vs 악재 주가 영향력 매칭 요약 (최근 {nb.get("window_days", 3)}일 이내 기사 기준)</strong>'
         f'<span class="tag-chip">{nb["dominant"]}</span></div>'
         f'<div style="font-size:0.92rem; color:#1e293b; line-height:1.58;">{nb["summary_line"]}</div></div>',
         unsafe_allow_html=True,
@@ -3001,14 +2929,14 @@ with tab5:
     with n1:
         st.markdown(
             f'<div class="thesis-pos" style="padding:18px 20px;">'
-            f'<div style="font-weight:800; color:#15803d; font-size:1.0rem; margin-bottom:12px;">🟢 긍정적 뉴스 ({len(pos_items)}건)</div>'
+            f'<div style="font-weight:800; color:#15803d; font-size:1.0rem; margin-bottom:12px;">긍정적 뉴스 ({len(pos_items)}건)</div>'
             f'{_render_news_cards(pos_items, True)}</div>',
             unsafe_allow_html=True,
         )
     with n2:
         st.markdown(
             f'<div class="thesis-neg" style="padding:18px 20px;">'
-            f'<div style="font-weight:800; color:#b91c1c; font-size:1.0rem; margin-bottom:12px;">🔴 부정적 뉴스 ({len(neg_items)}건)</div>'
+            f'<div style="font-weight:800; color:#b91c1c; font-size:1.0rem; margin-bottom:12px;">부정적 뉴스 ({len(neg_items)}건)</div>'
             f'{_render_news_cards(neg_items, False)}</div>',
             unsafe_allow_html=True,
         )
@@ -3021,16 +2949,22 @@ with tab6:
         f'<div style="font-size:0.88rem; color:#475569;">{tech["signal_desc"]}</div></div>',
         unsafe_allow_html=True,
     )
-    t_b1, t_b2, t_b3, t_s1, t_s2, t_stop = st.columns(6)
-    with t_b1:
-        st.metric("1차 매수 (30%)", f"{tech['buy_1']:{fmt}}{unit}", "단기 지지/하단")
-    with t_b2:
-        st.metric("2차 매수 (35%)", f"{tech['buy_2']:{fmt}}{unit}", "20일선/밴드 하단")
-    with t_b3:
-        st.metric("3차 매수 (35%)", f"{tech['buy_3']:{fmt}}{unit}", "60일선/심층 지지")
-    with t_s1:
-        st.metric("1차 매도·익절", f"{tech['sell_1']:{fmt}}{unit}", "중심선/단기 저항")
-    with t_s2:
-        st.metric("2차 매도·익절", f"{tech['sell_2']:{fmt}}{unit}", "볼린저 상단 접근")
-    with t_stop:
-        st.metric("손절·관망 기준", f"{tech['stop_ref']:{fmt}}{unit}", "지지 이탈 시 점검")
+    t_cols = st.columns(6)
+    level_items = [
+        ("1차 매수 (30%)", f"{tech['buy_1']:{fmt}}{unit}", "단기 지지/하단"),
+        ("2차 매수 (35%)", f"{tech['buy_2']:{fmt}}{unit}", "20일선/밴드 하단"),
+        ("3차 매수 (35%)", f"{tech['buy_3']:{fmt}}{unit}", "60일선/심층 지지"),
+        ("1차 매도·익절", f"{tech['sell_1']:{fmt}}{unit}", "중심선/단기 저항"),
+        ("2차 매도·익절", f"{tech['sell_2']:{fmt}}{unit}", "볼린저 상단 접근"),
+        ("손절·관망 기준", f"{tech['stop_ref']:{fmt}}{unit}", "지지 이탈 시 점검"),
+    ]
+    for col_box, (lbl, val_txt, sub_txt) in zip(t_cols, level_items):
+        with col_box:
+            st.markdown(
+                f"<div class='tech-target-card'>"
+                f"<div class='tech-target-lbl'>{lbl}</div>"
+                f"<div class='tech-target-val'>{val_txt}</div>"
+                f"<div class='tech-target-sub'>{sub_txt}</div>"
+                f"</div>",
+                unsafe_allow_html=True,
+            )
