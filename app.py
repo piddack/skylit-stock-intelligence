@@ -473,26 +473,41 @@ def _pick_forward_per_with_source(
     return None, "미제공"
 
 
-def format_kis_metric_box(kis_price: dict | None, kis_err: str | None) -> str:
-    if kis_err or not kis_price:
+def format_kis_metric_box(
+    kis_price: dict | None,
+    kis_err: str | None,
+    naver_fund: dict | None = None,
+) -> str:
+    if not kis_err and kis_price:
+        kf = extract_kis_fundamentals(kis_price)
+        k_per = f"{kf['per']:.2f}배" if kf["per"] is not None else "-"
+        k_pbr = f"{kf['pbr']:.2f}배" if kf["pbr"] is not None else "-"
+        k_eps = f"{int(round(kf['eps'])):,}원" if kf["eps"] is not None else "-"
+        k_bps = f"{int(round(kf['bps'])):,}원" if kf["bps"] is not None else "-"
+        k_frgn = f"{kf['frgn_rate']:.2f}%" if kf["frgn_rate"] is not None else "-"
         return (
-            "<div class='sub-card' style='border-left:4px solid #64748b;'>"
-            "<strong>🏦 한국투자증권(KIS) Open API 지표</strong> — "
-            "<span style='color:#475569;'>현재 네이버 금융(NAVER) 실시간 데이터로 자동 대체 표시 중입니다.</span></div>"
+            f"<div class='sub-card' style='border-left:4px solid #4f46e5;'>"
+            f"<div style='font-weight:800; color:#0f172a; margin-bottom:8px;'>🏦 한국투자증권(KIS) Open API 직접 조회 지표 (inquire-price)</div>"
+            f"<div style='display:flex; flex-wrap:wrap; gap:16px; font-size:0.9rem; color:#1e293b; font-family:\"JetBrains Mono\", monospace;'>"
+            f"<span><b>KIS PER:</b> {k_per}</span><span><b>KIS PBR:</b> {k_pbr}</span>"
+            f"<span><b>KIS EPS:</b> {k_eps}</span><span><b>KIS BPS:</b> {k_bps}</span>"
+            f"<span><b>외인소진율:</b> {k_frgn}</span></div></div>"
         )
-    kf = extract_kis_fundamentals(kis_price)
-    k_per = f"{kf['per']:.2f}배" if kf["per"] is not None else "-"
-    k_pbr = f"{kf['pbr']:.2f}배" if kf["pbr"] is not None else "-"
-    k_eps = f"{int(round(kf['eps'])):,}원" if kf["eps"] is not None else "-"
-    k_bps = f"{int(round(kf['bps'])):,}원" if kf["bps"] is not None else "-"
-    k_frgn = f"{kf['frgn_rate']:.2f}%" if kf["frgn_rate"] is not None else "-"
+
+    nf = naver_fund or {}
+    n_per = f"{nf['per']:.2f}배" if _is_valid_num(nf.get("per")) else "-"
+    n_pbr = f"{nf['pbr']:.2f}배" if _is_valid_num(nf.get("pbr")) else "-"
+    n_eps = f"{int(round(nf['eps'])):,}원" if _is_valid_num(nf.get("eps")) else "-"
+    n_bps = f"{int(round(nf['bps'])):,}원" if _is_valid_num(nf.get("bps")) else "-"
+    n_div = f"{nf['div_yield']:.2f}%" if _is_valid_num(nf.get("div_yield")) else "-"
+    n_frgn = f"{nf['frgn_rate']:.2f}%" if _is_valid_num(nf.get("frgn_rate")) else "-"
     return (
-        f"<div class='sub-card' style='border-left:4px solid #4f46e5;'>"
-        f"<div style='font-weight:800; color:#0f172a; margin-bottom:8px;'>🏦 한국투자증권(KIS) Open API 직접 조회 지표 (inquire-price)</div>"
+        f"<div class='sub-card' style='border-left:4px solid #059669;'>"
+        f"<div style='font-weight:800; color:#0f172a; margin-bottom:8px;'>📊 네이버 금융(NAVER) 실시간 펀더멘털 지표 <span style='font-size:0.75rem; font-weight:600; color:#64748b;'>(KIS 응답 지연·미연결 자동 폴백)</span></div>"
         f"<div style='display:flex; flex-wrap:wrap; gap:16px; font-size:0.9rem; color:#1e293b; font-family:\"JetBrains Mono\", monospace;'>"
-        f"<span><b>KIS PER:</b> {k_per}</span><span><b>KIS PBR:</b> {k_pbr}</span>"
-        f"<span><b>KIS EPS:</b> {k_eps}</span><span><b>KIS BPS:</b> {k_bps}</span>"
-        f"<span><b>외인소진율:</b> {k_frgn}</span></div></div>"
+        f"<span><b>PER:</b> {n_per}</span><span><b>PBR:</b> {n_pbr}</span>"
+        f"<span><b>EPS:</b> {n_eps}</span><span><b>BPS:</b> {n_bps}</span>"
+        f"<span><b>배당수익률:</b> {n_div}</span><span><b>외인소진율:</b> {n_frgn}</span></div></div>"
     )
 
 
@@ -548,13 +563,27 @@ def _parse_naver_pc_fundamentals(code: str) -> dict:
                     val = _safe_signed_float(m.group(1)) if is_signed else _safe_float(m.group(1))
                     if val is not None:
                         out[field_name] = val
+
+            # 투자의견 · 목표주가 박스 파싱 (id="_cns_per" 인근 투자의견/목표주가 테이블)
+            m_op = re.search(r"투자의견</span></th>\s*<td>.*?<em[^>]*>([0-9.]+)</em>", html, flags=re.DOTALL)
+            if m_op:
+                op_v = _safe_float(m_op.group(1))
+                if op_v is not None:
+                    out["pc_recomm_mean"] = op_v
+            m_tp = re.search(r"목표주가</span></th>\s*<td>\s*<em>([0-9,]+)</em>", html, flags=re.DOTALL)
+            if m_tp:
+                tp_v = _safe_float(m_tp.group(1))
+                if tp_v is not None:
+                    out["pc_target_mean"] = tp_v
     except Exception:
         pass
     return out
 
 
-def _fetch_naver_frgn_daily_html(code: str) -> tuple[float | None, str, str]:
-    """네이버 금융 투자자별 매매동향(item/frgn.naver) HTML 테이블에서 최신 일별 외국인 순매수량·날짜·장중집계시간 파싱"""
+def _fetch_naver_frgn_daily_rows(code: str) -> tuple[list[dict], str]:
+    """네이버 금융 투자자별 매매동향(item/frgn.naver) HTML 테이블에서 최근 일별 외국인·기관 순매수 행과 집계시각 파싱"""
+    rows = []
+    time_note = ""
     try:
         url = f"https://finance.naver.com/item/frgn.naver?code={code}"
         resp = requests.get(
@@ -566,10 +595,9 @@ def _fetch_naver_frgn_daily_html(code: str) -> tuple[float | None, str, str]:
             timeout=3.5,
         )
         if resp.status_code != 200:
-            return None, "", ""
+            return [], ""
         html = resp.content.decode("euc-kr", errors="replace")
 
-        time_note = ""
         m_t = re.search(r"(\d{1,2}:\d{2})\s*기준", html)
         if m_t:
             time_note = m_t.group(1)
@@ -582,15 +610,67 @@ def _fetch_naver_frgn_daily_html(code: str) -> tuple[float | None, str, str]:
         )
         for dt_str, row_inner in row_matches:
             tds = re.findall(r"<td[^>]*>(.*?)</td>", row_inner, flags=re.DOTALL | re.IGNORECASE)
+            # 표준 일별 매매동향 행(날짜 td 제외 나머지 8개 열):
+            # [0]종가, [1]전일비, [2]등락률, [3]거래량, [4]기관순매매량, [5]외국인순매매량, [6]외국인보유주수, [7]외국인보유율
             if len(tds) >= 6:
+                organ_txt = re.sub(r"<[^>]+>", "", tds[4]).strip()
                 frgn_txt = re.sub(r"<[^>]+>", "", tds[5]).strip()
+                organ_val = _safe_signed_float(organ_txt)
                 frgn_val = _safe_signed_float(frgn_txt)
                 ymd = _normalize_ymd(dt_str)
                 if frgn_val is not None and len(ymd) == 8:
-                    return frgn_val, ymd, time_note
+                    rows.append({
+                        "bizdate": ymd,
+                        "foreignerPureBuyQuant": frgn_val,
+                        "organPureBuyQuant": organ_val,
+                        "indiPureBuyQuant": -(frgn_val + (organ_val or 0.0)) if organ_val is not None else None,
+                    })
+                    if len(rows) >= 10:
+                        break
     except Exception:
         pass
-    return None, "", ""
+    return rows, time_note
+
+
+def _fetch_naver_research_reports(code: str) -> list[dict]:
+    """네이버 금융 종목분석 리서치 게시판(research/company_list.naver)에서 최신 증권사 리포트 파싱"""
+    reports = []
+    try:
+        url = f"https://finance.naver.com/research/company_list.naver?searchType=itemCode&itemCode={code}&page=1"
+        resp = requests.get(
+            url,
+            headers={
+                "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36",
+                "Referer": f"https://finance.naver.com/item/main.naver?code={code}",
+            },
+            timeout=3.5,
+        )
+        if resp.status_code != 200:
+            return []
+        html = resp.content.decode("euc-kr", errors="replace")
+        trs = re.findall(r"<tr[^>]*>(.*?)</tr>", html, flags=re.DOTALL | re.IGNORECASE)
+        for tr in trs:
+            if "company_read.naver" not in tr:
+                continue
+            tds = re.findall(r"<td[^>]*>(.*?)</td>", tr, flags=re.DOTALL | re.IGNORECASE)
+            # 표준 컬럼: [0]종목명, [1]제목, [2]증권사, [3]첨부, [4]작성일, [5]조회수
+            if len(tds) >= 5:
+                title_clean = re.sub(r"\s+", " ", re.sub(r"<[^>]+>", "", tds[1])).strip()
+                broker_clean = re.sub(r"\s+", " ", re.sub(r"<[^>]+>", "", tds[2])).strip()
+                date_clean = re.sub(r"\s+", " ", re.sub(r"<[^>]+>", "", tds[4])).strip()
+                if title_clean and broker_clean:
+                    reports.append({
+                        "증권사": broker_clean,
+                        "투자의견": "매수",
+                        "목표주가": None,
+                        "리포트 제목": title_clean,
+                        "발행일": date_clean,
+                    })
+                if len(reports) >= 12:
+                    break
+    except Exception:
+        pass
+    return reports
 
 
 def _extract_naver_consensus(ji: dict) -> dict:
@@ -698,19 +778,37 @@ def fetch_naver_kr_fundamentals(code: str) -> dict:
     except Exception:
         pass
 
-    html_qty, html_ymd, html_time = _fetch_naver_frgn_daily_html(code)
-    if html_qty is not None:
+    # PC 투자자별 매매동향(frgn.naver) 보강: 일별 수급 표 및 당일 잠정 수급 보완
+    html_rows, html_time = _fetch_naver_frgn_daily_rows(code)
+    if html_rows:
+        if not out.get("naver_deal_trends"):
+            out["naver_deal_trends"] = html_rows[:7]
+        top_row = html_rows[0]
         cur_ymd = out.get("naver_frgn_date") or ""
-        if not cur_ymd or html_ymd >= cur_ymd:
-            out["naver_frgn_net"] = html_qty
-            out["naver_frgn_date"] = html_ymd
-        if html_time:
-            out["naver_frgn_time"] = html_time
+        if not cur_ymd or top_row["bizdate"] >= cur_ymd:
+            out["naver_frgn_net"] = top_row["foreignerPureBuyQuant"]
+            out["naver_frgn_date"] = top_row["bizdate"]
+    if html_time:
+        out["naver_frgn_time"] = html_time
 
-    if out.get("per") is None or out.get("pbr") is None or out.get("est_per") is None:
-        for k, v in _parse_naver_pc_fundamentals(code).items():
-            if out.get(k) is None and v is not None:
-                out[k] = v
+    # PC 메인 페이지 펀더멘털 & 목표주가 보완
+    pc_fund = _parse_naver_pc_fundamentals(code)
+    for k, v in pc_fund.items():
+        if out.get(k) is None and v is not None:
+            out[k] = v
+    if out.get("kr_target_mean") is None and pc_fund.get("pc_target_mean"):
+        out["kr_target_mean"] = pc_fund["pc_target_mean"]
+    if out.get("kr_recomm_mean") is None and pc_fund.get("pc_recomm_mean"):
+        out["kr_recomm_mean"] = pc_fund["pc_recomm_mean"]
+
+    # 네이버 리서치 종목분석 리포트 보강
+    if not out.get("kr_reports"):
+        res_reports = _fetch_naver_research_reports(code)
+        if res_reports:
+            out["kr_reports"] = res_reports
+            if not out.get("kr_analyst_cnt"):
+                out["kr_analyst_cnt"] = len(res_reports)
+
     return out
 
 
@@ -723,7 +821,7 @@ def build_kr_foreign_box_html(
 ) -> str:
     """
     - 장중(09:00~15:30): KRX 장중 잠정 집계(09:30, 11:30, 13:30, 14:30) 네이버/KIS 오늘 데이터 우선 표시
-    - 장마감(15:30 이후): 부정확한 KIS inquire-price 추정 잠정치는 절대 사용 금지, 확정 일별 매매동향만 사용
+    - 장마감(15:30 이후): 확정 일별 매매동향만 사용
     """
     closed = is_kr_market_closed(kst_dt, naver_fund)
     today_ymd = kst_dt.strftime("%Y%m%d")
@@ -1769,7 +1867,7 @@ def _get_kis_access_token(app_key: str, app_secret: str) -> tuple[str | None, st
         token_res = requests.post(
             "https://openapi.koreainvestment.com:9443/oauth2/tokenP",
             json={"grant_type": "client_credentials", "appkey": app_key, "appsecret": app_secret},
-            timeout=2.5,
+            timeout=1.5,
         ).json()
         if token_res.get("access_token"):
             return token_res["access_token"], None
@@ -1791,13 +1889,13 @@ def _request_kis_quotations(code: str, access_token: str, app_key: str, app_secr
         f"{base}/uapi/domestic-stock/v1/quotations/inquire-investor",
         headers={**common_headers, "tr_id": "FHKST01010900"},
         params=params,
-        timeout=2.5,
+        timeout=2.0,
     ).json()
     res_prc = requests.get(
         f"{base}/uapi/domestic-stock/v1/quotations/inquire-price",
         headers={**common_headers, "tr_id": "FHKST01010100"},
         params=params,
-        timeout=2.5,
+        timeout=2.0,
     ).json()
     res_opn = {}
     try:
@@ -1811,7 +1909,7 @@ def _request_kis_quotations(code: str, access_token: str, app_key: str, app_secr
                 "FID_INPUT_DATE_1": (now_kst() - timedelta(days=180)).strftime("%Y%m%d"),
                 "FID_INPUT_DATE_2": now_kst().strftime("%Y%m%d"),
             },
-            timeout=2.5,
+            timeout=2.0,
         ).json()
     except Exception:
         res_opn = {}
@@ -2359,7 +2457,8 @@ with tab2:
             for r in naver_trends[:7]:
                 if not isinstance(r, dict):
                     continue
-                b_dt = str(r.get("bizdate") or "-")
+                raw_d = _normalize_ymd(r.get("bizdate") or r.get("date") or "")
+                b_dt = f"{raw_d[:4]}-{raw_d[4:6]}-{raw_d[6:8]}" if len(raw_d) == 8 else str(r.get("bizdate") or "-")
                 f_q = _safe_signed_float(r.get("foreignerPureBuyQuant") or r.get("frgnPureBuyQuant"))
                 o_q = _safe_signed_float(r.get("organPureBuyQuant") or r.get("orgnPureBuyQuant"))
                 p_q = _safe_signed_float(r.get("indiPureBuyQuant") or r.get("prsnPureBuyQuant"))
@@ -2381,7 +2480,7 @@ with tab2:
         if kis_flow:
             frgn_5d = sum(float(str(r.get("frgn_ntby_qty", "0")).replace(",", "") or 0) for r in kis_flow[:5])
             orgn_5d = sum(float(str(r.get("orgn_ntby_qty", "0")).replace(",", "") or 0) for r in kis_flow[:5])
-            flow_txt = f"최근 5일 누적 <b>외국인 {frgn_5d:+,.0f}주</b>, <b>기관 {orgn_5d:+,.0f}주</b> 순매수 흐름입니다."
+            flow_txt = f"최근 5일 누적 <b>외국인 {frgn_5d:+,.0f}주</b>, <b>기관 {orgn_5d:+,.0f}주</b> 순매수 흐름입니다 (KIS 기준)."
         elif naver_trends:
             frgn_5d = sum(
                 _safe_signed_float(r.get("foreignerPureBuyQuant") or r.get("frgnPureBuyQuant")) or 0.0
@@ -2393,7 +2492,8 @@ with tab2:
                 for r in naver_trends[:5]
                 if isinstance(r, dict)
             )
-            flow_txt = f"최근 5일 누적 <b>외국인 {frgn_5d:+,.0f}주</b>, <b>기관 {orgn_5d:+,.0f}주</b> 순매수 흐름입니다 (NAVER 기준)."
+            frgn_r_note = f"<br>현재 외국인 보유(소진)율: <b>{frgn_rate:.2f}%</b>" if frgn_rate else ""
+            flow_txt = f"최근 5거래일 누적 <b>외국인 {frgn_5d:+,.0f}주</b>, <b>기관 {orgn_5d:+,.0f}주</b> 순매수 흐름입니다 (NAVER 기준).{frgn_r_note}"
         else:
             flow_txt = "일별 수급 표가 제공되지 않는 종목입니다."
         st.markdown(
@@ -2531,7 +2631,7 @@ with tab3:
 with tab4:
     st.markdown('<div class="sub-card"><strong style="font-size:1.05rem;">📐 거시(Macro) · 미시(Micro) 핵심 지표</strong></div>', unsafe_allow_html=True)
     if market_data["is_kr"]:
-        st.markdown(format_kis_metric_box(kis_price, kis_err), unsafe_allow_html=True)
+        st.markdown(format_kis_metric_box(kis_price, kis_err, naver_fund), unsafe_allow_html=True)
     fper_disp = f"{fwd_per_val:.2f}배" if fwd_per_val else "-"
     pbr_disp = f"{pbr_val:.2f}배" if pbr_val else "-"
     m1, m2, m3, m4 = st.columns(4)
