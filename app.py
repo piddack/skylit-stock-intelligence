@@ -36,14 +36,19 @@ html, body, [class*="css"] { font-family: 'Inter', -apple-system, BlinkMacSystem
 .tag-gray { background: #f1f5f9; color: #475569; }
 .stock-name { font-size: 1.85rem; font-weight: 800; color: #0f172a; margin: 8px 0 2px 0; letter-spacing: -0.03em; }
 .stock-ticker { font-size: 0.95rem; color: #64748b; font-weight: 600; font-family: 'JetBrains Mono', monospace; margin-left: 6px; }
-.price-row { display: flex; align-items: flex-end; justify-content: space-between; flex-wrap: wrap; gap: 12px; margin: 10px 0 6px 0; }
+.price-row { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px; margin: 10px 0 6px 0; }
 .price-main-group { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
 .price-big { font-size: 2.35rem; font-weight: 800; color: #0f172a; font-family: 'JetBrains Mono', monospace; letter-spacing: -0.03em; line-height: 1.05; }
-.ext-price-box { background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 10px; padding: 6px 10px; text-align: right; line-height: 1.25; }
-.ext-price-lbl { font-size: 0.68rem; font-weight: 700; color: #64748b; letter-spacing: 0.02em; }
-.ext-price-val { font-size: 0.92rem; font-weight: 800; color: #0f172a; font-family: 'JetBrains Mono', monospace; }
+.ext-price-box { background: #f8fafc; border: 1px solid #cbd5e1; border-radius: 12px; padding: 9px 13px; text-align: right; line-height: 1.32; min-width: 148px; }
+.ext-price-lbl { font-size: 0.74rem; font-weight: 700; color: #475569; letter-spacing: 0.01em; display: flex; align-items: center; justify-content: flex-end; gap: 5px; }
+.ext-price-val { font-size: 1.05rem; font-weight: 800; color: #0f172a; font-family: 'JetBrains Mono', monospace; margin-top: 2px; }
+.ext-price-sub { font-size: 0.72rem; font-weight: 600; color: #64748b; font-family: 'JetBrains Mono', monospace; margin-top: 1px; }
 .ext-chg-pos { font-size: 0.75rem; font-weight: 700; color: #15803d; font-family: 'JetBrains Mono', monospace; margin-left: 4px; }
 .ext-chg-neg { font-size: 0.75rem; font-weight: 700; color: #b91c1c; font-family: 'JetBrains Mono', monospace; margin-left: 4px; }
+.frgn-buy { color: #dc2626 !important; }
+.frgn-sell { color: #2563eb !important; }
+.closed-badge { display: inline-block; background: #0f172a; color: #ffffff; font-size: 0.66rem; font-weight: 800; padding: 2px 6px; border-radius: 5px; letter-spacing: 0.02em; }
+.live-dot-badge { display: inline-block; background: #dcfce7; color: #15803d; border: 1px solid #86efac; font-size: 0.66rem; font-weight: 800; padding: 1px 6px; border-radius: 5px; }
 .chg-badge-pos { display: inline-block; background: #dcfce7; color: #15803d; font-weight: 700; font-size: 0.92rem; padding: 4px 10px; border-radius: 999px; font-family: 'JetBrains Mono', monospace; }
 .chg-badge-neg { display: inline-block; background: #fee2e2; color: #b91c1c; font-weight: 700; font-size: 0.92rem; padding: 4px 10px; border-radius: 999px; font-family: 'JetBrains Mono', monospace; }
 .mini-score { background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 10px; padding: 9px 10px; }
@@ -76,6 +81,21 @@ button[data-baseweb="tab"][aria-selected="true"] { background-color: #4f46e5 !im
 
 def now_kst() -> datetime:
     return datetime.now(ZoneInfo("Asia/Seoul"))
+
+
+def is_kr_market_closed(kst_dt: datetime, naver_fund: dict | None = None) -> bool:
+    """한국 정규장(평일 09:00 ~ 15:30 KST) 마감 여부 판별"""
+    if naver_fund:
+        st_txt = str(naver_fund.get("market_status") or "").upper()
+        if st_txt in ("CLOSE", "CLOSED", "END"):
+            return True
+        if st_txt in ("OPEN", "TRADING", "IN_MARKET"):
+            return False
+    if kst_dt.weekday() >= 5:
+        return True
+    mins = kst_dt.hour * 60 + kst_dt.minute
+    # 09:00 (540분) ~ 15:30 (930분) 외 시간은 마감 처리
+    return mins < 540 or mins >= 930
 
 
 def get_secret_or_env(key_name: str) -> str:
@@ -284,7 +304,6 @@ def _search_naver_domestic_ticker(query: str) -> str | None:
             if not items:
                 continue
 
-            # 정확히 일치하는 국내 종목 우선 선택
             norm_cand = cand.lower().replace(" ", "")
             best_item = None
             for it in items:
@@ -322,27 +341,22 @@ def resolve_ticker(raw_input: str) -> str:
     if low in compact_map:
         return compact_map[low]
 
-    # "우선주" 접미사 자동 보정 (예: 삼성전자우선주 -> 삼성전자우)
     if low.endswith("우선주"):
         alt_low = low[:-3] + "우"
         if alt_low in compact_map:
             return compact_map[alt_low]
 
-    # 6자리 국내 종목코드 직접 입력 (005935 등 우선주 포함)
     if re.fullmatch(r"[0-9A-Za-z]{6}", q) and q[0].isdigit():
         return f"{q.upper()}.KS"
 
-    # 영문 티커 직접 입력
     if re.fullmatch(r"[A-Za-z0-9.\-^=]+", q):
         return q.upper()
 
-    # 한글이 포함된 경우 네이버 금융 자동완성 API로 국내 전 종목/우선주/ETF 우선 조회
     if re.search(r"[가-힣]", q):
         naver_sym = _search_naver_domestic_ticker(q)
         if naver_sym:
             return naver_sym
 
-    # 야후 파이낸스 글로벌 검색 API
     try:
         search_url = f"https://query2.finance.yahoo.com/v1/finance/search?q={quote(q)}&quotesCount=6&newsCount=0"
         res = requests.get(search_url, headers={"User-Agent": "Mozilla/5.0"}, timeout=3.0).json()
@@ -412,7 +426,7 @@ def _find_first_num_by_keys(obj, target_keys: set[str], signed: bool = False):
 
 def extract_kis_fundamentals(kis_price: dict | None) -> dict:
     if not isinstance(kis_price, dict) or not kis_price:
-        return {"per": None, "pbr": None, "eps": None, "bps": None, "frgn_rate": None}
+        return {"per": None, "pbr": None, "eps": None, "bps": None, "frgn_rate": None, "frgn_ntby": None}
 
     return {
         "per": _safe_float(kis_price.get("per")) or _safe_float(kis_price.get("perr")),
@@ -420,6 +434,7 @@ def extract_kis_fundamentals(kis_price: dict | None) -> dict:
         "eps": _safe_signed_float(kis_price.get("eps")),
         "bps": _safe_float(kis_price.get("bps")),
         "frgn_rate": _safe_float(kis_price.get("hts_frgn_ehrt")),
+        "frgn_ntby": _safe_signed_float(kis_price.get("frgn_ntby_qty")),
     }
 
 
@@ -578,7 +593,7 @@ def _extract_naver_consensus(ji: dict) -> dict:
     return out
 
 
-@st.cache_data(ttl=120)
+@st.cache_data(ttl=60)
 def fetch_naver_kr_fundamentals(code: str) -> dict:
     out = {}
     headers = {
@@ -593,6 +608,7 @@ def fetch_naver_kr_fundamentals(code: str) -> dict:
             out["price"] = _safe_float(jb.get("closePrice"))
             out["chg"] = _safe_signed_float(jb.get("compareToPreviousClosePrice"))
             out["chg_pct"] = _safe_signed_float(jb.get("fluctuationsRatio"))
+            out["market_status"] = jb.get("marketStatus")
             over = jb.get("overMarketPriceInfo") or {}
             if over:
                 out["over_price"] = _safe_float(over.get("overPrice"))
@@ -622,6 +638,19 @@ def fetch_naver_kr_fundamentals(code: str) -> dict:
             out["frgn_rate"] = _safe_float(kv.get("foreignrate") or kv.get("foreignRate") or kv.get("외인소진율"))
             out["high_52w"] = _safe_float(kv.get("highpriceof52weeks") or kv.get("highPriceOf52Weeks") or kv.get("52주 최고"))
             out["low_52w"] = _safe_float(kv.get("lowpriceof52weeks") or kv.get("lowPriceOf52Weeks") or kv.get("52주 최저"))
+
+            # 네이버 일별 매매동향(외국인 순매수) 추출
+            deal_trends = ji.get("dealTrendInfos") or []
+            if isinstance(deal_trends, list) and deal_trends:
+                latest_dt = deal_trends[0]
+                if isinstance(latest_dt, dict):
+                    out["naver_frgn_net"] = _safe_signed_float(
+                        latest_dt.get("foreignerPureBuyQuant")
+                        or latest_dt.get("frgnPureBuyQuant")
+                        or latest_dt.get("foreignerHoldRatio")
+                    )
+                    out["naver_frgn_date"] = str(latest_dt.get("bizdate") or "").strip()
+
             out.update(_extract_naver_consensus(ji))
     except Exception:
         pass
@@ -631,6 +660,67 @@ def fetch_naver_kr_fundamentals(code: str) -> dict:
             if out.get(k) is None and v is not None:
                 out[k] = v
     return out
+
+
+def build_kr_foreign_box_html(
+    kis_price: dict | None,
+    kis_flow: list | None,
+    naver_fund: dict | None,
+    curr_price: float,
+    kst_dt: datetime,
+) -> str:
+    """국내 종목 상단 가격 우측에 실시간 외국인 순매매 / 장마감 후 마감표시+외국인 순매매 HTML 생성"""
+    closed = is_kr_market_closed(kst_dt, naver_fund)
+    status_badge = (
+        '<span class="closed-badge">장마감</span>'
+        if closed
+        else '<span class="live-dot-badge">● 장중 실시간</span>'
+    )
+    title_txt = "외국인 순매매" if closed else "실시간 외국인 순매매"
+
+    frgn_qty = None
+    src_note = ""
+
+    # 1) KIS 현재가 API 내 장중/당일 외국인 순매수 수량 (frgn_ntby_qty)
+    if isinstance(kis_price, dict):
+        q1 = _safe_signed_float(kis_price.get("frgn_ntby_qty"))
+        if q1 is not None:
+            frgn_qty = q1
+            src_note = "KIS"
+
+    # 2) KIS 일별 투자자 동향 첫 번째 행(오늘/최근 거래일)
+    if frgn_qty is None and isinstance(kis_flow, list) and kis_flow:
+        q2 = _safe_signed_float(kis_flow[0].get("frgn_ntby_qty"))
+        if q2 is not None:
+            frgn_qty = q2
+            src_note = "KIS 일별"
+
+    # 3) 네이버 금융 일별 매매동향 외국인 순매수
+    if frgn_qty is None and isinstance(naver_fund, dict):
+        q3 = _safe_signed_float(naver_fund.get("naver_frgn_net"))
+        if q3 is not None:
+            frgn_qty = q3
+            src_note = "NAVER"
+
+    if frgn_qty is not None:
+        qty_int = int(round(frgn_qty))
+        val_cls = "frgn-buy" if qty_int > 0 else ("frgn-sell" if qty_int < 0 else "")
+        side_lbl = "순매수" if qty_int > 0 else ("순매도" if qty_int < 0 else "보합")
+        est_amt_eok = (qty_int * curr_price) / 1e8 if curr_price > 0 else 0.0
+        amt_str = f"약 {est_amt_eok:+,.0f}억원 · {side_lbl}" if abs(est_amt_eok) >= 1 else f"{side_lbl} ({src_note})"
+        val_html = f'<div class="ext-price-val {val_cls}">{qty_int:+,d}주</div>'
+        sub_html = f'<div class="ext-price-sub">{amt_str}</div>'
+    else:
+        val_html = '<div class="ext-price-val" style="color:#64748b;">집계 대기</div>'
+        sub_html = '<div class="ext-price-sub">장중 잠정집계 시간대 확인</div>'
+
+    return (
+        f'<div class="ext-price-box">'
+        f'<div class="ext-price-lbl">{status_badge}<span>{title_txt}</span></div>'
+        f'{val_html}'
+        f'{sub_html}'
+        f'</div>'
+    )
 
 
 def _fetch_us_extended_estimate(tk: yf.Ticker, info: dict, regular_price: float, kst_dt: datetime):
@@ -670,23 +760,6 @@ def _fetch_us_extended_estimate(tk: yf.Ticker, info: dict, regular_price: float,
         return None
     diff = cand_price - regular_price
     return {"label": label, "price": cand_price, "diff": diff, "pct": (diff / regular_price) * 100.0}
-
-
-def _extract_kr_extended_estimate(kis_price: dict | None, naver_fund: dict | None, regular_price: float):
-    if regular_price <= 0:
-        return None
-    if naver_fund and naver_fund.get("over_price"):
-        ov_p = float(naver_fund["over_price"])
-        if abs(ov_p - regular_price) >= 1.0:
-            diff = ov_p - regular_price
-            return {"label": "NXT·시간외 시세", "price": ov_p, "diff": diff, "pct": (diff / regular_price) * 100.0}
-    if kis_price:
-        for k, lbl in [("ovtm_untp_prpr", "시간외 단일가"), ("antc_cntg_prpr", "예상 체결가"), ("stck_prpr", "KIS 장후/시간외가")]:
-            v = _safe_float(kis_price.get(k))
-            if v is not None and abs(v - regular_price) >= 1.0:
-                diff = v - regular_price
-                return {"label": lbl, "price": v, "diff": diff, "pct": (diff / regular_price) * 100.0}
-    return None
 
 
 @st.cache_data(ttl=180)
@@ -1012,7 +1085,6 @@ def fetch_finnhub_recommendations(ticker: str, finnhub_key: str) -> list[dict]:
 
 @st.cache_data(ttl=900)
 def fetch_global_ib_reports(ticker: str, display_name: str, is_kr: bool) -> list[dict]:
-    """해외 IB / 글로벌 증권사 투자의견·목표주가 최신 동향 수집 (한글 번역 포함)"""
     if is_kr:
         q = f'"{display_name}" (Morgan Stanley OR Goldman Sachs OR JPMorgan OR Citi OR UBS OR Nomura OR CLSA OR BofA OR Macquarie OR 목표가 OR 투자의견) when:14d'
         items = fetch_google_news_rss_items(q, lang="ko", limit=8, max_age_days=14)
@@ -1886,7 +1958,7 @@ st.markdown(
     f'<div class="top-nav"><div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">'
     f'<span class="brand-title">📊 Skylit Stock Intelligence</span>'
     f'<span class="live-pill">● KIS · FINNHUB · NAVER · QUANT</span>'
-    f'<span style="font-size:0.78rem; color:#94a3b8;">국내외 전 종목(우선주·ETF 포함) · 국내 증권사 + 해외 IB 컨센서스 · 기술적 타점</span></div>'
+    f'<span style="font-size:0.78rem; color:#94a3b8;">국내외 전 종목(우선주·ETF 포함) · 실시간 외국인 수급 · 국내·해외IB 컨센서스</span></div>'
     f'<div class="meta-pill">기준: {kst_now}</div></div>',
     unsafe_allow_html=True,
 )
@@ -1918,7 +1990,7 @@ if quick_btn:
 
 ticker = resolve_ticker(user_query)
 
-with st.spinner("실시간 시세·KIS 밸류에이션/수급·국내외 증권사 및 해외 IB 컨센서스 불러오는 중..."):
+with st.spinner("실시간 시세·외국인 수급·국내외 증권사 및 해외 IB 컨센서스 불러오는 중..."):
     market_data = fetch_real_market_data(ticker, user_query.strip(), finnhub_key)
     if not market_data:
         st.error(f"'{user_query}'({ticker}) 데이터를 찾지 못했습니다. 정확한 한글 종목명이나 6자리 종목코드(예: 005935) 또는 티커를 입력해 주세요.")
@@ -1944,15 +2016,6 @@ if market_data["is_kr"] and kis_curr is not None and (kst_now_dt.hour >= 9):
         prev_c = float(market_data["hist"]["Close"].iloc[-2])
         market_data["chg"] = kis_curr - prev_c
         market_data["chg_pct"] = ((kis_curr - prev_c) / prev_c * 100.0) if prev_c > 0 else 0.0
-
-ext_est = market_data.get("ext_est")
-if market_data["is_kr"]:
-    is_kr_regular_hours = (9 <= kst_now_dt.hour < 15) or (kst_now_dt.hour == 15 and kst_now_dt.minute < 30)
-    ext_est = (
-        None
-        if (kis_curr is not None and is_kr_regular_hours)
-        else _extract_kr_extended_estimate(kis_price, market_data.get("_naver_fund") or {}, market_data["price"])
-    )
 
 kis_fund = extract_kis_fundamentals(kis_price)
 naver_fund = market_data.get("_naver_fund") or {}
@@ -1985,14 +2048,26 @@ fmt = ",.0f" if market_data["currency"] == "KRW" else ",.2f"
 unit = "원" if market_data["currency"] == "KRW" else f" {market_data['currency']}"
 chg_cls = "chg-badge-pos" if market_data["chg"] >= 0 else "chg-badge-neg"
 
-ext_html = ""
-if ext_est:
-    ext_cls = "ext-chg-pos" if ext_est["diff"] >= 0 else "ext-chg-neg"
-    ext_html = (
-        f'<div class="ext-price-box"><div class="ext-price-lbl">{ext_est["label"]}</div>'
-        f'<div><span class="ext-price-val">{ext_est["price"]:{fmt}}{unit}</span>'
-        f'<span class="{ext_cls}">({ext_est["pct"]:+.2f}%)</span></div></div>'
+# 상단 가격 우측 박스: 국내 주식은 실시간/장마감 외국인 순매매 표시, 해외 주식은 시간외 시세 표시
+if market_data["is_kr"]:
+    right_box_html = build_kr_foreign_box_html(
+        kis_price=kis_price,
+        kis_flow=kis_flow,
+        naver_fund=naver_fund,
+        curr_price=market_data["price"],
+        kst_dt=kst_now_dt,
     )
+else:
+    ext_est = market_data.get("ext_est")
+    if ext_est:
+        ext_cls = "ext-chg-pos" if ext_est["diff"] >= 0 else "ext-chg-neg"
+        right_box_html = (
+            f'<div class="ext-price-box"><div class="ext-price-lbl">{ext_est["label"]}</div>'
+            f'<div><span class="ext-price-val">{ext_est["price"]:{fmt}}{unit}</span>'
+            f'<span class="{ext_cls}">({ext_est["pct"]:+.2f}%)</span></div></div>'
+        )
+    else:
+        right_box_html = ""
 
 q_scores, total_score, stance_label, core_thesis, key_risk = compute_quant_scores(
     market_data,
@@ -2031,7 +2106,7 @@ hero_left_html = (
     f'<div class="price-row"><div class="price-main-group">'
     f'<span class="price-big">{market_data["price"]:{fmt}}{unit}</span>'
     f'<span class="{chg_cls}">{market_data["chg"]:+{fmt}}{unit} ({market_data["chg_pct"]:+.2f}%)</span></div>'
-    f'{ext_html}</div></div>'
+    f'{right_box_html}</div></div>'
 )
 
 h_left, h_right = st.columns([1.05, 1.35])
@@ -2214,7 +2289,6 @@ with tab3:
     yf_analyst_cnt = market_data.get("analyst_count")
 
     if market_data["is_kr"]:
-        # 1) 국내 증권사 컨센서스
         st.markdown(
             '<div class="sub-card"><span class="tag-chip">DOMESTIC BROKERS · NAVER &amp; KIS</span>'
             '<strong style="font-size:1.05rem;">🏛️ 국내 증권사 컨센서스 · 투자의견 및 리포트</strong></div>',
@@ -2259,7 +2333,6 @@ with tab3:
                 st.dataframe(df_rep, width="stretch", hide_index=True)
 
         st.write("")
-        # 2) 해외 IB · 글로벌 증권사 컨센서스 및 리포트
         st.markdown(
             '<div class="sub-card"><span class="tag-chip">GLOBAL IB · WALL STREET CONSENSUS</span>'
             '<strong style="font-size:1.05rem;">🌐 해외 IB · 글로벌 증권사 컨센서스 (Morgan Stanley · Goldman Sachs · JPMorgan · Citi 등)</strong></div>',
@@ -2295,7 +2368,6 @@ with tab3:
             st.dataframe(pd.DataFrame(global_ib_list), width="stretch", hide_index=True)
 
     else:
-        # 해외 종목: 해외 IB·증권사 컨센서스 + 월가 기관 분포 + 최신 IB 리포트 동향
         st.markdown(
             '<div class="sub-card"><span class="tag-chip">GLOBAL IB · FINNHUB &amp; WALL STREET</span>'
             '<strong style="font-size:1.05rem;">🌐 해외 IB · 글로벌 증권사 컨센서스 및 투자의견 추이</strong></div>',
