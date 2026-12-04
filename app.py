@@ -564,7 +564,6 @@ def _parse_naver_pc_fundamentals(code: str) -> dict:
                     if val is not None:
                         out[field_name] = val
 
-            # 투자의견 · 목표주가 박스 파싱 (id="_cns_per" 인근 투자의견/목표주가 테이블)
             m_op = re.search(r"투자의견</span></th>\s*<td>.*?<em[^>]*>([0-9.]+)</em>", html, flags=re.DOTALL)
             if m_op:
                 op_v = _safe_float(m_op.group(1))
@@ -578,6 +577,65 @@ def _parse_naver_pc_fundamentals(code: str) -> dict:
     except Exception:
         pass
     return out
+
+
+def _normalize_trend_list(raw_list: list) -> list[dict]:
+    """모바일/PC 일별 투자자 매매동향 리스트를 표준 dict 형식으로 통일"""
+    cleaned = []
+    if not isinstance(raw_list, list):
+        return cleaned
+    for r in raw_list:
+        if not isinstance(r, dict):
+            continue
+        ymd = _normalize_ymd(r.get("bizdate") or r.get("date") or r.get("dt") or "")
+        f_q = _safe_signed_float(
+            r.get("foreignerPureBuyQuant")
+            if r.get("foreignerPureBuyQuant") is not None
+            else r.get("frgnPureBuyQuant")
+        )
+        o_q = _safe_signed_float(
+            r.get("organPureBuyQuant")
+            if r.get("organPureBuyQuant") is not None
+            else r.get("orgnPureBuyQuant")
+        )
+        p_q = _safe_signed_float(
+            r.get("indiPureBuyQuant")
+            if r.get("indiPureBuyQuant") is not None
+            else r.get("prsnPureBuyQuant")
+        )
+        if len(ymd) == 8 and (f_q is not None or o_q is not None):
+            cleaned.append({
+                "bizdate": ymd,
+                "foreignerPureBuyQuant": f_q,
+                "organPureBuyQuant": o_q,
+                "indiPureBuyQuant": p_q,
+            })
+    cleaned.sort(key=lambda x: x["bizdate"], reverse=True)
+    return cleaned
+
+
+def _fetch_naver_mobile_trend_api(code: str, headers: dict) -> list[dict]:
+    """네이버 모바일 투자자별 매매동향 전용 API(/api/stock/{code}/trend) 조회"""
+    for url in (
+        f"https://m.stock.naver.com/api/stock/{code}/trend?pageSize=10&page=1",
+        f"https://m.stock.naver.com/api/stock/{code}/trend",
+    ):
+        try:
+            resp = requests.get(url, headers=headers, timeout=3.5)
+            if resp.status_code != 200:
+                continue
+            payload = resp.json()
+            raw_items = (
+                payload
+                if isinstance(payload, list)
+                else (payload.get("dealTrendInfos") or payload.get("trends") or payload.get("result") or [])
+            )
+            norm = _normalize_trend_list(raw_items)
+            if norm:
+                return norm
+        except Exception:
+            continue
+    return []
 
 
 def _fetch_naver_frgn_daily_rows(code: str) -> tuple[list[dict], str]:
@@ -602,22 +660,20 @@ def _fetch_naver_frgn_daily_rows(code: str) -> tuple[list[dict], str]:
         if m_t:
             time_note = m_t.group(1)
 
-        row_matches = re.findall(
-            r"<tr[^>]*>\s*<td[^>]*class=[\"']tc[\"'][^>]*>\s*<span[^>]*>(\d{4}\.\d{2}\.\d{2})</span>\s*</td>"
-            r"(.*?)</tr>",
-            html,
-            flags=re.DOTALL | re.IGNORECASE,
-        )
-        for dt_str, row_inner in row_matches:
-            tds = re.findall(r"<td[^>]*>(.*?)</td>", row_inner, flags=re.DOTALL | re.IGNORECASE)
-            # 표준 일별 매매동향 행(날짜 td 제외 나머지 8개 열):
-            # [0]종가, [1]전일비, [2]등락률, [3]거래량, [4]기관순매매량, [5]외국인순매매량, [6]외국인보유주수, [7]외국인보유율
-            if len(tds) >= 6:
-                organ_txt = re.sub(r"<[^>]+>", "", tds[4]).strip()
-                frgn_txt = re.sub(r"<[^>]+>", "", tds[5]).strip()
+        tr_blocks = re.findall(r"<tr[^>]*>(.*?)</tr>", html, flags=re.DOTALL | re.IGNORECASE)
+        for tr_inner in tr_blocks:
+            m_dt = re.search(r"(\d{4}\.\d{2}\.\d{2})", tr_inner)
+            if not m_dt:
+                continue
+            tds = re.findall(r"<td[^>]*>(.*?)</td>", tr_inner, flags=re.DOTALL | re.IGNORECASE)
+            # 표준 일별 매매동향 행(전체 9개 td):
+            # [0]날짜, [1]종가, [2]전일비, [3]등락률, [4]거래량, [5]기관순매매량, [6]외국인순매매량, [7]외국인보유주수, [8]외국인보유율
+            if len(tds) >= 7:
+                organ_txt = re.sub(r"<[^>]+>", "", tds[5]).strip()
+                frgn_txt = re.sub(r"<[^>]+>", "", tds[6]).strip()
                 organ_val = _safe_signed_float(organ_txt)
                 frgn_val = _safe_signed_float(frgn_txt)
-                ymd = _normalize_ymd(dt_str)
+                ymd = _normalize_ymd(m_dt.group(1))
                 if frgn_val is not None and len(ymd) == 8:
                     rows.append({
                         "bizdate": ymd,
@@ -629,6 +685,7 @@ def _fetch_naver_frgn_daily_rows(code: str) -> tuple[list[dict], str]:
                         break
     except Exception:
         pass
+    rows.sort(key=lambda x: x["bizdate"], reverse=True)
     return rows, time_note
 
 
@@ -653,7 +710,6 @@ def _fetch_naver_research_reports(code: str) -> list[dict]:
             if "company_read.naver" not in tr:
                 continue
             tds = re.findall(r"<td[^>]*>(.*?)</td>", tr, flags=re.DOTALL | re.IGNORECASE)
-            # 표준 컬럼: [0]종목명, [1]제목, [2]증권사, [3]첨부, [4]작성일, [5]조회수
             if len(tds) >= 5:
                 title_clean = re.sub(r"\s+", " ", re.sub(r"<[^>]+>", "", tds[1])).strip()
                 broker_clean = re.sub(r"\s+", " ", re.sub(r"<[^>]+>", "", tds[2])).strip()
@@ -712,7 +768,7 @@ def _extract_naver_consensus(ji: dict) -> dict:
     return out
 
 
-@st.cache_data(ttl=30)
+@st.cache_data(ttl=20)
 def fetch_naver_kr_fundamentals(code: str) -> dict:
     out = {}
     headers = {
@@ -734,6 +790,7 @@ def fetch_naver_kr_fundamentals(code: str) -> dict:
     except Exception:
         pass
 
+    integ_trends = []
     try:
         r_integ = requests.get(f"https://m.stock.naver.com/api/stock/{code}/integration", headers=headers, timeout=3.5)
         if r_integ.status_code == 200:
@@ -758,40 +815,34 @@ def fetch_naver_kr_fundamentals(code: str) -> dict:
             out["high_52w"] = _safe_float(kv.get("highpriceof52weeks") or kv.get("highPriceOf52Weeks") or kv.get("52주 최고"))
             out["low_52w"] = _safe_float(kv.get("lowpriceof52weeks") or kv.get("lowPriceOf52Weeks") or kv.get("52주 최저"))
 
-            deal_trends = ji.get("dealTrendInfos") or []
-            if isinstance(deal_trends, list) and deal_trends:
-                out["naver_deal_trends"] = deal_trends[:7]
-                for dt_row in deal_trends[:3]:
-                    if not isinstance(dt_row, dict):
-                        continue
-                    f_qty = _safe_signed_float(
-                        dt_row.get("foreignerPureBuyQuant")
-                        or dt_row.get("frgnPureBuyQuant")
-                    )
-                    b_date = _normalize_ymd(dt_row.get("bizdate") or dt_row.get("date") or "")
-                    if f_qty is not None and len(b_date) == 8:
-                        out["naver_frgn_net"] = f_qty
-                        out["naver_frgn_date"] = b_date
-                        break
-
+            integ_trends = _normalize_trend_list(ji.get("dealTrendInfos") or [])
             out.update(_extract_naver_consensus(ji))
     except Exception:
         pass
 
-    # PC 투자자별 매매동향(frgn.naver) 보강: 일별 수급 표 및 당일 잠정 수급 보완
+    # 모바일 trend API + PC 투자자별 매매동향(frgn.naver) + integration 중 가장 최신 날짜(bizdate) 데이터 선택
+    mobile_trends = _fetch_naver_mobile_trend_api(code, headers)
     html_rows, html_time = _fetch_naver_frgn_daily_rows(code)
-    if html_rows:
-        if not out.get("naver_deal_trends"):
-            out["naver_deal_trends"] = html_rows[:7]
-        top_row = html_rows[0]
-        cur_ymd = out.get("naver_frgn_date") or ""
-        if not cur_ymd or top_row["bizdate"] >= cur_ymd:
-            out["naver_frgn_net"] = top_row["foreignerPureBuyQuant"]
-            out["naver_frgn_date"] = top_row["bizdate"]
+
+    candidates = [lst for lst in (mobile_trends, html_rows, integ_trends) if lst]
+    if candidates:
+        # 가장 최근 날짜(bizdate)를 가진 소스 우선, 동률이면 개인 순매수까지 채워진 소스 우선
+        best_trends = max(
+            candidates,
+            key=lambda lst: (
+                lst[0]["bizdate"],
+                1 if lst[0].get("indiPureBuyQuant") is not None else 0,
+                len(lst),
+            ),
+        )
+        out["naver_deal_trends"] = best_trends[:7]
+        if best_trends[0].get("foreignerPureBuyQuant") is not None:
+            out["naver_frgn_net"] = best_trends[0]["foreignerPureBuyQuant"]
+            out["naver_frgn_date"] = best_trends[0]["bizdate"]
+
     if html_time:
         out["naver_frgn_time"] = html_time
 
-    # PC 메인 페이지 펀더멘털 & 목표주가 보완
     pc_fund = _parse_naver_pc_fundamentals(code)
     for k, v in pc_fund.items():
         if out.get(k) is None and v is not None:
@@ -801,7 +852,6 @@ def fetch_naver_kr_fundamentals(code: str) -> dict:
     if out.get("kr_recomm_mean") is None and pc_fund.get("pc_recomm_mean"):
         out["kr_recomm_mean"] = pc_fund["pc_recomm_mean"]
 
-    # 네이버 리서치 종목분석 리포트 보강
     if not out.get("kr_reports"):
         res_reports = _fetch_naver_research_reports(code)
         if res_reports:
