@@ -35,31 +35,44 @@ html, body, [class*="css"] { font-family: 'Inter', -apple-system, BlinkMacSystem
 .brand-title { font-size: 1.15rem; font-weight: 800; letter-spacing: -0.02em; color: #ffffff; }
 .live-pill { background: rgba(16, 185, 129, 0.18); color: #34d399; border: 1px solid rgba(52, 211, 153, 0.4); font-size: 0.72rem; font-weight: 700; padding: 3px 9px; border-radius: 999px; }
 .meta-pill { background: rgba(255, 255, 255, 0.08); color: #cbd5e1; font-size: 0.78rem; padding: 5px 12px; border-radius: 999px; font-family: 'JetBrains Mono', monospace; }
-.hero-card { background: #ffffff; border: 1px solid #e2e8f0; border-radius: 18px; padding: 22px 24px; box-shadow: 0 6px 20px rgba(15, 23, 42, 0.05); height: 100%; }
+.hero-card { background: #ffffff; border: 1px solid #e2e8f0; border-radius: 18px; padding: 20px 22px; box-shadow: 0 6px 20px rgba(15, 23, 42, 0.05); height: 100%; }
 .tag-chip { display: inline-block; font-size: 0.75rem; font-weight: 600; padding: 3px 9px; border-radius: 6px; background: #eef2ff; color: #4338ca; margin-right: 6px; }
 .tag-gray { background: #f1f5f9; color: #475569; }
 .tab-banner-title { font-size: 1.05rem; font-weight: 800; color: #0f172a; margin-top: 8px; line-height: 1.4; }
 .tab-banner-title-spaced { font-size: 1.05rem; font-weight: 800; color: #0f172a; margin-top: 16px; line-height: 1.4; }
-.stock-name { font-size: 1.85rem; font-weight: 800; color: #0f172a; margin: 8px 0 2px 0; letter-spacing: -0.03em; }
-.stock-ticker { font-size: 0.95rem; color: #64748b; font-weight: 600; font-family: 'JetBrains Mono', monospace; margin-left: 6px; }
-.price-row { display: flex; align-items: flex-start; justify-content: space-between; flex-wrap: wrap; gap: 14px; margin: 10px 0 6px 0; }
-.price-main-group { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; padding-top: 4px; }
-.price-big { font-size: 2.35rem; font-weight: 800; color: #0f172a; font-family: 'JetBrains Mono', monospace; letter-spacing: -0.03em; line-height: 1.05; }
-.kr-right-stack { display: flex; flex-direction: column; gap: 8px; min-width: 196px; max-width: 235px; }
-.ext-price-box { background: #f8fafc; border: 1px solid #cbd5e1; border-radius: 12px; padding: 9px 13px; text-align: right; line-height: 1.32; min-width: 175px; }
-.ext-price-box-est { background: #f8fafc; border: 1px solid #bfdbfe; border-radius: 12px; padding: 9px 13px; text-align: right; line-height: 1.32; }
-.ext-price-lbl { font-size: 0.74rem; font-weight: 700; color: #475569; letter-spacing: 0.01em; display: flex; align-items: center; justify-content: flex-end; gap: 5px; }
-.ext-price-val { font-size: 1.05rem; font-weight: 800; color: #0f172a; font-family: 'JetBrains Mono', monospace; margin-top: 2px; }
-.ext-price-sub { font-size: 0.72rem; font-weight: 600; color: #64748b; font-family: 'JetBrains Mono', monospace; margin-top: 1px; }
-.ext-chg-pos { font-size: 0.75rem; font-weight: 700; color: #dc2626; font-family: 'JetBrains Mono', monospace; margin-left: 4px; }
-.ext-chg-neg { font-size: 0.75rem; font-weight: 700; color: #2563eb; font-family: 'JetBrains Mono', monospace; margin-left: 4px; }
+.stock-name { font-size: 1.75rem; font-weight: 800; color: #0f172a; margin: 8px 0 2px 0; letter-spacing: -0.03em; }
+.stock-ticker { font-size: 0.9rem; color: #64748b; font-weight: 600; font-family: 'JetBrains Mono', monospace; margin-left: 6px; }
+.price-row { display: flex; align-items: flex-start; justify-content: space-between; flex-wrap: nowrap; gap: 10px; margin: 10px 0 4px 0; }
+.price-main-group { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; padding-top: 2px; min-width: 0; }
+.price-big { font-size: 1.95rem; font-weight: 800; color: #0f172a; font-family: 'JetBrains Mono', monospace; letter-spacing: -0.03em; line-height: 1.08; white-space: nowrap; }
+.kr-right-stack { display: flex; flex-direction: column; gap: 7px; flex: 0 0 auto; width: 218px; max-width: 56%; }
+.ext-price-box { background: #f8fafc; border: 1px solid #cbd5e1; border-radius: 11px; padding: 8px 11px; text-align: right; line-height: 1.28; }
+.ext-price-box-est { background: #f8fafc; border: 1px solid #bfdbfe; border-radius: 11px; padding: 8px 11px; text-align: right; line-height: 1.28; }
+.ext-price-lbl { font-size: 0.7rem; font-weight: 700; color: #475569; letter-spacing: 0.01em; display: flex; align-items: center; justify-content: flex-end; gap: 4px; flex-wrap: wrap; }
+.ext-price-val { font-size: 0.98rem; font-weight: 800; color: #0f172a; font-family: 'JetBrains Mono', monospace; margin-top: 2px; }
+.ext-price-sub { font-size: 0.68rem; font-weight: 600; color: #64748b; font-family: 'JetBrains Mono', monospace; margin-top: 1px; word-break: break-word; }
+.ext-chg-pos { font-size: 0.7rem; font-weight: 700; color: #dc2626; font-family: 'JetBrains Mono', monospace; margin-left: 3px; }
+.ext-chg-neg { font-size: 0.7rem; font-weight: 700; color: #2563eb; font-family: 'JetBrains Mono', monospace; margin-left: 3px; }
 .frgn-buy { color: #dc2626 !important; }
 .frgn-sell { color: #2563eb !important; }
-.closed-badge { display: inline-block; background: #0f172a; color: #ffffff; font-size: 0.66rem; font-weight: 800; padding: 2px 6px; border-radius: 5px; letter-spacing: 0.02em; }
-.live-dot-badge { display: inline-block; background: #dcfce7; color: #15803d; border: 1px solid #86efac; font-size: 0.66rem; font-weight: 800; padding: 1px 6px; border-radius: 5px; }
-.est-dot-badge { display: inline-block; background: #dbeafe; color: #1d4ed8; border: 1px solid #93c5fd; font-size: 0.65rem; font-weight: 800; padding: 1px 6px; border-radius: 5px; }
-.chg-badge-pos { display: inline-block; background: #fee2e2; color: #dc2626; font-weight: 700; font-size: 0.92rem; padding: 4px 10px; border-radius: 999px; font-family: 'JetBrains Mono', monospace; }
-.chg-badge-neg { display: inline-block; background: #dbeafe; color: #2563eb; font-weight: 700; font-size: 0.92rem; padding: 4px 10px; border-radius: 999px; font-family: 'JetBrains Mono', monospace; }
+.closed-badge { display: inline-block; background: #0f172a; color: #ffffff; font-size: 0.62rem; font-weight: 800; padding: 1px 5px; border-radius: 5px; letter-spacing: 0.02em; }
+.live-dot-badge { display: inline-block; background: #dcfce7; color: #15803d; border: 1px solid #86efac; font-size: 0.62rem; font-weight: 800; padding: 1px 5px; border-radius: 5px; }
+.est-dot-badge { display: inline-block; background: #dbeafe; color: #1d4ed8; border: 1px solid #93c5fd; font-size: 0.62rem; font-weight: 800; padding: 1px 5px; border-radius: 5px; }
+.chg-badge-pos { display: inline-block; background: #fee2e2; color: #dc2626; font-weight: 700; font-size: 0.82rem; padding: 3px 9px; border-radius: 999px; font-family: 'JetBrains Mono', monospace; white-space: nowrap; }
+.chg-badge-neg { display: inline-block; background: #dbeafe; color: #2563eb; font-weight: 700; font-size: 0.82rem; padding: 3px 9px; border-radius: 999px; font-family: 'JetBrains Mono', monospace; white-space: nowrap; }
+
+@media (max-width: 640px) {
+  .hero-card { padding: 16px 15px; }
+  .stock-name { font-size: 1.45rem; }
+  .price-big { font-size: 1.52rem; }
+  .chg-badge-pos, .chg-badge-neg { font-size: 0.74rem; padding: 3px 7px; }
+  .kr-right-stack { width: 166px; max-width: 54%; gap: 6px; }
+  .ext-price-box, .ext-price-box-est { padding: 7px 9px; }
+  .ext-price-lbl { font-size: 0.65rem; }
+  .ext-price-val { font-size: 0.88rem; }
+  .ext-price-sub { font-size: 0.63rem; }
+}
+
 .mini-score { background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 10px; padding: 9px 10px; }
 .mini-score-top { display: flex; justify-content: space-between; font-size: 0.76rem; font-weight: 700; color: #334155; margin-bottom: 6px; }
 .mini-bar-bg { height: 5px; background: #e2e8f0; border-radius: 999px; overflow: hidden; }
@@ -989,7 +1002,6 @@ def fetch_kr_overseas_estimate(code: str, curr_price: float, usdkrw: float | Non
         return None
     fx = float(usdkrw) if (usdkrw and usdkrw > 500) else 1380.0
 
-    # 1) 외부 KOSPILAB 연동 시도(공개 엔드포인트가 있을 경우)
     for url in (
         f"https://kospilab.com/api/stock/{code}",
         f"https://api.kospilab.com/stocks/{code}",
@@ -1018,17 +1030,14 @@ def fetch_kr_overseas_estimate(code: str, curr_price: float, usdkrw: float | Non
         except Exception:
             continue
 
-    # 2) 야간·장외 해외 연계 참고 추정가 (선물/야간지수·환율 변동 반영)
     try:
         nq_h = yf.Ticker("NQ=F").history(period="2d", interval="15m")
         if nq_h is not None and not nq_h.empty and "Close" in nq_h.columns:
             cl = nq_h["Close"].dropna()
             if len(cl) >= 2:
-                # 6시간(약 24개 15분봉) 기준 해외 시간대 추세 반영
                 lookback = min(24, len(cl) - 1)
                 p_start, p_end = float(cl.iloc[-1 - lookback]), float(cl.iloc[-1])
                 if p_start > 0:
-                    # 대형주 민감도 보정 계수(0.35) 적용한 참고 추정치
                     implied_pct = ((p_end / p_start) - 1.0) * 0.35 * 100.0
                     implied_pct = max(-4.5, min(4.5, implied_pct))
                     est_krw = curr_price * (1.0 + implied_pct / 100.0)
@@ -1150,7 +1159,7 @@ def build_kr_right_panel_html(
             f'<div class="ext-price-lbl"><span class="est-dot-badge">추정</span><span>해외 실시간 추정가</span></div>'
             f'<div class="ext-price-val">₩{est_krw:,.0f}원</div>'
             f'<div class="ext-price-sub">≈ ${est_usd:,.2f} USD · <span class="{est_cls}" style="margin-left:0;">{diff_krw:+,.0f}원 ({pct:+.2f}%)</span></div>'
-            f'<div class="ext-price-sub" style="font-size:0.68rem; color:#64748b;">{src_lbl}</div>'
+            f'<div class="ext-price-sub" style="font-size:0.64rem; color:#64748b;">{src_lbl}</div>'
             f'</div>'
         )
 
