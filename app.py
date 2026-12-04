@@ -33,6 +33,7 @@ html, body, [class*="css"] { font-family: 'Inter', -apple-system, BlinkMacSystem
 .hero-card { background: #ffffff; border: 1px solid #e2e8f0; border-radius: 18px; padding: 22px 24px; box-shadow: 0 6px 20px rgba(15, 23, 42, 0.05); height: 100%; }
 .tag-chip { display: inline-block; font-size: 0.75rem; font-weight: 600; padding: 3px 9px; border-radius: 6px; background: #eef2ff; color: #4338ca; margin-right: 6px; }
 .tag-gray { background: #f1f5f9; color: #475569; }
+.tab-banner-title { font-size: 1.05rem; font-weight: 800; color: #0f172a; margin-top: 8px; line-height: 1.4; }
 .stock-name { font-size: 1.85rem; font-weight: 800; color: #0f172a; margin: 8px 0 2px 0; letter-spacing: -0.03em; }
 .stock-ticker { font-size: 0.95rem; color: #64748b; font-weight: 600; font-family: 'JetBrains Mono', monospace; margin-left: 6px; }
 .price-row { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px; margin: 10px 0 6px 0; }
@@ -2655,7 +2656,7 @@ with tab1:
     )
     st.markdown(
         '<div class="sub-card"><span class="tag-chip">SENTIMENT · VOLATILITY & BONDS</span>'
-        '<strong style="font-size:1.05rem;">CNN 공포·탐욕 지수, VIX 및 주요 채권 지표</strong></div>',
+        '<div class="tab-banner-title">CNN 공포·탐욕 지수, VIX 및 주요 채권 지표</div></div>',
         unsafe_allow_html=True,
     )
 
@@ -2722,7 +2723,11 @@ with tab1:
         st.dataframe(df_global, width="stretch", hide_index=True)
 
 with tab2:
-    st.markdown('<div class="sub-card"><strong style="font-size:1.05rem;">종목 수급 (외국인 · 기관 · 개인)</strong></div>', unsafe_allow_html=True)
+    st.markdown(
+        '<div class="sub-card"><span class="tag-chip">FLOW · FOREIGN & INSTITUTION</span>'
+        '<div class="tab-banner-title">종목 수급 (외국인 · 기관 · 개인)</div></div>',
+        unsafe_allow_html=True,
+    )
     c_l, c_r = st.columns([1.15, 1.25])
     naver_trends = naver_fund.get("naver_deal_trends") or []
     with c_l:
@@ -2791,7 +2796,8 @@ with tab3:
 
     if market_data["is_kr"]:
         st.markdown(
-            '<div class="sub-card"><strong style="font-size:1.05rem;">국내 증권사 컨센서스 · 투자의견 및 리포트</strong></div>',
+            '<div class="sub-card"><span class="tag-chip">CONSENSUS · BROKER & GLOBAL IB</span>'
+            '<div class="tab-banner-title">국내 증권사 컨센서스 · 투자의견 및 리포트</div></div>',
             unsafe_allow_html=True,
         )
         kr_t_mean = kr_consensus.get("target_mean")
@@ -2835,6 +2841,11 @@ with tab3:
             st.dataframe(df_gib[show_cols], width="stretch", hide_index=True)
 
     else:
+        st.markdown(
+            '<div class="sub-card"><span class="tag-chip">CONSENSUS · GLOBAL IB & ANALYSTS</span>'
+            '<div class="tab-banner-title">해외 IB · 애널리스트 투자의견 및 목표가 컨센서스</div></div>',
+            unsafe_allow_html=True,
+        )
         if fh_recs:
             st.plotly_chart(build_ib_recs_chart(fh_recs), width="stretch", key="tab3_ib_bar")
         if global_ib_list:
@@ -2844,7 +2855,11 @@ with tab3:
             st.dataframe(df_gib[show_cols], width="stretch", hide_index=True)
 
 with tab4:
-    st.markdown('<div class="sub-card"><strong style="font-size:1.05rem;">거시(Macro) · 미시(Micro) 핵심 지표</strong></div>', unsafe_allow_html=True)
+    st.markdown(
+        '<div class="sub-card"><span class="tag-chip">MACRO · MICRO & VALUATION</span>'
+        '<div class="tab-banner-title">거시(Macro) · 미시(Micro) 핵심 지표</div></div>',
+        unsafe_allow_html=True,
+    )
     if market_data["is_kr"]:
         st.markdown(format_kis_metric_box(kis_price, kis_err, naver_fund), unsafe_allow_html=True)
     fper_disp = f"{fwd_per_val:.2f}배" if fwd_per_val else "-"
