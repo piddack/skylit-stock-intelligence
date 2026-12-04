@@ -34,7 +34,10 @@ html, body, [class*="css"] { font-family: 'Inter', -apple-system, BlinkMacSystem
 .top-nav { background: #0f172a; color: #f8fafc; border-radius: 14px; padding: 12px 20px; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px; margin-bottom: 16px; box-shadow: 0 8px 24px rgba(15, 23, 42, 0.12); }
 .brand-title { font-size: 1.15rem; font-weight: 800; letter-spacing: -0.02em; color: #ffffff; }
 .live-pill { background: rgba(16, 185, 129, 0.18); color: #34d399; border: 1px solid rgba(52, 211, 153, 0.4); font-size: 0.72rem; font-weight: 700; padding: 3px 9px; border-radius: 999px; }
+.meta-group { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .meta-pill { background: rgba(255, 255, 255, 0.08); color: #cbd5e1; font-size: 0.78rem; padding: 5px 12px; border-radius: 999px; font-family: 'JetBrains Mono', monospace; }
+.nq-pill-pos { background: rgba(239, 68, 68, 0.18); color: #fca5a5; border: 1px solid rgba(248, 113, 113, 0.4); font-size: 0.76rem; font-weight: 700; padding: 5px 11px; border-radius: 999px; font-family: 'JetBrains Mono', monospace; }
+.nq-pill-neg { background: rgba(59, 130, 246, 0.18); color: #93c5fd; border: 1px solid rgba(96, 165, 250, 0.4); font-size: 0.76rem; font-weight: 700; padding: 5px 11px; border-radius: 999px; font-family: 'JetBrains Mono', monospace; }
 .hero-card { background: #ffffff; border: 1px solid #e2e8f0; border-radius: 18px; padding: 20px 22px; box-shadow: 0 6px 20px rgba(15, 23, 42, 0.05); height: 100%; }
 .tag-chip { display: inline-block; font-size: 0.75rem; font-weight: 600; padding: 3px 9px; border-radius: 6px; background: #eef2ff; color: #4338ca; margin-right: 6px; }
 .tag-gray { background: #f1f5f9; color: #475569; }
@@ -1122,7 +1125,15 @@ def _fetch_us_extended_estimate(tk: yf.Ticker, info: dict, regular_price: float,
 
 @st.cache_data(ttl=180)
 def fetch_vix_bonds_and_fx():
-    sym_map = {"VIX": "^VIX", "US10Y": "^TNX", "US3M": "^IRX", "TLT": "TLT", "HYG": "HYG", "USDKRW": "USDKRW=X"}
+    sym_map = {
+        "NQ": "NQ=F",
+        "VIX": "^VIX",
+        "US10Y": "^TNX",
+        "US3M": "^IRX",
+        "TLT": "TLT",
+        "HYG": "HYG",
+        "USDKRW": "USDKRW=X",
+    }
     out = {k: None for k in sym_map}
     for key, sym in sym_map.items():
         try:
@@ -2530,49 +2541,57 @@ with st.sidebar:
 kst_now_dt = now_kst()
 kst_now = kst_now_dt.strftime("%Y-%m-%d %H:%M:%S (KST)")
 
-st.markdown(
-    f'<div class="top-nav"><div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">'
-    f'<span class="brand-title">Skylit Stock Intelligence</span>'
-    f'<span class="live-pill">KIS · FINNHUB · NAVER · QUANT</span>'
-    f'<span style="font-size:0.78rem; color:#94a3b8;">국내외 전 종목(우선주·ETF 포함) · 실시간 수급 · 국내외 컨센서스</span></div>'
-    f'<div class="meta-pill">기준: {kst_now}</div></div>',
-    unsafe_allow_html=True,
-)
-
-s1, s2, s3 = st.columns([3.4, 1.3, 1.2])
-with s1:
-    user_query = st.text_input(
-        "종목 검색",
-        value="삼성전자",
-        label_visibility="collapsed",
-        placeholder="한글 종목명·우선주·ETF 또는 티커 입력 (예: 삼성전자우, 현대차2우B, 한미반도체, NVDA, SCHD)",
-    )
-with s2:
-    horizon = st.selectbox("투자 시계", ["단기 (1~4주)", "중기 (1~6개월)", "장기 (1년+)"], label_visibility="collapsed")
-with s3:
-    quick_btn = st.button("빠른 시세 조회", type="primary", width="stretch")
-
-if quick_btn:
-    resolve_ticker.clear()
-    fetch_real_market_data.clear()
-    fetch_naver_kr_history.clear()
-    fetch_naver_kr_fundamentals.clear()
-    fetch_kis_full_data.clear()
-    fetch_finnhub_recommendations.clear()
-    fetch_finnhub_price_target.clear()
-    fetch_global_ib_reports.clear()
-    fetch_finnhub_news_items.clear()
-    fetch_google_news_rss_items.clear()
-    fetch_cnn_fear_and_greed.clear()
-
-ticker = resolve_ticker(user_query)
-
 with st.spinner("실시간 시세·수급·국내외 증권사 및 해외 IB 컨센서스 불러오는 중..."):
+    vix_bonds = fetch_vix_bonds_and_fx()
+    nq_d = vix_bonds.get("NQ") if vix_bonds else None
+    if nq_d:
+        nq_cls = "nq-pill-pos" if nq_d["chg"] >= 0 else "nq-pill-neg"
+        nq_badge_html = f'<span class="{nq_cls}">NQ=F {nq_d["val"]:,.2f} ({nq_d["pct"]:+.2f}%)</span>'
+    else:
+        nq_badge_html = '<span class="meta-pill">NQ=F -</span>'
+
+    st.markdown(
+        f'<div class="top-nav"><div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">'
+        f'<span class="brand-title">Skylit Stock Intelligence</span>'
+        f'<span class="live-pill">KIS · FINNHUB · NAVER · QUANT</span>'
+        f'<span style="font-size:0.78rem; color:#94a3b8;">국내외 전 종목(우선주·ETF 포함) · 실시간 수급 · 국내외 컨센서스</span></div>'
+        f'<div class="meta-group">{nq_badge_html}<div class="meta-pill">기준: {kst_now}</div></div></div>',
+        unsafe_allow_html=True,
+    )
+
+    s1, s2, s3 = st.columns([3.4, 1.3, 1.2])
+    with s1:
+        user_query = st.text_input(
+            "종목 검색",
+            value="삼성전자",
+            label_visibility="collapsed",
+            placeholder="한글 종목명·우선주·ETF 또는 티커 입력 (예: 삼성전자우, 현대차2우B, 한미반도체, NVDA, SCHD)",
+        )
+    with s2:
+        horizon = st.selectbox("투자 시계", ["단기 (1~4주)", "중기 (1~6개월)", "장기 (1년+)"], label_visibility="collapsed")
+    with s3:
+        quick_btn = st.button("빠른 시세 조회", type="primary", width="stretch")
+
+    if quick_btn:
+        resolve_ticker.clear()
+        fetch_real_market_data.clear()
+        fetch_naver_kr_history.clear()
+        fetch_naver_kr_fundamentals.clear()
+        fetch_kis_full_data.clear()
+        fetch_finnhub_recommendations.clear()
+        fetch_finnhub_price_target.clear()
+        fetch_global_ib_reports.clear()
+        fetch_finnhub_news_items.clear()
+        fetch_google_news_rss_items.clear()
+        fetch_cnn_fear_and_greed.clear()
+        fetch_vix_bonds_and_fx.clear()
+        fetch_vix_history.clear()
+
+    ticker = resolve_ticker(user_query)
     market_data = fetch_real_market_data(ticker, user_query.strip(), finnhub_key)
     if not market_data:
         st.error(f"'{user_query}'({ticker}) 데이터를 찾지 못했습니다. 정확한 한글 종목명이나 6자리 종목코드(예: 005935) 또는 티커를 입력해 주세요.")
         st.stop()
-    vix_bonds = fetch_vix_bonds_and_fx()
     vix_series = fetch_vix_history("6mo")
     cnn_fg = fetch_cnn_fear_and_greed(vix_bonds["VIX"]["val"] if vix_bonds.get("VIX") else None, vix_series)
     kis_flow, kis_price, kis_opinions, kis_err = fetch_kis_full_data(market_data["ticker"], kis_key, kis_secret)
@@ -2759,10 +2778,12 @@ with tab1:
     )
     st.markdown(
         '<div class="sub-card"><span class="tag-chip">SENTIMENT · VOLATILITY & BONDS</span>'
-        '<div class="tab-banner-title">CNN 공포·탐욕 지수, VIX 및 주요 채권 지표</div></div>',
+        '<div class="tab-banner-title">나스닥 100 선물, CNN 공포·탐욕 지수, VIX 및 주요 채권 지표</div></div>',
         unsafe_allow_html=True,
     )
 
+    nq_val_str = f"{nq_d['val']:,.2f}" if nq_d else "-"
+    nq_sub_str = f"전일비 {nq_d['chg']:+.2f} ({nq_d['pct']:+.2f}%)" if nq_d else "조회 대기"
     vix_val_str = f"{vix_d['val']:.2f}" if vix_d else "-"
     vix_sub_str = f"전일비 {vix_d['chg']:+.2f} ({vix_d['pct']:+.2f}%)" if vix_d else "조회 대기"
     us10_val_str = f"{us10_d['val']:.2f}%" if us10_d else "-"
@@ -2774,8 +2795,16 @@ with tab1:
     hyg_val_str = f"${hyg_d['val']:.2f}" if hyg_d else "-"
     hyg_sub_str = f"전일비 {hyg_d['pct']:+.2f}%" if hyg_d else "조회 대기"
 
-    b1, b2, b3, b4, b5 = st.columns(5)
+    b1, b2, b3, b4, b5, b6 = st.columns(6)
     with b1:
+        st.markdown(
+            f"<div class='stat-tile'><div class='stat-tile-lbl'>나스닥 100 선물 (NQ=F)</div>"
+            f"<div class='stat-tile-val-sm'>{nq_val_str}</div>"
+            f"<div class='stat-tile-sub'>{nq_sub_str}</div>"
+            f"<div class='stat-tile-guide'>해외 야간·기술주 선행 온도 참고 지표</div></div>",
+            unsafe_allow_html=True,
+        )
+    with b2:
         st.markdown(
             f"<div class='stat-tile'><div class='stat-tile-lbl'>CBOE VIX 지수</div>"
             f"<div class='stat-tile-val-sm'>{vix_val_str}</div>"
@@ -2783,7 +2812,7 @@ with tab1:
             f"<div class='stat-tile-guide'>20 미만 안정, 20~30 경계, 30 이상 공포 구간</div></div>",
             unsafe_allow_html=True,
         )
-    with b2:
+    with b3:
         st.markdown(
             f"<div class='stat-tile'><div class='stat-tile-lbl'>미국 10년물 국채금리</div>"
             f"<div class='stat-tile-val-sm'>{us10_val_str}</div>"
@@ -2791,7 +2820,7 @@ with tab1:
             f"<div class='stat-tile-guide'>장기 할인율·성장주 밸류에이션 기준 금리</div></div>",
             unsafe_allow_html=True,
         )
-    with b3:
+    with b4:
         st.markdown(
             f"<div class='stat-tile'><div class='stat-tile-lbl'>미 10Y-3M 금리차</div>"
             f"<div class='stat-tile-val-sm'>{spr_val_str}</div>"
@@ -2799,7 +2828,7 @@ with tab1:
             f"<div class='stat-tile-guide'>플러스 전환/확대 시 경기·유동성 국면 점검</div></div>",
             unsafe_allow_html=True,
         )
-    with b4:
+    with b5:
         st.markdown(
             f"<div class='stat-tile'><div class='stat-tile-lbl'>미 장기국채 ETF (TLT)</div>"
             f"<div class='stat-tile-val-sm'>{tlt_val_str}</div>"
@@ -2807,7 +2836,7 @@ with tab1:
             f"<div class='stat-tile-guide'>금리 하락·안전선호 유입 시 반등, 금리 상승 시 하락</div></div>",
             unsafe_allow_html=True,
         )
-    with b5:
+    with b6:
         st.markdown(
             f"<div class='stat-tile'><div class='stat-tile-lbl'>미 하이일드 채권 (HYG)</div>"
             f"<div class='stat-tile-val-sm'>{hyg_val_str}</div>"
