@@ -84,7 +84,6 @@ def now_kst() -> datetime:
 
 
 def is_kr_market_closed(kst_dt: datetime, naver_fund: dict | None = None) -> bool:
-    """한국 정규장(평일 09:00 ~ 15:30 KST) 마감 여부 판별"""
     if kst_dt.weekday() >= 5:
         return True
     mins = kst_dt.hour * 60 + kst_dt.minute
@@ -754,28 +753,37 @@ def _fetch_naver_research_reports(code: str) -> list[dict]:
             return []
         html = resp.content.decode("euc-kr", errors="replace")
 
-        rows_raw = re.findall(
-            r'href=["\']([^"\']*company_read\.naver\?[^"\']*)["\'][^>]*>(.*?)</a>(.*?)(?=company_read\.naver|$)',
-            html,
-            flags=re.DOTALL | re.IGNORECASE,
-        )
+        tr_list = re.findall(r"<tr[^>]*>(.*?)</tr>", html, flags=re.DOTALL | re.IGNORECASE)
         entries = []
-        for href, title_html, tail_html in rows_raw[:12]:
+        for tr in tr_list:
+            m_link = re.search(
+                r'href=["\']([^"\']*company_read\.naver\?[^"\']*)["\'][^>]*>(.*?)</a>',
+                tr,
+                flags=re.DOTALL | re.IGNORECASE,
+            )
+            if not m_link:
+                continue
+            href, title_html = m_link.group(1), m_link.group(2)
             title_clean = re.sub(r"\s+", " ", re.sub(r"<[^>]+>", "", title_html)).strip()
-            tail_clean = re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", tail_html)).strip()
-            m_date = re.search(r"(\d{2,4}[./-]\d{1,2}[./-]\d{1,2})", tail_clean)
+            row_text = re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", tr)).strip()
+
+            m_date = re.search(r"(\d{2,4}[./-]\d{1,2}[./-]\d{1,2})", row_text)
             pub_dt = m_date.group(1) if m_date else "-"
-            before_date = tail_clean[: m_date.start()].strip() if m_date else tail_clean
-            tokens = [t for t in re.split(r"\s+", before_date) if t and not t.isdigit()]
-            broker = tokens[0] if tokens else "국내증권사"
-            detail_url = urljoin(base_url, href.replace("&amp;", "&"))
+
+            title_pos = row_text.find(title_clean) if title_clean else -1
+            prefix = row_text[:title_pos].strip() if title_pos > 0 else ""
+            prefix_tokens = [t for t in re.split(r"\s+", prefix) if t and not t.isdigit()]
+            broker = prefix_tokens[-1] if prefix_tokens else "국내증권사"
+
             if title_clean:
                 entries.append({
                     "증권사": broker,
                     "리포트 제목": title_clean,
                     "발행일": pub_dt,
-                    "detail_url": detail_url,
+                    "detail_url": urljoin(base_url, href.replace("&amp;", "&")),
                 })
+            if len(entries) >= 12:
+                break
 
         for idx, entry in enumerate(entries):
             tgt = _extract_target_price_from_text(entry["리포트 제목"])
@@ -1397,6 +1405,67 @@ def fetch_finnhub_recommendations(ticker: str, finnhub_key: str) -> list[dict]:
 
 
 @st.cache_data(ttl=900)
+def fetch_finnhub_price_target(ticker: str, finnhub_key: str) -> dict:
+    api_key = (finnhub_key or "").strip()
+    if not api_key or ticker.endswith((".KS", ".KQ")):
+        return {}
+    try:
+        resp = requests.get(
+            f"https://finnhub.io/api/v1/stock/price-target?symbol={quote(ticker)}&token={quote(api_key)}",
+            timeout=4.0,
+        )
+        if resp.status_code == 200 and isinstance(resp.json(), dict):
+            return resp.json()
+    except Exception:
+        pass
+    return {}
+
+
+def parse_global_ib_consensus_from_reports(reports: list[dict], curr_price: float) -> dict:
+    targets = []
+    op_scores = []
+    for r in reports or []:
+        txt = f"{r.get('내용 요약', '')} {r.get('원문', '')}"
+        tp = _extract_target_price_from_text(txt)
+        if tp is None:
+            m_arrow = re.search(
+                r"(?:목표가|목표주가|TP|target)\s*[^0-9]{0,12}[0-9,.]+\s*(?:원|만원)?\s*(?:→|->|~|-)\s*([0-9]+(?:\.[0-9]+)?)\s*(만\s*원|원)?",
+                txt,
+                flags=re.IGNORECASE,
+            )
+            if m_arrow:
+                v = _safe_float(m_arrow.group(1))
+                if v:
+                    tp = v * 10000.0 if (m_arrow.group(2) and "만" in m_arrow.group(2)) else v
+        if tp and curr_price > 0 and (curr_price * 0.3 <= tp <= curr_price * 3.5):
+            targets.append(float(tp))
+
+        low = txt.lower()
+        if any(k in low for k in ["비중확대", "매수", "상향", "overweight", "buy", "outperform", "upgrade"]):
+            op_scores.append(4.2)
+        elif any(k in low for k in ["비중축소", "매도", "하향", "underweight", "sell", "underperform", "downgrade"]):
+            op_scores.append(2.0)
+        elif any(k in low for k in ["중립", "보유", "neutral", "hold", "equal-weight"]):
+            op_scores.append(3.0)
+
+    mean_tp = float(np.mean(targets)) if targets else None
+    high_tp = float(np.max(targets)) if targets else None
+    low_tp = float(np.min(targets)) if targets else None
+    rec_lbl = None
+    if op_scores:
+        avg_s = float(np.mean(op_scores))
+        rec_lbl = "BUY (매수 우위)" if avg_s >= 3.5 else ("NEUTRAL (중립)" if avg_s >= 2.6 else "UNDERWEIGHT (보수적)")
+
+    return {
+        "target_mean": mean_tp,
+        "target_high": high_tp,
+        "target_low": low_tp,
+        "rec_label": rec_lbl,
+        "count": max(len(targets), len(op_scores)),
+    }
+
+
+@st.cache_data(ttl=900)
 def fetch_global_ib_reports(ticker: str, display_name: str, is_kr: bool) -> list[dict]:
     if is_kr:
         q = f'"{display_name}" (Morgan Stanley OR Goldman Sachs OR JPMorgan OR Citi OR UBS OR Nomura OR CLSA OR BofA OR Macquarie OR 목표가 OR 투자의견) when:14d'
@@ -1904,6 +1973,24 @@ def fetch_real_market_data(ticker: str, display_query: str, finnhub_key: str = "
     except Exception:
         info = {}
 
+    if not is_kr and not info.get("targetMeanPrice"):
+        fh_pt = fetch_finnhub_price_target(ticker, finnhub_key)
+        if fh_pt:
+            info["targetMeanPrice"] = fh_pt.get("targetMean")
+            info["targetHighPrice"] = fh_pt.get("targetHigh")
+            info["targetLowPrice"] = fh_pt.get("targetLow")
+        if not info.get("recommendationKey"):
+            recs_tmp = fetch_finnhub_recommendations(ticker, finnhub_key)
+            if recs_tmp:
+                r0 = recs_tmp[0]
+                buy_cnt = int(r0.get("strongBuy") or 0) + int(r0.get("buy") or 0)
+                hold_cnt = int(r0.get("hold") or 0)
+                sell_cnt = int(r0.get("sell") or 0) + int(r0.get("strongSell") or 0)
+                tot_cnt = buy_cnt + hold_cnt + sell_cnt
+                if tot_cnt > 0:
+                    info["numberOfAnalystOpinions"] = tot_cnt
+                    info["recommendationKey"] = "BUY" if buy_cnt >= max(hold_cnt, sell_cnt) else ("HOLD" if hold_cnt >= sell_cnt else "SELL")
+
     close = hist["Close"].astype(float)
     curr_price = float(close.iloc[-1])
     prev_price = float(close.iloc[-2]) if len(close) >= 2 else curr_price
@@ -2142,32 +2229,6 @@ def build_kr_consensus_bundle(naver_fund: dict, kis_opinions: list | None) -> di
     }
 
 
-def build_kr_opinion_bar_chart(counts: dict) -> go.Figure:
-    labels = ["강력매수", "매수", "중립/보유", "비중축소/매도"]
-    vals = [int(counts.get(k, 0)) for k in labels]
-    fig = go.Figure(
-        data=[
-            go.Bar(
-                x=labels,
-                y=vals,
-                marker_color=["#15803d", "#22c55e", "#f59e0b", "#dc2626"],
-                text=vals,
-                textposition="auto",
-            )
-        ]
-    )
-    fig.update_layout(
-        template="plotly_white",
-        paper_bgcolor="#ffffff",
-        plot_bgcolor="#f8fafc",
-        margin=dict(l=12, r=12, t=24, b=12),
-        height=250,
-        yaxis=dict(title="증권사 건수", showgrid=True, gridcolor="#e2e8f0", dtick=1),
-        xaxis=dict(showgrid=False),
-    )
-    return fig
-
-
 def build_price_chart(data: dict, chart_height: int = 330, show_trade_lines: bool = True) -> go.Figure:
     hist, tech = data["hist"], data["tech"]
     fmt = ",.0f" if data["currency"] == "KRW" else ",.2f"
@@ -2328,6 +2389,7 @@ if quick_btn:
     fetch_naver_kr_fundamentals.clear()
     fetch_kis_full_data.clear()
     fetch_finnhub_recommendations.clear()
+    fetch_finnhub_price_target.clear()
     fetch_global_ib_reports.clear()
     fetch_finnhub_news_items.clear()
     fetch_google_news_rss_items.clear()
@@ -2657,11 +2719,18 @@ with tab2:
 
 with tab3:
     global_ib_list = market_data.get("global_ib_reports") or []
-    yf_t_mean = market_data.get("target_mean")
-    yf_t_high = market_data.get("target_high")
-    yf_t_low = market_data.get("target_low")
-    yf_rec_key = str(market_data.get("rec_key") or "-").upper()
-    yf_analyst_cnt = market_data.get("analyst_count")
+    ib_parsed = parse_global_ib_consensus_from_reports(global_ib_list, market_data["price"])
+
+    yf_t_mean = market_data.get("target_mean") or ib_parsed.get("target_mean")
+    yf_t_high = market_data.get("target_high") or ib_parsed.get("target_high")
+    yf_t_low = market_data.get("target_low") or ib_parsed.get("target_low")
+    raw_rec_key = str(market_data.get("rec_key") or "").upper()
+    yf_rec_key = (
+        raw_rec_key
+        if (raw_rec_key and raw_rec_key not in ("-", "NONE"))
+        else (ib_parsed.get("rec_label") or "-")
+    )
+    yf_analyst_cnt = market_data.get("analyst_count") or ib_parsed.get("count") or 0
 
     if market_data["is_kr"]:
         st.markdown(
@@ -2698,14 +2767,10 @@ with tab3:
             )
         st.write("")
         if kr_consensus.get("reports"):
-            c_bar, c_tbl = st.columns([1.0, 1.55])
-            with c_bar:
-                st.plotly_chart(build_kr_opinion_bar_chart(kr_consensus.get("counts") or {}), width="stretch", key="tab3_kr_bar")
-            with c_tbl:
-                df_rep = pd.DataFrame(kr_consensus["reports"])
-                if "목표주가" in df_rep.columns:
-                    df_rep["목표주가"] = df_rep["목표주가"].map(lambda x: f"{int(x):,}원" if pd.notna(x) and x else "-")
-                st.dataframe(df_rep, width="stretch", hide_index=True)
+            df_rep = pd.DataFrame(kr_consensus["reports"])
+            if "목표주가" in df_rep.columns:
+                df_rep["목표주가"] = df_rep["목표주가"].map(lambda x: f"{int(x):,}원" if pd.notna(x) and x else "-")
+            st.dataframe(df_rep, width="stretch", hide_index=True)
 
         st.write("")
         st.markdown(
@@ -2719,7 +2784,7 @@ with tab3:
         gi1, gi2, gi3 = st.columns(3)
         with gi1:
             st.markdown(
-                f"<div class='stat-tile'><div class='stat-tile-lbl'>해외 IB 평균 목표주가 (YF Global)</div>"
+                f"<div class='stat-tile'><div class='stat-tile-lbl'>해외 IB 평균 목표주가</div>"
                 f"<div class='stat-tile-val'>{g_t_mean_str}</div>"
                 f"<div class='stat-tile-sub'>{g_t_up_str}</div></div>",
                 unsafe_allow_html=True,
@@ -2727,8 +2792,8 @@ with tab3:
         with gi2:
             st.markdown(
                 f"<div class='stat-tile'><div class='stat-tile-lbl'>해외 기관 투자의견</div>"
-                f"<div class='stat-tile-val'>{yf_rec_key if yf_rec_key != 'NONE' else '-'}</div>"
-                f"<div class='stat-tile-sub'>글로벌 애널리스트 {yf_analyst_cnt or 0}명</div></div>",
+                f"<div class='stat-tile-val'>{yf_rec_key}</div>"
+                f"<div class='stat-tile-sub'>글로벌 리포트·기관 {yf_analyst_cnt}건</div></div>",
                 unsafe_allow_html=True,
             )
         with gi3:
@@ -2763,8 +2828,8 @@ with tab3:
         with u2:
             st.markdown(
                 f"<div class='stat-tile'><div class='stat-tile-lbl'>월가 투자의견 컨센서스</div>"
-                f"<div class='stat-tile-val'>{yf_rec_key if yf_rec_key != 'NONE' else 'BUY'}</div>"
-                f"<div class='stat-tile-sub'>참여 애널리스트 {yf_analyst_cnt or 0}명</div></div>",
+                f"<div class='stat-tile-val'>{yf_rec_key if yf_rec_key != '-' else 'BUY'}</div>"
+                f"<div class='stat-tile-sub'>참여 애널리스트 {yf_analyst_cnt}명</div></div>",
                 unsafe_allow_html=True,
             )
         with u3:
