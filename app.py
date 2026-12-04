@@ -45,32 +45,28 @@ html, body, [class*="css"] { font-family: 'Inter', -apple-system, BlinkMacSystem
 .price-row { display: flex; align-items: flex-start; justify-content: space-between; flex-wrap: nowrap; gap: 10px; margin: 10px 0 4px 0; }
 .price-main-group { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; padding-top: 2px; min-width: 0; }
 .price-big { font-size: 1.95rem; font-weight: 800; color: #0f172a; font-family: 'JetBrains Mono', monospace; letter-spacing: -0.03em; line-height: 1.08; white-space: nowrap; }
-.kr-right-stack { display: flex; flex-direction: column; gap: 7px; flex: 0 0 auto; width: 218px; max-width: 56%; }
-.ext-price-box { background: #f8fafc; border: 1px solid #cbd5e1; border-radius: 11px; padding: 8px 11px; text-align: right; line-height: 1.28; }
-.ext-price-box-est { background: #f8fafc; border: 1px solid #bfdbfe; border-radius: 11px; padding: 8px 11px; text-align: right; line-height: 1.28; }
-.ext-price-lbl { font-size: 0.7rem; font-weight: 700; color: #475569; letter-spacing: 0.01em; display: flex; align-items: center; justify-content: flex-end; gap: 4px; flex-wrap: wrap; }
-.ext-price-val { font-size: 0.98rem; font-weight: 800; color: #0f172a; font-family: 'JetBrains Mono', monospace; margin-top: 2px; }
-.ext-price-sub { font-size: 0.68rem; font-weight: 600; color: #64748b; font-family: 'JetBrains Mono', monospace; margin-top: 1px; word-break: break-word; }
-.ext-chg-pos { font-size: 0.7rem; font-weight: 700; color: #dc2626; font-family: 'JetBrains Mono', monospace; margin-left: 3px; }
-.ext-chg-neg { font-size: 0.7rem; font-weight: 700; color: #2563eb; font-family: 'JetBrains Mono', monospace; margin-left: 3px; }
+.ext-price-box { background: #f8fafc; border: 1px solid #cbd5e1; border-radius: 12px; padding: 9px 12px; text-align: right; line-height: 1.32; min-width: 175px; max-width: 58%; flex: 0 0 auto; }
+.ext-price-lbl { font-size: 0.72rem; font-weight: 700; color: #475569; letter-spacing: 0.01em; display: flex; align-items: center; justify-content: flex-end; gap: 5px; flex-wrap: wrap; }
+.ext-price-val { font-size: 1.02rem; font-weight: 800; color: #0f172a; font-family: 'JetBrains Mono', monospace; margin-top: 2px; }
+.ext-price-sub { font-size: 0.7rem; font-weight: 600; color: #64748b; font-family: 'JetBrains Mono', monospace; margin-top: 2px; word-break: break-word; }
+.ext-chg-pos { font-size: 0.74rem; font-weight: 700; color: #dc2626; font-family: 'JetBrains Mono', monospace; margin-left: 4px; }
+.ext-chg-neg { font-size: 0.74rem; font-weight: 700; color: #2563eb; font-family: 'JetBrains Mono', monospace; margin-left: 4px; }
 .frgn-buy { color: #dc2626 !important; }
 .frgn-sell { color: #2563eb !important; }
-.closed-badge { display: inline-block; background: #0f172a; color: #ffffff; font-size: 0.62rem; font-weight: 800; padding: 1px 5px; border-radius: 5px; letter-spacing: 0.02em; }
-.live-dot-badge { display: inline-block; background: #dcfce7; color: #15803d; border: 1px solid #86efac; font-size: 0.62rem; font-weight: 800; padding: 1px 5px; border-radius: 5px; }
-.est-dot-badge { display: inline-block; background: #dbeafe; color: #1d4ed8; border: 1px solid #93c5fd; font-size: 0.62rem; font-weight: 800; padding: 1px 5px; border-radius: 5px; }
-.chg-badge-pos { display: inline-block; background: #fee2e2; color: #dc2626; font-weight: 700; font-size: 0.82rem; padding: 3px 9px; border-radius: 999px; font-family: 'JetBrains Mono', monospace; white-space: nowrap; }
-.chg-badge-neg { display: inline-block; background: #dbeafe; color: #2563eb; font-weight: 700; font-size: 0.82rem; padding: 3px 9px; border-radius: 999px; font-family: 'JetBrains Mono', monospace; white-space: nowrap; }
+.closed-badge { display: inline-block; background: #0f172a; color: #ffffff; font-size: 0.64rem; font-weight: 800; padding: 1px 6px; border-radius: 5px; letter-spacing: 0.02em; }
+.live-dot-badge { display: inline-block; background: #dcfce7; color: #15803d; border: 1px solid #86efac; font-size: 0.64rem; font-weight: 800; padding: 1px 6px; border-radius: 5px; }
+.chg-badge-pos { display: inline-block; background: #fee2e2; color: #dc2626; font-weight: 700; font-size: 0.84rem; padding: 3px 9px; border-radius: 999px; font-family: 'JetBrains Mono', monospace; white-space: nowrap; }
+.chg-badge-neg { display: inline-block; background: #dbeafe; color: #2563eb; font-weight: 700; font-size: 0.84rem; padding: 3px 9px; border-radius: 999px; font-family: 'JetBrains Mono', monospace; white-space: nowrap; }
 
 @media (max-width: 640px) {
   .hero-card { padding: 16px 15px; }
   .stock-name { font-size: 1.45rem; }
-  .price-big { font-size: 1.52rem; }
-  .chg-badge-pos, .chg-badge-neg { font-size: 0.74rem; padding: 3px 7px; }
-  .kr-right-stack { width: 166px; max-width: 54%; gap: 6px; }
-  .ext-price-box, .ext-price-box-est { padding: 7px 9px; }
-  .ext-price-lbl { font-size: 0.65rem; }
-  .ext-price-val { font-size: 0.88rem; }
-  .ext-price-sub { font-size: 0.63rem; }
+  .price-big { font-size: 1.55rem; }
+  .chg-badge-pos, .chg-badge-neg { font-size: 0.75rem; padding: 3px 8px; }
+  .ext-price-box { min-width: 158px; max-width: 55%; padding: 8px 10px; }
+  .ext-price-lbl { font-size: 0.66rem; }
+  .ext-price-val { font-size: 0.92rem; }
+  .ext-price-sub { font-size: 0.64rem; }
 }
 
 .mini-score { background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 10px; padding: 9px 10px; }
@@ -995,74 +991,12 @@ def fetch_naver_kr_fundamentals(code: str) -> dict:
     return out
 
 
-@st.cache_data(ttl=30)
-def fetch_kr_overseas_estimate(code: str, curr_price: float, usdkrw: float | None = None) -> dict | None:
-    """국내 종목 해외 실시간 추정가(원화/USD 환산 및 종가 대비 등락) 조회."""
-    if not code or not curr_price or curr_price <= 0:
-        return None
-    fx = float(usdkrw) if (usdkrw and usdkrw > 500) else 1380.0
-
-    for url in (
-        f"https://kospilab.com/api/stock/{code}",
-        f"https://api.kospilab.com/stocks/{code}",
-    ):
-        try:
-            resp = requests.get(url, headers={"User-Agent": "Mozilla/5.0"}, timeout=2.0)
-            if resp.status_code == 200 and resp.headers.get("content-type", "").startswith("application/json"):
-                payload = resp.json() or {}
-                est_krw = _safe_float(
-                    payload.get("estPrice")
-                    or payload.get("overseasPrice")
-                    or payload.get("priceKrw")
-                    or (payload.get("data") or {}).get("estPrice")
-                )
-                if est_krw and est_krw > 0:
-                    diff = est_krw - curr_price
-                    pct = (diff / curr_price) * 100.0
-                    est_usd = est_krw / fx
-                    return {
-                        "source": "KOSPILAB 해외 추정",
-                        "price_krw": est_krw,
-                        "price_usd": est_usd,
-                        "diff_krw": diff,
-                        "pct": pct,
-                    }
-        except Exception:
-            continue
-
-    try:
-        nq_h = yf.Ticker("NQ=F").history(period="2d", interval="15m")
-        if nq_h is not None and not nq_h.empty and "Close" in nq_h.columns:
-            cl = nq_h["Close"].dropna()
-            if len(cl) >= 2:
-                lookback = min(24, len(cl) - 1)
-                p_start, p_end = float(cl.iloc[-1 - lookback]), float(cl.iloc[-1])
-                if p_start > 0:
-                    implied_pct = ((p_end / p_start) - 1.0) * 0.35 * 100.0
-                    implied_pct = max(-4.5, min(4.5, implied_pct))
-                    est_krw = curr_price * (1.0 + implied_pct / 100.0)
-                    diff = est_krw - curr_price
-                    est_usd = est_krw / fx
-                    return {
-                        "source": "해외 야간 연계 추정",
-                        "price_krw": est_krw,
-                        "price_usd": est_usd,
-                        "diff_krw": diff,
-                        "pct": implied_pct,
-                    }
-    except Exception:
-        pass
-
-    return None
-
-
 def build_kr_right_panel_html(
     kis_price: dict | None,
     kis_flow: list | None,
     naver_fund: dict | None,
     curr_price: float,
     kst_dt: datetime,
-    overseas_est: dict | None = None,
 ) -> str:
     closed = is_kr_market_closed(kst_dt, naver_fund)
     today_ymd = kst_dt.strftime("%Y%m%d")
@@ -1138,32 +1072,13 @@ def build_kr_right_panel_html(
         val_html = '<div class="ext-price-val" style="color:#64748b;">집계 대기</div>'
         sub_html = '<div class="ext-price-sub">09:30 첫 장중잠정 집계 전</div>'
 
-    frgn_box_html = (
+    return (
         f'<div class="ext-price-box">'
         f'<div class="ext-price-lbl">{status_badge}<span>{title_txt}</span></div>'
         f'{val_html}'
         f'{sub_html}'
         f'</div>'
     )
-
-    est_box_html = ""
-    if overseas_est and overseas_est.get("price_krw"):
-        est_krw = float(overseas_est["price_krw"])
-        est_usd = float(overseas_est.get("price_usd") or 0.0)
-        diff_krw = float(overseas_est.get("diff_krw") or 0.0)
-        pct = float(overseas_est.get("pct") or 0.0)
-        src_lbl = str(overseas_est.get("source") or "해외 추정")
-        est_cls = "ext-chg-pos" if diff_krw >= 0 else "ext-chg-neg"
-        est_box_html = (
-            f'<div class="ext-price-box-est">'
-            f'<div class="ext-price-lbl"><span class="est-dot-badge">추정</span><span>해외 실시간 추정가</span></div>'
-            f'<div class="ext-price-val">₩{est_krw:,.0f}원</div>'
-            f'<div class="ext-price-sub">≈ ${est_usd:,.2f} USD · <span class="{est_cls}" style="margin-left:0;">{diff_krw:+,.0f}원 ({pct:+.2f}%)</span></div>'
-            f'<div class="ext-price-sub" style="font-size:0.64rem; color:#64748b;">{src_lbl}</div>'
-            f'</div>'
-        )
-
-    return f'<div class="kr-right-stack">{est_box_html}{frgn_box_html}</div>'
 
 
 def _fetch_us_extended_estimate(tk: yf.Ticker, info: dict, regular_price: float, kst_dt: datetime):
@@ -2642,7 +2557,6 @@ if quick_btn:
     fetch_real_market_data.clear()
     fetch_naver_kr_history.clear()
     fetch_naver_kr_fundamentals.clear()
-    fetch_kr_overseas_estimate.clear()
     fetch_kis_full_data.clear()
     fetch_finnhub_recommendations.clear()
     fetch_finnhub_price_target.clear()
@@ -2661,7 +2575,6 @@ with st.spinner("실시간 시세·수급·국내외 증권사 및 해외 IB 컨
     vix_bonds = fetch_vix_bonds_and_fx()
     vix_series = fetch_vix_history("6mo")
     cnn_fg = fetch_cnn_fear_and_greed(vix_bonds["VIX"]["val"] if vix_bonds.get("VIX") else None, vix_series)
-    usdkrw = vix_bonds["USDKRW"]["val"] if vix_bonds.get("USDKRW") else None
     kis_flow, kis_price, kis_opinions, kis_err = fetch_kis_full_data(market_data["ticker"], kis_key, kis_secret)
     fh_recs = fetch_finnhub_recommendations(market_data["ticker"], finnhub_key)
     df_global = fetch_global_flows()
@@ -2679,11 +2592,6 @@ if market_data["is_kr"] and kis_curr is not None and (kst_now_dt.hour >= 9):
         prev_c = float(market_data["hist"]["Close"].iloc[-2])
         market_data["chg"] = kis_curr - prev_c
         market_data["chg_pct"] = ((kis_curr - prev_c) / prev_c * 100.0) if prev_c > 0 else 0.0
-
-kr_overseas_est = None
-if market_data["is_kr"]:
-    kr_code_only = market_data["ticker"].split(".")[0]
-    kr_overseas_est = fetch_kr_overseas_estimate(kr_code_only, market_data["price"], usdkrw)
 
 kis_fund = extract_kis_fundamentals(kis_price)
 naver_fund = market_data.get("_naver_fund") or {}
@@ -2720,7 +2628,6 @@ if market_data["is_kr"]:
         naver_fund=naver_fund,
         curr_price=market_data["price"],
         kst_dt=kst_now_dt,
-        overseas_est=kr_overseas_est,
     )
 else:
     ext_est = market_data.get("ext_est")
