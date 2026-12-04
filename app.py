@@ -34,6 +34,7 @@ html, body, [class*="css"] { font-family: 'Inter', -apple-system, BlinkMacSystem
 .tag-chip { display: inline-block; font-size: 0.75rem; font-weight: 600; padding: 3px 9px; border-radius: 6px; background: #eef2ff; color: #4338ca; margin-right: 6px; }
 .tag-gray { background: #f1f5f9; color: #475569; }
 .tab-banner-title { font-size: 1.05rem; font-weight: 800; color: #0f172a; margin-top: 8px; line-height: 1.4; }
+.tab-banner-title-spaced { font-size: 1.05rem; font-weight: 800; color: #0f172a; margin-top: 16px; line-height: 1.4; }
 .stock-name { font-size: 1.85rem; font-weight: 800; color: #0f172a; margin: 8px 0 2px 0; letter-spacing: -0.03em; }
 .stock-ticker { font-size: 0.95rem; color: #64748b; font-weight: 600; font-family: 'JetBrains Mono', monospace; margin-left: 6px; }
 .price-row { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px; margin: 10px 0 6px 0; }
@@ -67,6 +68,7 @@ button[data-baseweb="tab"][aria-selected="true"] { background-color: #4f46e5 !im
 .stat-tile { background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 12px; padding: 14px 16px; height: 100%; }
 .stat-tile-lbl { font-size: 0.76rem; color: #64748b; font-weight: 600; }
 .stat-tile-val { font-size: 1.25rem; font-weight: 800; color: #0f172a; font-family: 'JetBrains Mono', monospace; margin-top: 4px; }
+.stat-tile-val-sm { font-size: 1.02rem; font-weight: 800; color: #0f172a; font-family: 'JetBrains Mono', monospace; margin-top: 4px; }
 .stat-tile-sub { font-size: 0.78rem; color: #475569; margin-top: 4px; }
 .stat-tile-guide { font-size: 0.8rem; color: #334155; background: #ffffff; border-top: 1px dashed #cbd5e1; padding-top: 8px; margin-top: 10px; line-height: 1.5; }
 .tech-target-card { background: #ffffff; border: 1px solid #e2e8f0; border-radius: 12px; padding: 11px 12px; height: 100%; }
@@ -502,10 +504,10 @@ def format_kis_metric_box(
         k_frgn = f"{kf['frgn_rate']:.2f}%" if kf["frgn_rate"] is not None else "-"
         return (
             f"<div class='sub-card' style='border-left:4px solid #4f46e5;'>"
-            f"<div style='font-weight:800; color:#0f172a; margin-bottom:8px;'>한국투자증권(KIS) Open API 직접 조회 지표 (inquire-price)</div>"
-            f"<div style='display:flex; flex-wrap:wrap; gap:16px; font-size:0.9rem; color:#1e293b; font-family:\"JetBrains Mono\", monospace;'>"
-            f"<span><b>KIS PER:</b> {k_per}</span><span><b>KIS PBR:</b> {k_pbr}</span>"
-            f"<span><b>KIS EPS:</b> {k_eps}</span><span><b>KIS BPS:</b> {k_bps}</span>"
+            f"<div style='font-weight:800; color:#0f172a; margin-bottom:8px; font-size:0.95rem;'>한국투자증권(KIS) Open API 조회 지표</div>"
+            f"<div style='display:flex; flex-wrap:wrap; gap:16px; font-size:0.86rem; color:#1e293b; font-family:\"JetBrains Mono\", monospace;'>"
+            f"<span><b>PER:</b> {k_per}</span><span><b>PBR:</b> {k_pbr}</span>"
+            f"<span><b>EPS:</b> {k_eps}</span><span><b>BPS:</b> {k_bps}</span>"
             f"<span><b>외인소진율:</b> {k_frgn}</span></div></div>"
         )
 
@@ -518,8 +520,8 @@ def format_kis_metric_box(
     n_frgn = f"{nf['frgn_rate']:.2f}%" if _is_valid_num(nf.get("frgn_rate")) else "-"
     return (
         f"<div class='sub-card' style='border-left:4px solid #059669;'>"
-        f"<div style='font-weight:800; color:#0f172a; margin-bottom:8px;'>네이버 금융(NAVER) 실시간 펀더멘털 지표 <span style='font-size:0.75rem; font-weight:600; color:#64748b;'>(KIS 응답 지연·미연결 자동 폴백)</span></div>"
-        f"<div style='display:flex; flex-wrap:wrap; gap:16px; font-size:0.9rem; color:#1e293b; font-family:\"JetBrains Mono\", monospace;'>"
+        f"<div style='font-weight:800; color:#0f172a; margin-bottom:8px; font-size:0.95rem;'>네이버 금융 펀더멘털 지표 <span style='font-size:0.74rem; font-weight:600; color:#64748b;'>(KIS 미연결 자동 폴백)</span></div>"
+        f"<div style='display:flex; flex-wrap:wrap; gap:16px; font-size:0.86rem; color:#1e293b; font-family:\"JetBrains Mono\", monospace;'>"
         f"<span><b>PER:</b> {n_per}</span><span><b>PBR:</b> {n_pbr}</span>"
         f"<span><b>EPS:</b> {n_eps}</span><span><b>BPS:</b> {n_bps}</span>"
         f"<span><b>배당수익률:</b> {n_div}</span><span><b>외인소진율:</b> {n_frgn}</span></div></div>"
@@ -1366,17 +1368,17 @@ def build_technical_signals(close: pd.Series, ma20: float, ma60: float, low_52w:
     if z_score <= -1.6 or stoch_rsi <= 22:
         signal_title, signal_desc = (
             "과매도 눌림목 · 분할 매수 우위",
-            "볼린저 하단/오실레이터 과매도권 근접. 1~2차 분할 매수 진입 및 반등 시 20일선·볼린저 중심선 목표 대응.",
+            "볼린저 하단 및 오실레이터 과매도권 근접 구간입니다. 1~2차 분할 매수로 접근하고 반등 시 20일선·볼린저 중심선을 1차 목표로 대응합니다.",
         )
     elif z_score >= 1.8 or stoch_rsi >= 82:
         signal_title, signal_desc = (
             "단기 과열 · 분할 익절 검토",
-            "볼린저 상단 접근 및 단기 과열 신호. 추격 매수보다 보유 물량 일부 차익실현 및 트레일링 기준 상향 유리.",
+            "볼린저 상단 접근 및 단기 과열 신호 구간입니다. 추격 매수보다 보유 물량 일부 차익실현과 지지선 상향 점검이 유리합니다.",
         )
     else:
         signal_title, signal_desc = (
             "추세·이평선 대응 구간",
-            "20일선·60일선 지지/저항 확인 구간. 지지선 안착 시 분할 매수, 상단 밴드 접근 시 단계적 이익 실현.",
+            "20일선·60일선 지지와 저항을 확인하는 구간입니다. 지지선 안착 시 분할 매수, 상단 밴드 접근 시 단계적 이익 실현을 고려합니다.",
         )
 
     return {
@@ -1979,21 +1981,21 @@ def collect_and_analyze_news(ticker: str, is_kr: bool, display_name: str, finnhu
     neg_w = sum(max(1, x.get("n_hits", 0)) for x in neg_final)
 
     if pos_cnt > neg_cnt or (pos_cnt == neg_cnt and pos_w > neg_w + 1):
-        dominant = f"긍정(호재) 뉴스 우세 · 최근 {window_used}일"
+        dominant = f"긍정(호재) 우세 · 최근 {window_used}일"
         summary_line = (
-            f"최근 {window_used}일 사이 보도에서는 <b>긍정(호재) 요인이 주가에 더 우세</b>합니다 "
-            f"(명시적 호재 {pos_cnt}건 vs 악재 {neg_cnt}건). 반등 모멘텀과 실적·수급 개선 기대가 경계 요인을 앞서고 있습니다."
+            f"최근 {window_used}일 보도에서는 <b>긍정(호재) 요인이 주가에 더 우세</b>합니다 "
+            f"(호재 {pos_cnt}건 vs 악재 {neg_cnt}건). 반등 모멘텀과 실적·수급 개선 기대가 경계 요인을 앞서고 있습니다."
         )
     elif neg_cnt > pos_cnt or (pos_cnt == neg_cnt and neg_w > pos_w + 1):
-        dominant = f"부정(악재) 뉴스 우세 · 최근 {window_used}일"
+        dominant = f"부정(악재) 우세 · 최근 {window_used}일"
         summary_line = (
-            f"최근 {window_used}일 사이 보도에서는 <b>부정(악재·리스크) 요인이 주가에 더 우세</b>합니다 "
-            f"(명시적 악재 {neg_cnt}건 vs 호재 {pos_cnt}건). 가격·업황 경계감이 상단을 누르고 있어 지지선 확인 후 보수적 대응이 유리합니다."
+            f"최근 {window_used}일 보도에서는 <b>부정(악재·리스크) 요인이 주가에 더 우세</b>합니다 "
+            f"(악재 {neg_cnt}건 vs 호재 {pos_cnt}건). 가격·업황 경계감이 상단을 누르고 있어 지지선 확인 후 보수적 대응이 유리합니다."
         )
     else:
-        dominant = f"호재 · 악재 팽팽 (혼조) · 최근 {window_used}일"
+        dominant = f"호재 · 악재 혼조 · 최근 {window_used}일"
         summary_line = (
-            f"최근 {window_used}일 사이 보도에서는 <b>호재와 악재 재료가 팽팽하게 맞서는 혼조 국면</b>입니다 "
+            f"최근 {window_used}일 보도에서는 <b>호재와 악재 재료가 팽팽하게 맞서는 혼조 국면</b>입니다 "
             f"(호재 {pos_cnt}건 vs 악재 {neg_cnt}건). 뉴스 추격보다 이평선·수급 확인 후 대응이 적절합니다."
         )
 
@@ -2102,7 +2104,7 @@ def fetch_real_market_data(ticker: str, display_query: str, finnhub_key: str = "
         "ticker": ticker,
         "is_kr": is_kr,
         "name": resolved_name,
-        "sector": info.get("sector") or ("국내 주식 / KRX" if is_kr else "Global Equity"),
+        "sector": info.get("sector") or ("국내 주식 · KRX" if is_kr else "Global Equity"),
         "currency": "KRW" if is_kr else (info.get("currency") or "USD"),
         "price": curr_price,
         "chg": chg,
@@ -2430,7 +2432,7 @@ st.markdown(
     f'<div class="top-nav"><div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">'
     f'<span class="brand-title">Skylit Stock Intelligence</span>'
     f'<span class="live-pill">KIS · FINNHUB · NAVER · QUANT</span>'
-    f'<span style="font-size:0.78rem; color:#94a3b8;">국내외 전 종목(우선주·ETF 포함) · 실시간 외국인 수급 · 국내·해외IB 컨센서스</span></div>'
+    f'<span style="font-size:0.78rem; color:#94a3b8;">국내외 전 종목(우선주·ETF 포함) · 실시간 수급 · 국내외 컨센서스</span></div>'
     f'<div class="meta-pill">기준: {kst_now}</div></div>',
     unsafe_allow_html=True,
 )
@@ -2463,7 +2465,7 @@ if quick_btn:
 
 ticker = resolve_ticker(user_query)
 
-with st.spinner("실시간 시세·외국인 수급·국내외 증권사 및 해외 IB 컨센서스 불러오는 중..."):
+with st.spinner("실시간 시세·수급·국내외 증권사 및 해외 IB 컨센서스 불러오는 중..."):
     market_data = fetch_real_market_data(ticker, user_query.strip(), finnhub_key)
     if not market_data:
         st.error(f"'{user_query}'({ticker}) 데이터를 찾지 못했습니다. 정확한 한글 종목명이나 6자리 종목코드(예: 005935) 또는 티커를 입력해 주세요.")
@@ -2626,10 +2628,10 @@ with h_right:
 st.write("")
 
 st.markdown(
-    f'<div class="sub-card" style="padding:14px 18px; margin-bottom:10px;">'
-    f'<div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">'
+    f'<div class="sub-card" style="padding:16px 20px; margin-bottom:10px;">'
+    f'<div style="display:flex; justify-content:space-between; align-items:flex-start; flex-wrap:wrap; gap:8px;">'
     f'<div><span class="tag-chip">DAILY CHART &amp; INDICATORS</span>'
-    f'<strong style="font-size:1.0rem; color:#0f172a;">{market_data["name"]} ({market_data["ticker"]}) 일간 차트 · 이평선·볼린저·타점</strong></div>'
+    f'<div class="tab-banner-title">{market_data["name"]} ({market_data["ticker"]}) 일간 차트 · 이평선·볼린저·타점</div></div>'
     f'<span class="tag-gray tag-chip">20일선 {market_data["ma20"]:{fmt}}{unit} · 60일선 {market_data["ma60"]:{fmt}}{unit} · Z-Score {tech["z_score"]:+.2f}σ · StochRSI {tech["stoch_rsi"]:.1f}</span>'
     f'</div></div>',
     unsafe_allow_html=True,
@@ -2640,9 +2642,9 @@ tab1, tab2, tab3, tab4, tab5, tab6 = st.tabs([
     "1. VIX · 채권 & 글로벌 수급",
     "2. 종목 수급 (외국인·기관)",
     "3. 국내증권 · 해외IB 컨센서스",
-    "4. 거시·미시 지표 상세",
+    "4. 거시·미시 지표",
     "5. 최근 뉴스 (호재 vs 악재)",
-    "6. 기술적 매수/매도 & 시나리오",
+    "6. 기술적 매수·매도 & 시나리오",
 ])
 
 with tab1:
@@ -2675,7 +2677,7 @@ with tab1:
     with b1:
         st.markdown(
             f"<div class='stat-tile'><div class='stat-tile-lbl'>CBOE VIX 지수</div>"
-            f"<div class='stat-tile-val'>{vix_val_str}</div>"
+            f"<div class='stat-tile-val-sm'>{vix_val_str}</div>"
             f"<div class='stat-tile-sub'>{vix_sub_str}</div>"
             f"<div class='stat-tile-guide'>20 미만 안정, 20~30 경계, 30 이상 공포 구간</div></div>",
             unsafe_allow_html=True,
@@ -2683,7 +2685,7 @@ with tab1:
     with b2:
         st.markdown(
             f"<div class='stat-tile'><div class='stat-tile-lbl'>미국 10년물 국채금리</div>"
-            f"<div class='stat-tile-val'>{us10_val_str}</div>"
+            f"<div class='stat-tile-val-sm'>{us10_val_str}</div>"
             f"<div class='stat-tile-sub'>{us10_sub_str}</div>"
             f"<div class='stat-tile-guide'>장기 할인율·성장주 밸류에이션 기준 금리</div></div>",
             unsafe_allow_html=True,
@@ -2691,7 +2693,7 @@ with tab1:
     with b3:
         st.markdown(
             f"<div class='stat-tile'><div class='stat-tile-lbl'>미 10Y-3M 금리차</div>"
-            f"<div class='stat-tile-val'>{spr_val_str}</div>"
+            f"<div class='stat-tile-val-sm'>{spr_val_str}</div>"
             f"<div class='stat-tile-sub'>{spr_sub_str}</div>"
             f"<div class='stat-tile-guide'>플러스 전환/확대 시 경기·유동성 국면 점검</div></div>",
             unsafe_allow_html=True,
@@ -2699,7 +2701,7 @@ with tab1:
     with b4:
         st.markdown(
             f"<div class='stat-tile'><div class='stat-tile-lbl'>미 장기국채 ETF (TLT)</div>"
-            f"<div class='stat-tile-val'>{tlt_val_str}</div>"
+            f"<div class='stat-tile-val-sm'>{tlt_val_str}</div>"
             f"<div class='stat-tile-sub'>{tlt_sub_str}</div>"
             f"<div class='stat-tile-guide'>금리 하락·안전선호 유입 시 반등, 금리 상승 시 하락</div></div>",
             unsafe_allow_html=True,
@@ -2707,7 +2709,7 @@ with tab1:
     with b5:
         st.markdown(
             f"<div class='stat-tile'><div class='stat-tile-lbl'>미 하이일드 채권 (HYG)</div>"
-            f"<div class='stat-tile-val'>{hyg_val_str}</div>"
+            f"<div class='stat-tile-val-sm'>{hyg_val_str}</div>"
             f"<div class='stat-tile-sub'>{hyg_sub_str}</div>"
             f"<div class='stat-tile-guide'>신용스프레드 안정 여부 확인 (하락 시 신용 경계)</div></div>",
             unsafe_allow_html=True,
@@ -2809,21 +2811,21 @@ with tab3:
         with k1:
             st.markdown(
                 f"<div class='stat-tile'><div class='stat-tile-lbl'>국내 증권사 평균 목표주가</div>"
-                f"<div class='stat-tile-val'>{t_mean_str}</div>"
+                f"<div class='stat-tile-val-sm'>{t_mean_str}</div>"
                 f"<div class='stat-tile-sub'>{t_upside_str}</div></div>",
                 unsafe_allow_html=True,
             )
         with k2:
             st.markdown(
                 f"<div class='stat-tile'><div class='stat-tile-lbl'>국내 컨센서스 투자의견</div>"
-                f"<div class='stat-tile-val'>{kr_consensus.get('recomm_label') or '매수 우위'}</div>"
+                f"<div class='stat-tile-val-sm'>{kr_consensus.get('recomm_label') or '매수 우위'}</div>"
                 f"<div class='stat-tile-sub'>참여 {kr_consensus.get('analyst_cnt') or 0}건</div></div>",
                 unsafe_allow_html=True,
             )
         with k3:
             st.markdown(
                 f"<div class='stat-tile'><div class='stat-tile-lbl'>국내 목표주가 상단 / 하단</div>"
-                f"<div class='stat-tile-val'>{t_hi_str}</div>"
+                f"<div class='stat-tile-val-sm'>{t_hi_str}</div>"
                 f"<div class='stat-tile-sub'>{t_lo_str}</div></div>",
                 unsafe_allow_html=True,
             )
@@ -2868,28 +2870,28 @@ with tab4:
     with m1:
         st.markdown(
             f"<div class='stat-tile'><div class='stat-tile-lbl'>12M 선행 PER</div>"
-            f"<div class='stat-tile-val'>{fper_disp}</div>"
+            f"<div class='stat-tile-val-sm'>{fper_disp}</div>"
             f"<div class='stat-tile-sub'>출처: {fwd_per_src}</div></div>",
             unsafe_allow_html=True,
         )
     with m2:
         st.markdown(
             f"<div class='stat-tile'><div class='stat-tile-lbl'>PBR</div>"
-            f"<div class='stat-tile-val'>{pbr_disp}</div>"
+            f"<div class='stat-tile-val-sm'>{pbr_disp}</div>"
             f"<div class='stat-tile-sub'>출처: {pbr_src}</div></div>",
             unsafe_allow_html=True,
         )
     with m3:
         st.markdown(
             f"<div class='stat-tile'><div class='stat-tile-lbl'>Z-Score (20일)</div>"
-            f"<div class='stat-tile-val'>{tech['z_score']:+.2f}σ</div>"
+            f"<div class='stat-tile-val-sm'>{tech['z_score']:+.2f}σ</div>"
             f"<div class='stat-tile-sub'>20일 평균 대비 표준편차</div></div>",
             unsafe_allow_html=True,
         )
     with m4:
         st.markdown(
             f"<div class='stat-tile'><div class='stat-tile-lbl'>StochRSI</div>"
-            f"<div class='stat-tile-val'>{tech['stoch_rsi']:.1f}</div>"
+            f"<div class='stat-tile-val-sm'>{tech['stoch_rsi']:.1f}</div>"
             f"<div class='stat-tile-sub'>0~100 과열/침체 지표</div></div>",
             unsafe_allow_html=True,
         )
@@ -2898,9 +2900,14 @@ with tab5:
     nb = market_data["news_bundle"]
     pos_items, neg_items = nb["pos"], nb["neg"]
     st.markdown(
+        '<div class="sub-card"><span class="tag-chip">NEWS · BULLISH VS BEARISH</span>'
+        '<div class="tab-banner-title-spaced">최근 뉴스 (호재 vs 악재 영향 분석)</div></div>',
+        unsafe_allow_html=True,
+    )
+    st.markdown(
         f'<div class="news-verdict-box">'
         f'<div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:6px;">'
-        f'<strong style="font-size:1.0rem; color:#0f172a;">호재 vs 악재 주가 영향력 매칭 요약 (최근 {nb.get("window_days", 3)}일 이내 기사 기준)</strong>'
+        f'<strong style="font-size:1.0rem; color:#0f172a;">호재 vs 악재 주가 영향력 요약</strong>'
         f'<span class="tag-chip">{nb["dominant"]}</span></div>'
         f'<div style="font-size:0.92rem; color:#1e293b; line-height:1.58;">{nb["summary_line"]}</div></div>',
         unsafe_allow_html=True,
@@ -2908,7 +2915,7 @@ with tab5:
 
     def _render_news_cards(items: list[dict], is_pos: bool) -> str:
         if not items:
-            return "<div class='news-item'>최근 며칠 사이 수집된 뉴스가 없습니다.</div>"
+            return "<div class='news-item'>수집된 뉴스가 없습니다.</div>"
         blocks = []
         num_col = "#15803d" if is_pos else "#b91c1c"
         for idx, it in enumerate(items, start=1):
@@ -2958,10 +2965,11 @@ with tab5:
 
 with tab6:
     st.markdown(
-        f'<div class="sub-card"><div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:8px;">'
-        f'<div><span class="tag-chip">TECHNICAL LEVELS</span><strong style="font-size:1.05rem;">기술적 매수 · 매도 포인트 ({tech["signal_title"]})</strong></div>'
+        f'<div class="sub-card"><div style="display:flex; justify-content:space-between; align-items:flex-start; flex-wrap:wrap; gap:8px; margin-bottom:8px;">'
+        f'<div><span class="tag-chip">TECHNICAL LEVELS &amp; SCENARIOS</span>'
+        f'<div class="tab-banner-title">기술적 매수 · 매도 타점 및 시나리오 ({tech["signal_title"]})</div></div>'
         f'<span class="tag-chip tag-gray">Z-Score {tech["z_score"]:+.2f} · StochRSI {tech["stoch_rsi"]:.1f}</span></div>'
-        f'<div style="font-size:0.88rem; color:#475569;">{tech["signal_desc"]}</div></div>',
+        f'<div style="font-size:0.88rem; color:#475569; margin-top:6px;">{tech["signal_desc"]}</div></div>',
         unsafe_allow_html=True,
     )
     t_cols = st.columns(6)
