@@ -569,7 +569,6 @@ def _infer_opinion_from_text(txt: str) -> str:
 
 def _extract_target_price_from_text(txt: str) -> float | None:
     s = txt or ""
-    # '목표가 110,000원', '목표주가 11만원', 'TP 110,000' 등 패턴 추출
     m_won = re.search(r"(?:목표\s*주가|목표가|tp|target)\s*[:\-]?\s*([0-9]{2,3}(?:,[0-9]{3})+)\s*원?", s, flags=re.IGNORECASE)
     if m_won:
         val = _safe_float(m_won.group(1))
@@ -581,6 +580,15 @@ def _extract_target_price_from_text(txt: str) -> float | None:
         if val:
             return val * 10000.0
     return None
+
+
+def _extract_all_won_prices(text: str) -> list[float]:
+    vals = []
+    for m in re.findall(r"([1-9][0-9]{1,2}(?:,[0-9]{3})+)\s*원?", text or ""):
+        v = _safe_float(m)
+        if v is not None and v >= 1000:
+            vals.append(float(v))
+    return vals
 
 
 def _parse_naver_pc_fundamentals_and_consensus(code: str) -> dict:
@@ -608,7 +616,6 @@ def _parse_naver_pc_fundamentals_and_consensus(code: str) -> dict:
                     if val is not None:
                         out[field_name] = val
 
-            # 투자의견 점수 (예: 4.00/5 또는 투자의견 영역 em)
             m_op_em = re.search(r"투자의견\s*<[^>]*>.*?<em[^>]*>([0-9.]+)</em>", html, flags=re.DOTALL | re.IGNORECASE)
             if m_op_em:
                 op_v = _safe_float(m_op_em.group(1))
@@ -617,7 +624,6 @@ def _parse_naver_pc_fundamentals_and_consensus(code: str) -> dict:
                     out["kr_recomm_mean"] = op_v
                     out["kr_recomm_label"] = _opinion_label_from_score(op_v)
 
-            # 목표주가 (예: 목표주가 ... <em>110,000</em>)
             m_tp_em = re.search(r"목표주가\s*<[^>]*>.*?<em[^>]*>([0-9,]+)</em>", html, flags=re.DOTALL | re.IGNORECASE)
             if m_tp_em:
                 tp_v = _safe_float(m_tp_em.group(1))
@@ -630,7 +636,6 @@ def _parse_naver_pc_fundamentals_and_consensus(code: str) -> dict:
 
 
 def _normalize_trend_list(raw_list: list) -> list[dict]:
-    """모바일/PC 일별 투자자 매매동향 리스트를 표준 dict 형식으로 통일"""
     cleaned = []
     if not isinstance(raw_list, list):
         return cleaned
@@ -665,7 +670,6 @@ def _normalize_trend_list(raw_list: list) -> list[dict]:
 
 
 def _fetch_naver_mobile_trend_api(code: str, headers: dict) -> list[dict]:
-    """네이버 모바일 투자자별 매매동향 전용 API(/api/stock/{code}/trend) 조회"""
     for url in (
         f"https://m.stock.naver.com/api/stock/{code}/trend?pageSize=10&page=1",
         f"https://m.stock.naver.com/api/stock/{code}/trend",
@@ -689,7 +693,6 @@ def _fetch_naver_mobile_trend_api(code: str, headers: dict) -> list[dict]:
 
 
 def _fetch_naver_frgn_daily_rows(code: str) -> tuple[list[dict], str]:
-    """네이버 금융 투자자별 매매동향(item/frgn.naver) HTML 테이블에서 최근 일별 외국인·기관 순매수 행과 집계시각 파싱"""
     rows = []
     time_note = ""
     try:
@@ -738,57 +741,63 @@ def _fetch_naver_frgn_daily_rows(code: str) -> tuple[list[dict], str]:
 
 
 def _fetch_naver_research_reports(code: str) -> list[dict]:
-    """네이버 금융 종목분석 리서치 게시판에서 최신 증권사 리포트와 목표주가·투자의견 파싱"""
     reports = []
     base_url = "https://finance.naver.com/research/"
     headers = {
-        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36",
+        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36",
         "Referer": f"https://finance.naver.com/item/main.naver?code={code}",
     }
     try:
         url = f"{base_url}company_list.naver?searchType=itemCode&itemCode={code}&page=1"
-        resp = requests.get(url, headers=headers, timeout=3.5)
+        resp = requests.get(url, headers=headers, timeout=4.0)
         if resp.status_code != 200:
             return []
         html = resp.content.decode("euc-kr", errors="replace")
-        trs = re.findall(r"<tr[^>]*>(.*?)</tr>", html, flags=re.DOTALL | re.IGNORECASE)
-        parsed_entries = []
-        for tr in trs:
-            if "company_read.naver" not in tr:
-                continue
-            tds = re.findall(r"<td[^>]*>(.*?)</td>", tr, flags=re.DOTALL | re.IGNORECASE)
-            if len(tds) >= 5:
-                title_clean = re.sub(r"\s+", " ", re.sub(r"<[^>]+>", "", tds[1])).strip()
-                broker_clean = re.sub(r"\s+", " ", re.sub(r"<[^>]+>", "", tds[2])).strip()
-                date_clean = re.sub(r"\s+", " ", re.sub(r"<[^>]+>", "", tds[4])).strip()
-                m_href = re.search(r'href=["\']([^"\']*company_read\.naver[^"\']*)["\']', tds[1], flags=re.IGNORECASE)
-                detail_url = urljoin(base_url, m_href.group(1).replace("&amp;", "&")) if m_href else ""
-                if title_clean and broker_clean:
-                    parsed_entries.append({
-                        "증권사": broker_clean,
-                        "리포트 제목": title_clean,
-                        "발행일": date_clean,
-                        "detail_url": detail_url,
-                    })
-            if len(parsed_entries) >= 10:
-                break
 
-        for idx, entry in enumerate(parsed_entries):
+        rows_raw = re.findall(
+            r'href=["\']([^"\']*company_read\.naver\?[^"\']*)["\'][^>]*>(.*?)</a>(.*?)(?=company_read\.naver|$)',
+            html,
+            flags=re.DOTALL | re.IGNORECASE,
+        )
+        entries = []
+        for href, title_html, tail_html in rows_raw[:12]:
+            title_clean = re.sub(r"\s+", " ", re.sub(r"<[^>]+>", "", title_html)).strip()
+            tail_clean = re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", tail_html)).strip()
+            m_date = re.search(r"(\d{2,4}[./-]\d{1,2}[./-]\d{1,2})", tail_clean)
+            pub_dt = m_date.group(1) if m_date else "-"
+            before_date = tail_clean[: m_date.start()].strip() if m_date else tail_clean
+            tokens = [t for t in re.split(r"\s+", before_date) if t and not t.isdigit()]
+            broker = tokens[0] if tokens else "국내증권사"
+            detail_url = urljoin(base_url, href.replace("&amp;", "&"))
+            if title_clean:
+                entries.append({
+                    "증권사": broker,
+                    "리포트 제목": title_clean,
+                    "발행일": pub_dt,
+                    "detail_url": detail_url,
+                })
+
+        for idx, entry in enumerate(entries):
             tgt = _extract_target_price_from_text(entry["리포트 제목"])
             opn = _infer_opinion_from_text(entry["리포트 제목"])
 
-            # 상위 5개 리포트 상세 페이지에서 목표주가·투자의견 정밀 추출
-            if idx < 5 and entry.get("detail_url") and tgt is None:
+            if idx < 8 and entry.get("detail_url"):
                 try:
                     d_resp = requests.get(entry["detail_url"], headers=headers, timeout=2.5)
                     if d_resp.status_code == 200:
                         d_html = d_resp.content.decode("euc-kr", errors="replace")
-                        m_tp = re.search(r"목표가\s*<[^>]*>\s*([0-9,]+)", d_html, flags=re.IGNORECASE)
-                        if m_tp:
-                            tgt = _safe_float(m_tp.group(1))
-                        m_op = re.search(r"투자의견\s*<[^>]*>\s*([^<\n]+)", d_html, flags=re.IGNORECASE)
-                        if m_op and m_op.group(1).strip():
-                            opn = _infer_opinion_from_text(m_op.group(1).strip())
+                        d_text = re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", d_html))
+                        if tgt is None:
+                            m_tp = re.search(r"목표가\s*[:\s]*([1-9][0-9]{1,2}(?:,[0-9]{3})+)", d_text)
+                            if m_tp:
+                                tgt = _safe_float(m_tp.group(1))
+                        if tgt is None:
+                            prices_found = _extract_all_won_prices(d_text)
+                            if prices_found:
+                                tgt = prices_found[0]
+                        m_op = re.search(r"투자의견\s*[:\s]*([가-힣A-Za-z/]+(?:\s*[가-힣A-Za-z/]+)?)", d_text)
+                        if m_op:
+                            opn = _infer_opinion_from_text(m_op.group(1))
                 except Exception:
                     pass
 
@@ -1399,6 +1408,8 @@ def fetch_global_ib_reports(ticker: str, display_name: str, is_kr: bool) -> list
             max_age_days=21,
         )
         combined = items + en_items
+        if display_name:
+            combined = [it for it in combined if display_name.lower() in (it.get("title") or "").lower()]
     else:
         q_en = f'{ticker} (Morgan Stanley OR Goldman Sachs OR JPMorgan OR Citi OR UBS OR Bank of America OR Barclays OR Jefferies OR Wedbush OR Bernstein) (price target OR rating OR upgrade OR downgrade) when:14d'
         combined = fetch_google_news_rss_items(q_en, lang="en", limit=10, max_age_days=14)
@@ -2100,12 +2111,10 @@ def build_kr_consensus_bundle(naver_fund: dict, kis_opinions: list | None) -> di
             targets.append(float(tgt_val))
 
     raw_mean = _safe_float(nf.get("kr_target_mean"))
-    target_mean = raw_mean if raw_mean is not None else (float(np.mean(targets)) if targets else None)
+    target_mean = float(np.mean(targets)) if targets else raw_mean
 
-    raw_high = _safe_float(nf.get("kr_target_high"))
-    raw_low = _safe_float(nf.get("kr_target_low"))
-    target_high = raw_high if raw_high is not None else (float(np.max(targets)) if targets else None)
-    target_low = raw_low if raw_low is not None else (float(np.min(targets)) if targets else None)
+    target_high = float(np.max(targets)) if targets else _safe_float(nf.get("kr_target_high"))
+    target_low = float(np.min(targets)) if targets else _safe_float(nf.get("kr_target_low"))
 
     rec_score = _safe_float(nf.get("kr_recomm_mean"))
     recomm_label = nf.get("kr_recomm_label")
@@ -2119,7 +2128,7 @@ def build_kr_consensus_bundle(naver_fund: dict, kis_opinions: list | None) -> di
         else:
             recomm_label = "중립"
 
-    analyst_cnt = nf.get("kr_analyst_cnt") or len(reports)
+    analyst_cnt = len(reports) if reports else (nf.get("kr_analyst_cnt") or 0)
 
     return {
         "target_mean": target_mean,
