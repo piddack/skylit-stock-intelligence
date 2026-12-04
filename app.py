@@ -1,6 +1,11 @@
+import hashlib
+import json
 import math
 import os
 import re
+import tempfile
+import threading
+import time
 import xml.etree.ElementTree as ET
 from datetime import datetime, timedelta
 from email.utils import parsedate_to_datetime
@@ -83,6 +88,8 @@ button[data-baseweb="tab"][aria-selected="true"] { background-color: #4f46e5 !im
 """,
     unsafe_allow_html=True,
 )
+
+_KIS_TOKEN_LOCK = threading.Lock()
 
 
 def now_kst() -> datetime:
@@ -2145,22 +2152,105 @@ def fetch_real_market_data(ticker: str, display_query: str, finnhub_key: str = "
     }
 
 
-@st.cache_data(ttl=3600, show_spinner=False)
-def _get_kis_access_token(app_key: str, app_secret: str) -> tuple[str | None, str | None]:
+def _kis_token_cache_path(app_key: str) -> str:
+    key_hash = hashlib.sha256(app_key.encode("utf-8")).hexdigest()[:12]
+    return os.path.join(tempfile.gettempdir(), f"skylit_kis_token_{key_hash}.json")
+
+
+def _load_persisted_kis_token(app_key: str) -> tuple[str | None, float]:
+    now_ts = time.time()
+    mem_cache = st.session_state.get("_kis_token_mem") or {}
+    m_entry = mem_cache.get(app_key)
+    if isinstance(m_entry, dict):
+        tok = str(m_entry.get("access_token") or "").strip()
+        exp = float(m_entry.get("expires_at") or 0.0)
+        if tok and exp - now_ts > 600:
+            return tok, exp
+
+    path = _kis_token_cache_path(app_key)
+    try:
+        if os.path.exists(path):
+            with open(path, "r", encoding="utf-8") as f:
+                data = json.load(f)
+            if isinstance(data, dict):
+                tok = str(data.get("access_token") or "").strip()
+                exp = float(data.get("expires_at") or 0.0)
+                if tok and exp - now_ts > 600:
+                    mem_cache[app_key] = {"access_token": tok, "expires_at": exp}
+                    st.session_state["_kis_token_mem"] = mem_cache
+                    return tok, exp
+    except Exception:
+        pass
+    return None, 0.0
+
+
+def _save_persisted_kis_token(app_key: str, token: str, expires_at: float) -> None:
+    mem_cache = st.session_state.get("_kis_token_mem") or {}
+    mem_cache[app_key] = {"access_token": token, "expires_at": expires_at}
+    st.session_state["_kis_token_mem"] = mem_cache
+    path = _kis_token_cache_path(app_key)
+    try:
+        with open(path, "w", encoding="utf-8") as f:
+            json.dump({"access_token": token, "expires_at": expires_at}, f)
+    except Exception:
+        pass
+
+
+def _clear_persisted_kis_token(app_key: str) -> None:
+    mem_cache = st.session_state.get("_kis_token_mem") or {}
+    mem_cache.pop(app_key, None)
+    st.session_state["_kis_token_mem"] = mem_cache
+    path = _kis_token_cache_path(app_key)
+    try:
+        if os.path.exists(path):
+            os.remove(path)
+    except Exception:
+        pass
+
+
+def _get_kis_access_token(
+    app_key: str, app_secret: str, force_refresh: bool = False
+) -> tuple[str | None, str | None]:
     app_key, app_secret = (app_key or "").strip(), (app_secret or "").strip()
     if not (app_key and app_secret):
         return None, None
-    try:
-        token_res = requests.post(
-            "https://openapi.koreainvestment.com:9443/oauth2/tokenP",
-            json={"grant_type": "client_credentials", "appkey": app_key, "appsecret": app_secret},
-            timeout=1.5,
-        ).json()
-        if token_res.get("access_token"):
-            return token_res["access_token"], None
-        return None, f"한투 토큰 발급 실패: {token_res.get('error_description', token_res)}"
-    except Exception as e:
-        return None, f"한투 API 연결 시간초과: {e}"
+
+    with _KIS_TOKEN_LOCK:
+        if not force_refresh:
+            cached_tok, _ = _load_persisted_kis_token(app_key)
+            if cached_tok:
+                return cached_tok, None
+
+        cooldown_map = st.session_state.get("_kis_token_fail_ts") or {}
+        last_fail = float(cooldown_map.get(app_key) or 0.0)
+        if time.time() - last_fail < 60.0:
+            rem = int(60.0 - (time.time() - last_fail))
+            return None, f"한투 토큰 발급 재시도 대기 중({rem}초 남음)"
+
+        try:
+            token_res = requests.post(
+                "https://openapi.koreainvestment.com:9443/oauth2/tokenP",
+                json={
+                    "grant_type": "client_credentials",
+                    "appkey": app_key,
+                    "appsecret": app_secret,
+                },
+                timeout=3.0,
+            ).json()
+            if token_res.get("access_token"):
+                tok = str(token_res["access_token"]).strip()
+                expires_in = _safe_float(token_res.get("expires_in")) or 86400.0
+                expires_at = time.time() + float(expires_in)
+                _save_persisted_kis_token(app_key, tok, expires_at)
+                return tok, None
+
+            cooldown_map[app_key] = time.time()
+            st.session_state["_kis_token_fail_ts"] = cooldown_map
+            return None, f"한투 토큰 발급 실패: {token_res.get('error_description', token_res)}"
+        except Exception as e:
+            cooldown_map[app_key] = time.time()
+            st.session_state["_kis_token_fail_ts"] = cooldown_map
+            return None, f"한투 API 연결 시간초과: {e}"
 
 
 def _request_kis_quotations(code: str, access_token: str, app_key: str, app_secret: str):
@@ -2176,13 +2266,13 @@ def _request_kis_quotations(code: str, access_token: str, app_key: str, app_secr
         f"{base}/uapi/domestic-stock/v1/quotations/inquire-investor",
         headers={**common_headers, "tr_id": "FHKST01010900"},
         params=params,
-        timeout=2.0,
+        timeout=2.5,
     ).json()
     res_prc = requests.get(
         f"{base}/uapi/domestic-stock/v1/quotations/inquire-price",
         headers={**common_headers, "tr_id": "FHKST01010100"},
         params=params,
-        timeout=2.0,
+        timeout=2.5,
     ).json()
     res_opn = {}
     try:
@@ -2196,7 +2286,7 @@ def _request_kis_quotations(code: str, access_token: str, app_key: str, app_secr
                 "FID_INPUT_DATE_1": (now_kst() - timedelta(days=180)).strftime("%Y%m%d"),
                 "FID_INPUT_DATE_2": now_kst().strftime("%Y%m%d"),
             },
-            timeout=2.0,
+            timeout=2.5,
         ).json()
     except Exception:
         res_opn = {}
@@ -2209,7 +2299,7 @@ def fetch_kis_full_data(ticker: str, app_key: str, app_secret: str):
     if not (app_key and app_secret and ticker.endswith((".KS", ".KQ"))):
         return None, None, None, None
     code = ticker.split(".")[0]
-    access_token, tok_err = _get_kis_access_token(app_key, app_secret)
+    access_token, tok_err = _get_kis_access_token(app_key, app_secret, force_refresh=False)
     if not access_token:
         return None, None, None, tok_err
     try:
@@ -2217,8 +2307,8 @@ def fetch_kis_full_data(ticker: str, app_key: str, app_secret: str):
         msg_cd = str(res_prc.get("msg_cd") or res_inv.get("msg_cd") or "")
         msg1_all = f"{res_prc.get('msg1') or ''} {res_inv.get('msg1') or ''}"
         if "EGW00123" in msg_cd or "만료" in msg1_all:
-            _get_kis_access_token.clear()
-            access_token, tok_err = _get_kis_access_token(app_key, app_secret)
+            _clear_persisted_kis_token(app_key)
+            access_token, tok_err = _get_kis_access_token(app_key, app_secret, force_refresh=True)
             if not access_token:
                 return None, None, None, tok_err
             res_inv, res_prc, res_opn = _request_kis_quotations(code, access_token, app_key, app_secret)
