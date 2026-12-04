@@ -91,11 +91,41 @@ def get_secret_or_env(key_name: str) -> str:
 
 STOCK_NAME_MAP = {
     "삼성전자": "005930.KS",
+    "삼성전자우": "005935.KS",
+    "삼성전자우선주": "005935.KS",
     "sk하이닉스": "000660.KS",
     "하이닉스": "000660.KS",
     "현대차": "005380.KS",
     "현대자동차": "005380.KS",
+    "현대차우": "005385.KS",
+    "현대차우선주": "005385.KS",
+    "현대차2우b": "005387.KS",
+    "현대차3우b": "005389.KS",
     "기아": "000270.KS",
+    "lg전자": "066570.KS",
+    "lg전자우": "066575.KS",
+    "lg화학": "051910.KS",
+    "lg화학우": "051915.KS",
+    "lg생활건강": "051900.KS",
+    "lg생활건강우": "051905.KS",
+    "아모레퍼시픽": "090430.KS",
+    "아모레퍼시픽우": "090435.KS",
+    "삼성화재": "000810.KS",
+    "삼성화재우": "000815.KS",
+    "삼성전기": "009150.KS",
+    "삼성전기우": "009155.KS",
+    "삼성sdi": "006400.KS",
+    "삼성sdi우": "006405.KS",
+    "미래에셋증권": "006800.KS",
+    "미래에셋증권2우b": "00680K.KS",
+    "nh투자증권": "005940.KS",
+    "nh투자증권우": "005945.KS",
+    "두산": "000150.KS",
+    "두산우": "000155.KS",
+    "한화": "000880.KS",
+    "한화3우b": "00088K.KS",
+    "cj제일제당": "097950.KS",
+    "cj제일제당우": "097955.KS",
     "naver": "035420.KS",
     "네이버": "035420.KS",
     "카카오": "035720.KS",
@@ -107,7 +137,16 @@ STOCK_NAME_MAP = {
     "삼성바이오로직스": "207940.KS",
     "한화에어로스페이스": "012450.KS",
     "두산에너빌리티": "034020.KS",
+    "한미반도체": "042700.KS",
+    "알테오젠": "196170.KQ",
+    "에코프로비엠": "247540.KQ",
+    "에코프로": "086520.KQ",
+    "hlb": "028300.KQ",
+    "리노공업": "058470.KQ",
+    "kodex 200": "069500.KS",
     "kodex 200타겟위클리커버드콜": "498400.KS",
+    "tiger 미국나스닥100": "133690.KS",
+    "tiger 미국s&p500": "360750.KS",
     "tiger 미국나스닥100타겟데일리커버드콜": "486290.KS",
     "tiger 미국나스닥100레버리지": "418660.KS",
     "아마존": "AMZN",
@@ -157,6 +196,34 @@ STOCK_NAME_MAP = {
     "크라우드스트라이크": "CRWD",
     "아리스타네트웍스": "ANET",
     "페이팔": "PYPL",
+    "슈퍼마이크로컴퓨터": "SMCI",
+    "슈마컴": "SMCI",
+    "퀄컴": "QCOM",
+    "arm": "ARM",
+    "asml": "ASML",
+    "유니티": "U",
+    "로블록스": "RBLX",
+    "코인베이스": "COIN",
+    "로빈후드": "HOOD",
+    "스트래티지": "MSTR",
+    "마이크로스트래티지": "MSTR",
+    "소파이": "SOFI",
+    "리비안": "RIVN",
+    "루시드": "LCID",
+    "스타벅스": "SBUX",
+    "코카콜라": "KO",
+    "펩시코": "PEP",
+    "디즈니": "DIS",
+    "맥도날드": "MCD",
+    "schd": "SCHD",
+    "qqq": "QQQ",
+    "qqqm": "QQQM",
+    "spy": "SPY",
+    "voo": "VOO",
+    "soxl": "SOXL",
+    "tqqq": "TQQQ",
+    "tsll": "TSLL",
+    "nvdl": "NVDL",
 }
 
 SECTOR_ETFS = {
@@ -196,6 +263,54 @@ def _extract_close_series(df: pd.DataFrame, sym: str) -> pd.Series:
     return pd.Series(dtype=float)
 
 
+def _search_naver_domestic_ticker(query: str) -> str | None:
+    """네이버 금융 자동완성 API로 코스피/코스닥 전 종목·우선주·ETF 검색"""
+    q_clean = re.sub(r"우선주$", "우", query.strip())
+    candidates = [query.strip()]
+    if q_clean != query.strip():
+        candidates.append(q_clean)
+
+    headers = {
+        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36",
+        "Referer": "https://finance.naver.com/",
+    }
+    for cand in candidates:
+        try:
+            url = f"https://ac.stock.naver.com/ac?q={quote(cand)}&target=stock"
+            resp = requests.get(url, headers=headers, timeout=3.0)
+            if resp.status_code != 200:
+                continue
+            items = (resp.json() or {}).get("items") or []
+            if not items:
+                continue
+
+            # 정확히 일치하는 국내 종목 우선 선택
+            norm_cand = cand.lower().replace(" ", "")
+            best_item = None
+            for it in items:
+                if str(it.get("nationCode") or "KOR") != "KOR":
+                    continue
+                it_name = str(it.get("name") or "").lower().replace(" ", "")
+                if it_name == norm_cand:
+                    best_item = it
+                    break
+            if best_item is None:
+                for it in items:
+                    if str(it.get("nationCode") or "KOR") == "KOR":
+                        best_item = it
+                        break
+
+            if best_item:
+                code = str(best_item.get("code") or "").strip()
+                type_code = str(best_item.get("typeCode") or "").upper()
+                if len(code) == 6:
+                    suffix = ".KQ" if ("KOSDAQ" in type_code or "KQ" in type_code) else ".KS"
+                    return f"{code}{suffix}"
+        except Exception:
+            continue
+    return None
+
+
 @st.cache_data(ttl=86400)
 def resolve_ticker(raw_input: str) -> str:
     q = raw_input.strip()
@@ -207,15 +322,30 @@ def resolve_ticker(raw_input: str) -> str:
     if low in compact_map:
         return compact_map[low]
 
-    if q.isdigit() and len(q) == 6:
-        return f"{q}.KS"
+    # "우선주" 접미사 자동 보정 (예: 삼성전자우선주 -> 삼성전자우)
+    if low.endswith("우선주"):
+        alt_low = low[:-3] + "우"
+        if alt_low in compact_map:
+            return compact_map[alt_low]
 
+    # 6자리 국내 종목코드 직접 입력 (005935 등 우선주 포함)
+    if re.fullmatch(r"[0-9A-Za-z]{6}", q) and q[0].isdigit():
+        return f"{q.upper()}.KS"
+
+    # 영문 티커 직접 입력
     if re.fullmatch(r"[A-Za-z0-9.\-^=]+", q):
         return q.upper()
 
+    # 한글이 포함된 경우 네이버 금융 자동완성 API로 국내 전 종목/우선주/ETF 우선 조회
+    if re.search(r"[가-힣]", q):
+        naver_sym = _search_naver_domestic_ticker(q)
+        if naver_sym:
+            return naver_sym
+
+    # 야후 파이낸스 글로벌 검색 API
     try:
-        search_url = f"https://query2.finance.yahoo.com/v1/finance/search?q={quote(q)}&quotesCount=5&newsCount=0"
-        res = requests.get(search_url, headers={"User-Agent": "Mozilla/5.0"}, timeout=2.5).json()
+        search_url = f"https://query2.finance.yahoo.com/v1/finance/search?q={quote(q)}&quotesCount=6&newsCount=0"
+        res = requests.get(search_url, headers={"User-Agent": "Mozilla/5.0"}, timeout=3.0).json()
         quotes = res.get("quotes", [])
         if quotes:
             return quotes[0]["symbol"]
@@ -434,7 +564,7 @@ def _extract_naver_consensus(ji: dict) -> dict:
     reports = []
     raw_list = ji.get("researchList") or ji.get("reportList") or ji.get("investOpinionList") or (cons.get("reportList") if isinstance(cons, dict) else None) or []
     if isinstance(raw_list, list):
-        for r in raw_list[:12]:
+        for r in raw_list[:15]:
             if not isinstance(r, dict):
                 continue
             firm = str(r.get("brokerName") or r.get("증권사") or r.get("companyName") or r.get("source") or "-").strip()
@@ -880,6 +1010,41 @@ def fetch_finnhub_recommendations(ticker: str, finnhub_key: str) -> list[dict]:
     return []
 
 
+@st.cache_data(ttl=900)
+def fetch_global_ib_reports(ticker: str, display_name: str, is_kr: bool) -> list[dict]:
+    """해외 IB / 글로벌 증권사 투자의견·목표주가 최신 동향 수집 (한글 번역 포함)"""
+    if is_kr:
+        q = f'"{display_name}" (Morgan Stanley OR Goldman Sachs OR JPMorgan OR Citi OR UBS OR Nomura OR CLSA OR BofA OR Macquarie OR 목표가 OR 투자의견) when:14d'
+        items = fetch_google_news_rss_items(q, lang="ko", limit=8, max_age_days=14)
+        en_items = fetch_google_news_rss_items(
+            f'"{display_name}" (Morgan Stanley OR Goldman Sachs OR JPMorgan OR Citi OR UBS OR Nomura OR CLSA) target price rating when:21d',
+            lang="en",
+            limit=6,
+            max_age_days=21,
+        )
+        combined = items + en_items
+    else:
+        q_en = f'{ticker} (Morgan Stanley OR Goldman Sachs OR JPMorgan OR Citi OR UBS OR Bank of America OR Barclays OR Jefferies OR Wedbush OR Bernstein) (price target OR rating OR upgrade OR downgrade) when:14d'
+        combined = fetch_google_news_rss_items(q_en, lang="en", limit=10, max_age_days=14)
+
+    seen, out = set(), []
+    for it in sorted(combined, key=lambda x: x.get("pub_ts", 0), reverse=True):
+        clean_t = re.sub(r"\s+-\s+[^-]+$", "", it["title"]).strip()
+        key = clean_t.lower()[:50]
+        if key and key not in seen:
+            seen.add(key)
+            ko_t = translate_en_to_ko(clean_t) if it.get("is_foreign") else clean_t
+            out.append({
+                "매체/기관": it.get("source") or "Global IB",
+                "내용 요약": ko_t,
+                "원문": clean_t if it.get("is_foreign") else "-",
+                "시점": it.get("pub_date") or "-",
+            })
+        if len(out) >= 7:
+            break
+    return out
+
+
 def compute_quant_scores(
     market_data: dict,
     vix_bonds: dict,
@@ -1107,7 +1272,7 @@ def _format_kst_age(pub_dt: datetime, ref_dt: datetime) -> str:
 def fetch_google_news_rss_items(query: str, lang: str = "ko", limit: int = 16, max_age_days: int = 3) -> list[dict]:
     ref_dt = now_kst()
     cutoff_dt = ref_dt - timedelta(days=max_age_days, hours=6)
-    q_with_when = f"{query} when:{max_age_days}d"
+    q_with_when = query if "when:" in query else f"{query} when:{max_age_days}d"
     try:
         url = (
             f"https://news.google.com/rss/search?q={quote(q_with_when)}&hl=ko&gl=KR&ceid=KR:ko"
@@ -1318,7 +1483,7 @@ def fetch_real_market_data(ticker: str, display_query: str, finnhub_key: str = "
     hist = pd.DataFrame()
     naver_fund = {}
 
-    if is_kr and code.isdigit() and len(code) == 6:
+    if is_kr and len(code) == 6 and code[0].isdigit():
         hist = fetch_naver_kr_history(code, count=160)
         naver_fund = fetch_naver_kr_fundamentals(code)
 
@@ -1338,11 +1503,10 @@ def fetch_real_market_data(ticker: str, display_query: str, finnhub_key: str = "
         return None
 
     info = {}
-    if not is_kr:
-        try:
-            info = tk.info or {}
-        except Exception:
-            info = {}
+    try:
+        info = tk.info or {}
+    except Exception:
+        info = {}
 
     close = hist["Close"].astype(float)
     curr_price = float(close.iloc[-1])
@@ -1377,6 +1541,11 @@ def fetch_real_market_data(ticker: str, display_query: str, finnhub_key: str = "
         is_kr=is_kr,
         display_name=naver_fund.get("name") or display_query or resolved_name,
         finnhub_key=finnhub_key,
+    )
+    global_ib_reports = fetch_global_ib_reports(
+        ticker=ticker,
+        display_name=naver_fund.get("name") or display_query or resolved_name,
+        is_kr=is_kr,
     )
     tech = build_technical_signals(close, ma20, ma60, low_52w)
 
@@ -1420,6 +1589,7 @@ def fetch_real_market_data(ticker: str, display_query: str, finnhub_key: str = "
         "short_ratio": info.get("shortRatio"),
         "hist": hist,
         "news_bundle": news_bundle,
+        "global_ib_reports": global_ib_reports,
         "tech": tech,
     }
 
@@ -1516,7 +1686,7 @@ def build_kr_consensus_bundle(naver_fund: dict, kis_opinions: list | None) -> di
     reports = list(nf.get("kr_reports") or [])
     if kis_opinions and isinstance(kis_opinions, list):
         kis_rows = []
-        for item in kis_opinions[:12]:
+        for item in kis_opinions[:15]:
             if not isinstance(item, dict):
                 continue
             firm = str(item.get("mbcr_name") or item.get("stck_bsop_date") or "-").strip()
@@ -1716,7 +1886,7 @@ st.markdown(
     f'<div class="top-nav"><div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">'
     f'<span class="brand-title">📊 Skylit Stock Intelligence</span>'
     f'<span class="live-pill">● KIS · FINNHUB · NAVER · QUANT</span>'
-    f'<span style="font-size:0.78rem; color:#94a3b8;">CNN 공포탐욕·VIX·채권·글로벌 수급 · 국내/해외 증권사 컨센서스 · 거시/미시 지표 · 기술적 타점</span></div>'
+    f'<span style="font-size:0.78rem; color:#94a3b8;">국내외 전 종목(우선주·ETF 포함) · 국내 증권사 + 해외 IB 컨센서스 · 기술적 타점</span></div>'
     f'<div class="meta-pill">기준: {kst_now}</div></div>',
     unsafe_allow_html=True,
 )
@@ -1727,7 +1897,7 @@ with s1:
         "종목 검색",
         value="삼성전자",
         label_visibility="collapsed",
-        placeholder="한글 종목명 또는 티커 입력 (예: 삼성전자, SK하이닉스, 엔비디아, NVDA, AMZN)",
+        placeholder="한글 종목명·우선주·ETF 또는 티커 입력 (예: 삼성전자우, 현대차2우B, 한미반도체, NVDA, SCHD)",
     )
 with s2:
     horizon = st.selectbox("투자 시계", ["단기 (1~4주)", "중기 (1~6개월)", "장기 (1년+)"], label_visibility="collapsed")
@@ -1735,21 +1905,23 @@ with s3:
     quick_btn = st.button("빠른 시세 조회", type="primary", width="stretch")
 
 if quick_btn:
+    resolve_ticker.clear()
     fetch_real_market_data.clear()
     fetch_naver_kr_history.clear()
     fetch_naver_kr_fundamentals.clear()
     fetch_kis_full_data.clear()
     fetch_finnhub_recommendations.clear()
+    fetch_global_ib_reports.clear()
     fetch_finnhub_news_items.clear()
     fetch_google_news_rss_items.clear()
     fetch_cnn_fear_and_greed.clear()
 
 ticker = resolve_ticker(user_query)
 
-with st.spinner("실시간 시세·KIS 밸류에이션/수급·국내외 증권사 컨센서스·VIX·채권 지표 불러오는 중..."):
+with st.spinner("실시간 시세·KIS 밸류에이션/수급·국내외 증권사 및 해외 IB 컨센서스 불러오는 중..."):
     market_data = fetch_real_market_data(ticker, user_query.strip(), finnhub_key)
     if not market_data:
-        st.error(f"'{user_query}'({ticker}) 데이터를 찾지 못했습니다.")
+        st.error(f"'{user_query}'({ticker}) 데이터를 찾지 못했습니다. 정확한 한글 종목명이나 6자리 종목코드(예: 005935) 또는 티커를 입력해 주세요.")
         st.stop()
     vix_bonds = fetch_vix_bonds_and_fx()
     vix_series = fetch_vix_history("6mo")
@@ -1867,7 +2039,7 @@ with h_left:
     st.markdown(hero_left_html, unsafe_allow_html=True)
     st.write("")
     g1, g2, g3, g4 = st.columns(4)
-    cons_lbl = "국내증권 컨센" if market_data["is_kr"] else "해외IB 컨센"
+    cons_lbl = "국내·IB 컨센" if market_data["is_kr"] else "해외IB 컨센"
     for col_box, lbl, sc in [
         (g1, "수급·변동성", q_scores["flow"]),
         (g2, cons_lbl, q_scores["ib"]),
@@ -1921,11 +2093,10 @@ st.markdown(
 )
 st.plotly_chart(build_price_chart(market_data, chart_height=340, show_trade_lines=True), width="stretch", key="top_daily_chart")
 
-tab3_title = "3. 증권사 컨센서스 · 리포트" if market_data["is_kr"] else "3. 해외 기관 분석 (Finnhub·컨센서스)"
 tab1, tab2, tab3, tab4, tab5, tab6 = st.tabs([
     "1. VIX · 채권 & 글로벌 수급",
     "2. 종목 수급 (외국인·기관)",
-    tab3_title,
+    "3. 국내증권 · 해외IB 컨센서스",
     "4. 거시·미시 지표 상세",
     "5. 최근 뉴스 (호재 vs 악재)",
     "6. 기술적 매수/매도 & 시나리오",
@@ -2035,31 +2206,43 @@ with tab2:
         )
 
 with tab3:
+    global_ib_list = market_data.get("global_ib_reports") or []
+    yf_t_mean = market_data.get("target_mean")
+    yf_t_high = market_data.get("target_high")
+    yf_t_low = market_data.get("target_low")
+    yf_rec_key = str(market_data.get("rec_key") or "-").upper()
+    yf_analyst_cnt = market_data.get("analyst_count")
+
     if market_data["is_kr"]:
-        st.markdown('<div class="sub-card"><strong style="font-size:1.05rem;">🏛️ 국내 증권사 컨센서스 · 투자의견 및 리포트</strong></div>', unsafe_allow_html=True)
+        # 1) 국내 증권사 컨센서스
+        st.markdown(
+            '<div class="sub-card"><span class="tag-chip">DOMESTIC BROKERS · NAVER &amp; KIS</span>'
+            '<strong style="font-size:1.05rem;">🏛️ 국내 증권사 컨센서스 · 투자의견 및 리포트</strong></div>',
+            unsafe_allow_html=True,
+        )
         kr_t_mean = kr_consensus.get("target_mean")
-        t_mean_str = f"{kr_t_mean:,.0f}원" if kr_t_mean else "집계 대기"
-        t_upside_str = f"현재가 대비 {(kr_t_mean / market_data['price'] - 1) * 100:+.1f}%" if kr_t_mean else "-"
+        t_mean_str = f"{kr_t_mean:,.0f}원" if kr_t_mean else "집계 대기 (우선주 등)"
+        t_upside_str = f"현재가 대비 {(kr_t_mean / market_data['price'] - 1) * 100:+.1f}%" if kr_t_mean else "우선주는 본주 리포트 참고"
         t_hi_str = f"{kr_consensus['target_high']:,.0f}원" if kr_consensus.get("target_high") else "-"
         t_lo_str = f"하단 {kr_consensus['target_low']:,.0f}원" if kr_consensus.get("target_low") else "-"
         k1, k2, k3 = st.columns(3)
         with k1:
             st.markdown(
-                f"<div class='stat-tile'><div class='stat-tile-lbl'>증권사 평균 목표주가</div>"
+                f"<div class='stat-tile'><div class='stat-tile-lbl'>국내 증권사 평균 목표주가</div>"
                 f"<div class='stat-tile-val'>{t_mean_str}</div>"
                 f"<div class='stat-tile-sub'>{t_upside_str}</div></div>",
                 unsafe_allow_html=True,
             )
         with k2:
             st.markdown(
-                f"<div class='stat-tile'><div class='stat-tile-lbl'>컨센서스 투자의견</div>"
+                f"<div class='stat-tile'><div class='stat-tile-lbl'>국내 컨센서스 투자의견</div>"
                 f"<div class='stat-tile-val'>{kr_consensus.get('recomm_label') or '매수 우위'}</div>"
                 f"<div class='stat-tile-sub'>참여 {kr_consensus.get('analyst_cnt') or 0}건</div></div>",
                 unsafe_allow_html=True,
             )
         with k3:
             st.markdown(
-                f"<div class='stat-tile'><div class='stat-tile-lbl'>목표주가 상단 / 하단</div>"
+                f"<div class='stat-tile'><div class='stat-tile-lbl'>국내 목표주가 상단 / 하단</div>"
                 f"<div class='stat-tile-val'>{t_hi_str}</div>"
                 f"<div class='stat-tile-sub'>{t_lo_str}</div></div>",
                 unsafe_allow_html=True,
@@ -2074,10 +2257,82 @@ with tab3:
                 if "목표주가" in df_rep.columns:
                     df_rep["목표주가"] = df_rep["목표주가"].map(lambda x: f"{int(x):,}원" if pd.notna(x) and x else "-")
                 st.dataframe(df_rep, width="stretch", hide_index=True)
+
+        st.write("")
+        # 2) 해외 IB · 글로벌 증권사 컨센서스 및 리포트
+        st.markdown(
+            '<div class="sub-card"><span class="tag-chip">GLOBAL IB · WALL STREET CONSENSUS</span>'
+            '<strong style="font-size:1.05rem;">🌐 해외 IB · 글로벌 증권사 컨센서스 (Morgan Stanley · Goldman Sachs · JPMorgan · Citi 등)</strong></div>',
+            unsafe_allow_html=True,
+        )
+        g_t_mean_str = f"{yf_t_mean:,.0f}원" if yf_t_mean else "글로벌 커버리지 집계 중"
+        g_t_up_str = f"현재가 대비 {(yf_t_mean / market_data['price'] - 1) * 100:+.1f}%" if yf_t_mean else "하단 글로벌 IB 리포트 동향 참고"
+        g_hi_lo = f"{yf_t_high:,.0f}원 / {yf_t_low:,.0f}원" if (yf_t_high and yf_t_low) else "-"
+        gi1, gi2, gi3 = st.columns(3)
+        with gi1:
+            st.markdown(
+                f"<div class='stat-tile'><div class='stat-tile-lbl'>해외 IB 평균 목표주가 (YF Global)</div>"
+                f"<div class='stat-tile-val'>{g_t_mean_str}</div>"
+                f"<div class='stat-tile-sub'>{g_t_up_str}</div></div>",
+                unsafe_allow_html=True,
+            )
+        with gi2:
+            st.markdown(
+                f"<div class='stat-tile'><div class='stat-tile-lbl'>해외 기관 투자의견</div>"
+                f"<div class='stat-tile-val'>{yf_rec_key if yf_rec_key != 'NONE' else '-'}</div>"
+                f"<div class='stat-tile-sub'>글로벌 애널리스트 {yf_analyst_cnt or 0}명</div></div>",
+                unsafe_allow_html=True,
+            )
+        with gi3:
+            st.markdown(
+                f"<div class='stat-tile'><div class='stat-tile-lbl'>해외 IB 목표가 상단 / 하단</div>"
+                f"<div class='stat-tile-val'>{g_hi_lo}</div>"
+                f"<div class='stat-tile-sub'>외국인 지분율: {f'{frgn_rate:.2f}%' if frgn_rate else '-'}</div></div>",
+                unsafe_allow_html=True,
+            )
+        if global_ib_list:
+            st.write("")
+            st.dataframe(pd.DataFrame(global_ib_list), width="stretch", hide_index=True)
+
     else:
-        st.markdown('<div class="sub-card"><strong style="font-size:1.05rem;">🌐 해외 기관(IB) 컨센서스</strong></div>', unsafe_allow_html=True)
+        # 해외 종목: 해외 IB·증권사 컨센서스 + 월가 기관 분포 + 최신 IB 리포트 동향
+        st.markdown(
+            '<div class="sub-card"><span class="tag-chip">GLOBAL IB · FINNHUB &amp; WALL STREET</span>'
+            '<strong style="font-size:1.05rem;">🌐 해외 IB · 글로벌 증권사 컨센서스 및 투자의견 추이</strong></div>',
+            unsafe_allow_html=True,
+        )
+        u_mean_str = f"${yf_t_mean:,.2f}" if yf_t_mean else "집계 대기"
+        u_up_str = f"현재가 대비 {(yf_t_mean / market_data['price'] - 1) * 100:+.1f}%" if yf_t_mean else "-"
+        u_hi_str = f"${yf_t_high:,.2f}" if yf_t_high else "-"
+        u_lo_str = f"하단 ${yf_t_low:,.2f}" if yf_t_low else "-"
+        u1, u2, u3 = st.columns(3)
+        with u1:
+            st.markdown(
+                f"<div class='stat-tile'><div class='stat-tile-lbl'>해외 IB · 증권사 평균 목표가</div>"
+                f"<div class='stat-tile-val'>{u_mean_str}</div>"
+                f"<div class='stat-tile-sub'>{u_up_str}</div></div>",
+                unsafe_allow_html=True,
+            )
+        with u2:
+            st.markdown(
+                f"<div class='stat-tile'><div class='stat-tile-lbl'>월가 투자의견 컨센서스</div>"
+                f"<div class='stat-tile-val'>{yf_rec_key if yf_rec_key != 'NONE' else 'BUY'}</div>"
+                f"<div class='stat-tile-sub'>참여 애널리스트 {yf_analyst_cnt or 0}명</div></div>",
+                unsafe_allow_html=True,
+            )
+        with u3:
+            st.markdown(
+                f"<div class='stat-tile'><div class='stat-tile-lbl'>목표주가 상단 / 하단</div>"
+                f"<div class='stat-tile-val'>{u_hi_str}</div>"
+                f"<div class='stat-tile-sub'>{u_lo_str}</div></div>",
+                unsafe_allow_html=True,
+            )
+        st.write("")
         if fh_recs:
             st.plotly_chart(build_ib_recs_chart(fh_recs), width="stretch", key="tab3_ib_bar")
+        if global_ib_list:
+            st.markdown("**📑 최근 해외 IB · 증권사 목표가 · 투자의견 변경 동향**")
+            st.dataframe(pd.DataFrame(global_ib_list), width="stretch", hide_index=True)
 
 with tab4:
     st.markdown('<div class="sub-card"><strong style="font-size:1.05rem;">📐 거시(Macro) · 미시(Micro) 핵심 지표</strong></div>', unsafe_allow_html=True)
