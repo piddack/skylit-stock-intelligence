@@ -1103,21 +1103,21 @@ def collect_and_analyze_news(ticker: str, is_kr: bool, display_name: str, finnhu
         items = []
         if is_kr:
             qb = (display_name or ticker.split(".")[0]).strip()
-            for q_txt, lg, lim in [(f"{qb} 주가", "ko", 15), (f"{qb} 호재 실적 상승 수주", "ko", 12), (f"{qb} 악재 하락 우려 리스크", "ko", 12), (f"{qb} stock", "en", 8)]:
+            for q_txt, lg, lim in [(f"{qb} 주가", "ko", 18), (f"{qb} 호재 실적 상승 수주", "ko", 15), (f"{qb} 악재 하락 우려 리스크", "ko", 15), (f"{qb} stock", "en", 10)]:
                 items.extend(fetch_google_news_rss_items(q_txt, lang=lg, limit=lim, max_age_days=days))
         else:
-            items.extend(fetch_finnhub_news_items(ticker, finnhub_key, limit=24, max_age_days=days))
-            for q_txt, lg, lim in [(f"{ticker} stock", "en", 15), (f"{ticker} stock surge growth upgrade", "en", 12), (f"{ticker} stock drop risk warning downgrade", "en", 12)]:
+            items.extend(fetch_finnhub_news_items(ticker, finnhub_key, limit=28, max_age_days=days))
+            for q_txt, lg, lim in [(f"{ticker} stock", "en", 18), (f"{ticker} stock surge growth upgrade", "en", 15), (f"{ticker} stock drop risk warning downgrade", "en", 15)]:
                 items.extend(fetch_google_news_rss_items(q_txt, lang=lg, limit=lim, max_age_days=days))
             if display_name and re.search(r"[가-힣]", display_name):
-                items.extend(fetch_google_news_rss_items(f"{display_name} 주가", lang="ko", limit=10, max_age_days=days))
+                items.extend(fetch_google_news_rss_items(f"{display_name} 주가", lang="ko", limit=12, max_age_days=days))
         return items
 
     win = 3
     seen, deduped = set(), []
     for days_try in (3, 7):
         batch = _gather(days_try)
-        if days_try == 7 and len(deduped) >= 10:
+        if days_try == 7 and len(deduped) >= 16:
             break
         if days_try == 7:
             win = 7
@@ -1144,12 +1144,12 @@ def collect_and_analyze_news(ticker: str, is_kr: bool, display_name: str, finnhu
     pos_b.sort(key=lambda x: (x["p_hits"], x.get("pub_ts", 0)), reverse=True)
     neg_b.sort(key=lambda x: (x["n_hits"], x.get("pub_ts", 0)), reverse=True)
     neu_b.sort(key=lambda x: x.get("pub_ts", 0), reverse=True)
-    while len(pos_b) < 5 and neu_b:
+    while len(pos_b) < 10 and neu_b:
         pos_b.append({**neu_b.pop(0), "fallback_tag": "최신 동향"})
-    while len(neg_b) < 5 and neu_b:
+    while len(neg_b) < 10 and neu_b:
         neg_b.append({**neu_b.pop(0), "fallback_tag": "체크 변수"})
 
-    pos_f, neg_f = pos_b[:6], neg_b[:6]
+    pos_f, neg_f = pos_b[:10], neg_b[:10]
     for b in (pos_f, neg_f):
         for it in b:
             it["ko_title"] = translate_en_to_ko(it["title"]) if (it.get("is_foreign") and not re.search(r"[가-힣]", it["title"])) else it["title"]
