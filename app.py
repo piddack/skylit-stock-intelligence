@@ -25,6 +25,14 @@ st.set_page_config(
     initial_sidebar_state="collapsed",
 )
 
+TOUCH_CHART_CONFIG = {
+    "scrollZoom": True,
+    "displayModeBar": True,
+    "displaylogo": False,
+    "responsive": True,
+    "modeBarButtonsToRemove": ["lasso2d", "select2d"],
+}
+
 st.markdown(
     """
 <style>
@@ -91,10 +99,27 @@ button[data-baseweb="tab"][aria-selected="true"] { background-color: #4f46e5 !im
 .stat-tile-val-sm { font-size: 1.02rem; font-weight: 800; color: #0f172a; font-family: 'JetBrains Mono', monospace; margin-top: 4px; }
 .stat-tile-sub { font-size: 0.78rem; color: #475569; margin-top: 4px; }
 .stat-tile-guide { font-size: 0.8rem; color: #334155; background: #ffffff; border-top: 1px dashed #cbd5e1; padding-top: 8px; margin-top: 10px; line-height: 1.5; }
-.tech-target-card { background: #ffffff; border: 1px solid #e2e8f0; border-radius: 12px; padding: 11px 12px; height: 100%; }
-.tech-target-lbl { font-size: 0.73rem; font-weight: 700; color: #64748b; }
+
+.tech-target-card { border-radius: 12px; padding: 11px 12px; height: 100%; border: 1px solid #e2e8f0; background: #ffffff; }
+.tech-card-buy { background: #f0fdf4; border: 1px solid #86efac; border-top: 4px solid #15803d; }
+.tech-card-buy .tech-target-lbl { color: #166534; }
+.tech-card-buy .tech-target-val { color: #15803d; }
+.tech-card-buy .tech-target-sub { color: #14532d; }
+
+.tech-card-sell { background: #eff6ff; border: 1px solid #93c5fd; border-top: 4px solid #1d4ed8; }
+.tech-card-sell .tech-target-lbl { color: #1e40af; }
+.tech-card-sell .tech-target-val { color: #1d4ed8; }
+.tech-card-sell .tech-target-sub { color: #1e3a8a; }
+
+.tech-card-stop { background: #fef2f2; border: 1px solid #fca5a5; border-top: 4px solid #b91c1c; }
+.tech-card-stop .tech-target-lbl { color: #991b1b; }
+.tech-card-stop .tech-target-val { color: #b91c1c; }
+.tech-card-stop .tech-target-sub { color: #7f1d1d; }
+
+.tech-target-lbl { font-size: 0.73rem; font-weight: 800; color: #64748b; }
 .tech-target-val { font-size: 1.02rem; font-weight: 800; color: #0f172a; font-family: 'JetBrains Mono', monospace; margin-top: 4px; }
-.tech-target-sub { font-size: 0.72rem; color: #475569; margin-top: 3px; }
+.tech-target-sub { font-size: 0.72rem; color: #475569; margin-top: 3px; font-weight: 600; }
+
 .news-item { background: #ffffff; border: 1px solid rgba(15, 23, 42, 0.08); border-radius: 10px; padding: 10px 12px; margin-bottom: 9px; line-height: 1.48; }
 .news-item-title { font-size: 0.89rem; font-weight: 700; color: #0f172a; }
 .news-item-orig { font-size: 0.76rem; color: #64748b; margin-top: 3px; }
@@ -1391,7 +1416,7 @@ def build_vix_chart(vix_series: pd.Series) -> go.Figure:
                 x=vix_series.index,
                 y=vix_series,
                 name="CBOE VIX",
-                line=dict(color="#dc2626", width=2.3),
+                line=dict(color="#dc2626", width=2.4),
                 fill="tozeroy",
                 fillcolor="rgba(220, 38, 38, 0.08)",
             )
@@ -1401,7 +1426,7 @@ def build_vix_chart(vix_series: pd.Series) -> go.Figure:
                 x=vix_series.index,
                 y=vix_series.rolling(20, min_periods=1).mean(),
                 name="VIX 20일선",
-                line=dict(color="#4f46e5", width=1.4, dash="dash"),
+                line=dict(color="#4f46e5", width=1.5, dash="dash"),
             )
         )
         fig.add_hline(y=20, line_dash="dot", line_color="#d97706", annotation_text="경계(20)", annotation_position="top left")
@@ -1410,11 +1435,12 @@ def build_vix_chart(vix_series: pd.Series) -> go.Figure:
         template="plotly_white",
         paper_bgcolor="#ffffff",
         plot_bgcolor="#f8fafc",
-        margin=dict(l=12, r=12, t=24, b=12),
-        height=300,
+        margin=dict(l=12, r=12, t=28, b=12),
+        height=320,
+        dragmode="pan",
         legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="left", x=0),
-        xaxis=dict(showgrid=False),
-        yaxis=dict(showgrid=True, gridcolor="#e2e8f0"),
+        xaxis=dict(showgrid=False, fixedrange=False),
+        yaxis=dict(showgrid=True, gridcolor="#e2e8f0", fixedrange=False),
         hovermode="x unified",
     )
     return fig
@@ -1577,59 +1603,6 @@ def extract_foreign_ib_from_kis_and_naver(kis_opinions: list | None, naver_fund:
                     "_opinion": opn,
                 })
     return out
-
-
-def parse_global_ib_consensus_from_reports(reports: list[dict], curr_price: float) -> dict:
-    targets = []
-    op_scores = []
-    for r in reports or []:
-        preset_tp = _safe_float(r.get("_target"))
-        txt = f"{r.get('해외 IB 컨센서스', r.get('내용 요약', ''))} {r.get('원문', '')}"
-
-        tp = preset_tp if preset_tp else _extract_target_price_from_text(txt)
-        if tp is None:
-            m_arrow = re.search(
-                r"(?:목표가|목표주가|목표치|TP|target)\s*[^0-9]{0,14}[0-9,.]+\s*(?:원|만원)?\s*(?:→|->|~|-)\s*([0-9]+(?:\.[0-9]+)?)\s*(만\s*원|원)?",
-                txt,
-                flags=re.IGNORECASE,
-            )
-            if m_arrow:
-                v = _safe_float(m_arrow.group(1))
-                if v:
-                    tp = v * 10000.0 if (m_arrow.group(2) and "만" in m_arrow.group(2)) else v
-        if tp is None:
-            m_man2 = re.search(r"(?:목표가|목표주가|목표치|TP)\s*[:\-]?\s*([0-9]+(?:\.[0-9]+)?)\s*만", txt, flags=re.IGNORECASE)
-            if m_man2:
-                v = _safe_float(m_man2.group(1))
-                if v:
-                    tp = v * 10000.0
-
-        if tp and curr_price > 0 and (curr_price * 0.35 <= tp <= curr_price * 3.5):
-            targets.append(float(tp))
-
-        op_txt = f"{r.get('_opinion', '')} {txt}".lower()
-        if any(k in op_txt for k in ["비중확대", "매수", "상향", "overweight", "buy", "outperform", "upgrade", "top pick"]):
-            op_scores.append(4.2)
-        elif any(k in op_txt for k in ["비중축소", "매도", "하향", "underweight", "sell", "underperform", "downgrade", "reduce"]):
-            op_scores.append(2.0)
-        elif any(k in op_txt for k in ["중립", "보유", "neutral", "hold", "equal-weight", "market perform"]):
-            op_scores.append(3.0)
-
-    mean_tp = float(np.mean(targets)) if targets else None
-    high_tp = float(np.max(targets)) if targets else None
-    low_tp = float(np.min(targets)) if targets else None
-    rec_lbl = None
-    if op_scores:
-        avg_s = float(np.mean(op_scores))
-        rec_lbl = "BUY (매수 우위)" if avg_s >= 3.5 else ("NEUTRAL (중립)" if avg_s >= 2.6 else "UNDERWEIGHT (보수적)")
-
-    return {
-        "target_mean": mean_tp,
-        "target_high": high_tp,
-        "target_low": low_tp,
-        "rec_label": rec_lbl,
-        "count": max(len(targets), len(op_scores)),
-    }
 
 
 @st.cache_data(ttl=900)
@@ -2475,6 +2448,84 @@ def build_kr_consensus_bundle(naver_fund: dict, kis_opinions: list | None) -> di
     }
 
 
+def build_kr_consensus_chart(kr_consensus: dict, curr_price: float) -> go.Figure:
+    counts = kr_consensus.get("counts") or {}
+    reports = kr_consensus.get("reports") or []
+
+    opinion_keys = ["강력매수", "매수", "중립/보유", "비중축소/매도"]
+    opinion_colors = ["#15803d", "#22c55e", "#f59e0b", "#ef4444"]
+    opinion_vals = [int(counts.get(k) or 0) for k in opinion_keys]
+
+    fig = go.Figure()
+    fig.add_trace(
+        go.Bar(
+            x=opinion_keys,
+            y=opinion_vals,
+            marker_color=opinion_colors,
+            text=[f"{v}건" for v in opinion_vals],
+            textposition="auto",
+            name="투자의견 건수",
+        )
+    )
+    fig.update_layout(
+        template="plotly_white",
+        paper_bgcolor="#ffffff",
+        plot_bgcolor="#f8fafc",
+        margin=dict(l=12, r=12, t=28, b=12),
+        height=270,
+        dragmode="pan",
+        xaxis=dict(showgrid=False, fixedrange=False),
+        yaxis=dict(showgrid=True, gridcolor="#e2e8f0", fixedrange=False),
+        hovermode="closest",
+    )
+    return fig
+
+
+def build_kr_target_price_chart(kr_consensus: dict, curr_price: float) -> go.Figure:
+    reports = kr_consensus.get("reports") or []
+    rows = []
+    for r in reports:
+        tgt = _safe_float(r.get("목표주가"))
+        firm = str(r.get("증권사") or "증권사").strip()
+        if tgt is not None:
+            rows.append((firm, float(tgt)))
+
+    fig = go.Figure()
+    if rows:
+        firms = [x[0] for x in rows[:10]]
+        vals = [x[1] for x in rows[:10]]
+        fig.add_trace(
+            go.Bar(
+                x=firms,
+                y=vals,
+                marker_color="#4f46e5",
+                text=[f"{int(round(v)):,}" for v in vals],
+                textposition="auto",
+                name="목표주가(원)",
+            )
+        )
+        if curr_price > 0:
+            fig.add_hline(
+                y=curr_price,
+                line_dash="dash",
+                line_color="#dc2626",
+                annotation_text=f"현재가 {int(round(curr_price)):,}원",
+                annotation_position="top right",
+            )
+    fig.update_layout(
+        template="plotly_white",
+        paper_bgcolor="#ffffff",
+        plot_bgcolor="#f8fafc",
+        margin=dict(l=12, r=12, t=28, b=12),
+        height=270,
+        dragmode="pan",
+        xaxis=dict(showgrid=False, fixedrange=False),
+        yaxis=dict(showgrid=True, gridcolor="#e2e8f0", fixedrange=False),
+        hovermode="closest",
+    )
+    return fig
+
+
 def build_price_chart(data: dict, chart_height: int = 330, show_trade_lines: bool = True) -> go.Figure:
     hist, tech = data["hist"], data["tech"]
     fmt = ",.0f" if data["currency"] == "KRW" else ",.2f"
@@ -2529,8 +2580,8 @@ def build_price_chart(data: dict, chart_height: int = 330, show_trade_lines: boo
         fig.add_hline(
             y=tech["sell_1"],
             line_dash="dot",
-            line_color="#2563eb",
-            line_width=1.2,
+            line_color="#1d4ed8",
+            line_width=1.3,
             annotation_text=f"1차 익절 {tech['sell_1']:{fmt}}",
             annotation_position="top right",
             annotation_font=dict(size=10, color="#1d4ed8"),
@@ -2538,8 +2589,8 @@ def build_price_chart(data: dict, chart_height: int = 330, show_trade_lines: boo
         fig.add_hline(
             y=tech["buy_1"],
             line_dash="dot",
-            line_color="#16a34a",
-            line_width=1.2,
+            line_color="#15803d",
+            line_width=1.3,
             annotation_text=f"1차 매수 {tech['buy_1']:{fmt}}",
             annotation_position="bottom right",
             annotation_font=dict(size=10, color="#15803d"),
@@ -2547,9 +2598,9 @@ def build_price_chart(data: dict, chart_height: int = 330, show_trade_lines: boo
         fig.add_hline(
             y=tech["stop_ref"],
             line_dash="dot",
-            line_color="#dc2626",
-            line_width=1.2,
-            annotation_text=f"지지·손절 {tech['stop_ref']:{fmt}}",
+            line_color="#b91c1c",
+            line_width=1.3,
+            annotation_text=f"손절·관망 {tech['stop_ref']:{fmt}}",
             annotation_position="bottom left",
             annotation_font=dict(size=10, color="#b91c1c"),
         )
@@ -2559,9 +2610,10 @@ def build_price_chart(data: dict, chart_height: int = 330, show_trade_lines: boo
         plot_bgcolor="#f8fafc",
         margin=dict(l=12, r=12, t=28, b=12),
         height=chart_height,
+        dragmode="pan",
         legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="left", x=0),
-        xaxis=dict(showgrid=False),
-        yaxis=dict(showgrid=True, gridcolor="#e2e8f0"),
+        xaxis=dict(showgrid=False, fixedrange=False),
+        yaxis=dict(showgrid=True, gridcolor="#e2e8f0", fixedrange=False),
         hovermode="x unified",
     )
     return fig
@@ -2584,8 +2636,11 @@ def build_ib_recs_chart(fh_recs: list[dict]) -> go.Figure:
         template="plotly_white",
         paper_bgcolor="#ffffff",
         plot_bgcolor="#f8fafc",
-        margin=dict(l=12, r=12, t=24, b=12),
+        margin=dict(l=12, r=12, t=28, b=12),
         height=270,
+        dragmode="pan",
+        xaxis=dict(showgrid=False, fixedrange=False),
+        yaxis=dict(showgrid=True, gridcolor="#e2e8f0", fixedrange=False),
         legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="left", x=0),
     )
     return fig
@@ -2830,7 +2885,12 @@ st.markdown(
     f'</div></div>',
     unsafe_allow_html=True,
 )
-st.plotly_chart(build_price_chart(market_data, chart_height=340, show_trade_lines=True), width="stretch", key="top_daily_chart")
+st.plotly_chart(
+    build_price_chart(market_data, chart_height=350, show_trade_lines=True),
+    width="stretch",
+    config=TOUCH_CHART_CONFIG,
+    key="top_daily_chart",
+)
 
 tab1, tab2, tab3, tab4, tab5, tab6 = st.tabs([
     "1. VIX · 채권 & 글로벌 수급",
@@ -2923,7 +2983,12 @@ with tab1:
     with g_left:
         st.markdown(build_cnn_fear_greed_html(cnn_fg), unsafe_allow_html=True)
     with g_right:
-        st.plotly_chart(build_vix_chart(vix_series), width="stretch", key="tab1_vix_chart")
+        st.plotly_chart(
+            build_vix_chart(vix_series),
+            width="stretch",
+            config=TOUCH_CHART_CONFIG,
+            key="tab1_vix_chart",
+        )
     st.write("")
     if not df_global.empty:
         st.dataframe(df_global, width="stretch", hide_index=True)
@@ -3034,6 +3099,25 @@ with tab3:
                 unsafe_allow_html=True,
             )
         st.write("")
+        ch_op, ch_tp = st.columns(2)
+        with ch_op:
+            st.markdown("**국내 증권사 투자의견 분포**")
+            st.plotly_chart(
+                build_kr_consensus_chart(kr_consensus, market_data["price"]),
+                width="stretch",
+                config=TOUCH_CHART_CONFIG,
+                key="tab3_kr_opinion_bar",
+            )
+        with ch_tp:
+            st.markdown("**국내 증권사별 목표주가 비교**")
+            st.plotly_chart(
+                build_kr_target_price_chart(kr_consensus, market_data["price"]),
+                width="stretch",
+                config=TOUCH_CHART_CONFIG,
+                key="tab3_kr_target_bar",
+            )
+
+        st.write("")
         if kr_consensus.get("reports"):
             df_rep = pd.DataFrame(kr_consensus["reports"])
             if "목표주가" in df_rep.columns:
@@ -3053,7 +3137,12 @@ with tab3:
             unsafe_allow_html=True,
         )
         if fh_recs:
-            st.plotly_chart(build_ib_recs_chart(fh_recs), width="stretch", key="tab3_ib_bar")
+            st.plotly_chart(
+                build_ib_recs_chart(fh_recs),
+                width="stretch",
+                config=TOUCH_CHART_CONFIG,
+                key="tab3_ib_bar",
+            )
         if global_ib_list:
             st.markdown("**최근 해외 IB · 증권사 목표가 · 투자의견 변경 동향**")
             df_gib = pd.DataFrame(global_ib_list)
@@ -3178,17 +3267,17 @@ with tab6:
     )
     t_cols = st.columns(6)
     level_items = [
-        ("1차 매수 (30%)", f"{tech['buy_1']:{fmt}}{unit}", "단기 지지/하단"),
-        ("2차 매수 (35%)", f"{tech['buy_2']:{fmt}}{unit}", "20일선/밴드 하단"),
-        ("3차 매수 (35%)", f"{tech['buy_3']:{fmt}}{unit}", "60일선/심층 지지"),
-        ("1차 매도·익절", f"{tech['sell_1']:{fmt}}{unit}", "중심선/단기 저항"),
-        ("2차 매도·익절", f"{tech['sell_2']:{fmt}}{unit}", "볼린저 상단 접근"),
-        ("손절·관망 기준", f"{tech['stop_ref']:{fmt}}{unit}", "지지 이탈 시 점검"),
+        ("1차 매수 (30%)", f"{tech['buy_1']:{fmt}}{unit}", "단기 지지/하단", "tech-card-buy"),
+        ("2차 매수 (35%)", f"{tech['buy_2']:{fmt}}{unit}", "20일선/밴드 하단", "tech-card-buy"),
+        ("3차 매수 (35%)", f"{tech['buy_3']:{fmt}}{unit}", "60일선/심층 지지", "tech-card-buy"),
+        ("1차 매도·익절", f"{tech['sell_1']:{fmt}}{unit}", "중심선/단기 저항", "tech-card-sell"),
+        ("2차 매도·익절", f"{tech['sell_2']:{fmt}}{unit}", "볼린저 상단 접근", "tech-card-sell"),
+        ("손절·관망 기준", f"{tech['stop_ref']:{fmt}}{unit}", "지지 이탈 시 점검", "tech-card-stop"),
     ]
-    for col_box, (lbl, val_txt, sub_txt) in zip(t_cols, level_items):
+    for col_box, (lbl, val_txt, sub_txt, card_cls) in zip(t_cols, level_items):
         with col_box:
             st.markdown(
-                f"<div class='tech-target-card'>"
+                f"<div class='tech-target-card {card_cls}'>"
                 f"<div class='tech-target-lbl'>{lbl}</div>"
                 f"<div class='tech-target-val'>{val_txt}</div>"
                 f"<div class='tech-target-sub'>{sub_txt}</div>"
