@@ -1009,6 +1009,8 @@ def fetch_naver_kr_fundamentals(code: str) -> dict:
             over = jb.get("overMarketPriceInfo") or {}
             if over:
                 out["over_price"] = _safe_float(over.get("overPrice"))
+                out["over_chg"] = _safe_signed_float(over.get("overCompareToPreviousClosePrice"))
+                out["over_pct"] = _safe_signed_float(over.get("overFluctuationsRatio"))
     except Exception:
         pass
 
@@ -2450,8 +2452,6 @@ def build_kr_consensus_bundle(naver_fund: dict, kis_opinions: list | None) -> di
 
 def build_kr_consensus_chart(kr_consensus: dict, curr_price: float) -> go.Figure:
     counts = kr_consensus.get("counts") or {}
-    reports = kr_consensus.get("reports") or []
-
     opinion_keys = ["강력매수", "매수", "중립/보유", "비중축소/매도"]
     opinion_colors = ["#15803d", "#22c55e", "#f59e0b", "#ef4444"]
     opinion_vals = [int(counts.get(k) or 0) for k in opinion_keys]
@@ -2729,20 +2729,79 @@ with st.spinner("실시간 시세·수급·국내외 증권사 및 해외 IB 컨
 
 kis_curr = _safe_float(kis_price.get("stck_prpr")) if kis_price else None
 kis_prev_chg = _safe_signed_float(kis_price.get("prdy_vrss")) if kis_price else None
+kis_prev_rate = _safe_signed_float(kis_price.get("prdy_ctrt")) if kis_price else None
 
-if market_data["is_kr"] and kis_curr is not None and (kst_now_dt.hour >= 9):
-    market_data["price"] = kis_curr
-    if kis_prev_chg is not None:
-        market_data["chg"] = kis_prev_chg
-        base_prev = kis_curr - kis_prev_chg
-        market_data["chg_pct"] = (kis_prev_chg / base_prev * 100.0) if base_prev > 0 else 0.0
-    elif len(market_data["hist"]["Close"]) >= 2:
-        prev_c = float(market_data["hist"]["Close"].iloc[-2])
-        market_data["chg"] = kis_curr - prev_c
-        market_data["chg_pct"] = ((kis_curr - prev_c) / prev_c * 100.0) if prev_c > 0 else 0.0
+naver_fund = market_data.get("_naver_fund") or {}
+kr_closed = is_kr_market_closed(kst_now_dt, naver_fund) if market_data["is_kr"] else False
+price_session_badge = ""
+
+if market_data["is_kr"]:
+    hist_close = market_data["hist"]["Close"].astype(float)
+    last_chart_close = float(hist_close.iloc[-1]) if len(hist_close) >= 1 else None
+    prev_chart_close = float(hist_close.iloc[-2]) if len(hist_close) >= 2 else last_chart_close
+
+    if not kr_closed:
+        if kis_curr is not None:
+            market_data["price"] = kis_curr
+            if kis_prev_chg is not None:
+                market_data["chg"] = kis_prev_chg
+                if kis_prev_rate is not None:
+                    market_data["chg_pct"] = kis_prev_rate
+                else:
+                    base_prev = kis_curr - kis_prev_chg
+                    market_data["chg_pct"] = (kis_prev_chg / base_prev * 100.0) if base_prev > 0 else 0.0
+            elif prev_chart_close and prev_chart_close > 0:
+                market_data["chg"] = kis_curr - prev_chart_close
+                market_data["chg_pct"] = (market_data["chg"] / prev_chart_close) * 100.0
+        elif naver_fund.get("price") is not None:
+            market_data["price"] = float(naver_fund["price"])
+            if naver_fund.get("chg") is not None:
+                market_data["chg"] = float(naver_fund["chg"])
+            if naver_fund.get("chg_pct") is not None:
+                market_data["chg_pct"] = float(naver_fund["chg_pct"])
+        price_session_badge = '<span class="live-dot-badge" style="margin-left:6px;">장중 실시간</span>'
+    else:
+        if kis_curr is not None:
+            market_data["price"] = kis_curr
+            if kis_prev_chg is not None:
+                market_data["chg"] = kis_prev_chg
+                if kis_prev_rate is not None:
+                    market_data["chg_pct"] = kis_prev_rate
+                else:
+                    base_prev = kis_curr - kis_prev_chg
+                    market_data["chg_pct"] = (kis_prev_chg / base_prev * 100.0) if base_prev > 0 else 0.0
+            elif prev_chart_close and prev_chart_close > 0:
+                market_data["chg"] = kis_curr - prev_chart_close
+                market_data["chg_pct"] = (market_data["chg"] / prev_chart_close) * 100.0
+        elif last_chart_close is not None:
+            market_data["price"] = last_chart_close
+            if prev_chart_close and prev_chart_close > 0:
+                market_data["chg"] = last_chart_close - prev_chart_close
+                market_data["chg_pct"] = (market_data["chg"] / prev_chart_close) * 100.0
+        elif naver_fund.get("price") is not None:
+            market_data["price"] = float(naver_fund["price"])
+            if naver_fund.get("chg") is not None:
+                market_data["chg"] = float(naver_fund["chg"])
+            if naver_fund.get("chg_pct") is not None:
+                market_data["chg_pct"] = float(naver_fund["chg_pct"])
+
+        last_dt_lbl = ""
+        if not market_data["hist"].empty:
+            last_dt_lbl = f" ({market_data['hist'].index[-1].strftime('%m/%d')})"
+        price_session_badge = f'<span class="closed-badge" style="margin-left:6px;">장마감 종가{last_dt_lbl}</span>'
+
+    if not market_data["hist"].empty:
+        market_data["hist"].iloc[-1, market_data["hist"].columns.get_loc("Close")] = market_data["price"]
+        cl_sync = market_data["hist"]["Close"].astype(float)
+        market_data["ma20_series"] = cl_sync.rolling(20, min_periods=1).mean()
+        market_data["ma60_series"] = cl_sync.rolling(60, min_periods=1).mean()
+        market_data["ma20"] = float(market_data["ma20_series"].iloc[-1])
+        market_data["ma60"] = float(market_data["ma60_series"].iloc[-1])
+        market_data["tech"] = build_technical_signals(
+            cl_sync, market_data["ma20"], market_data["ma60"], market_data["low_52w"]
+        )
 
 kis_fund = extract_kis_fundamentals(kis_price)
-naver_fund = market_data.get("_naver_fund") or {}
 
 per_val, per_src = _pick_metric_with_source(
     market_data["is_kr"], kis_fund["per"], naver_fund.get("per"), market_data.get("per")
@@ -2821,7 +2880,7 @@ hero_left_html = (
     f'<div class="hero-card"><div>'
     f'<span class="tag-chip">{mkt_tag} · {market_data["currency"]}</span>'
     f'<span class="tag-chip tag-gray">{market_data["sector"]}</span>'
-    f'<span class="tag-chip tag-gray">{horizon}</span></div>'
+    f'<span class="tag-chip tag-gray">{horizon}</span>{price_session_badge}</div>'
     f'<div class="stock-name">{market_data["name"]}<span class="stock-ticker">{market_data["ticker"]}</span></div>'
     f'<div class="price-row"><div class="price-main-group">'
     f'<span class="price-big">{market_data["price"]:{fmt}}{unit}</span>'
