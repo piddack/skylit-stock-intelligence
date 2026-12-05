@@ -216,6 +216,7 @@ button[data-baseweb="tab"][aria-selected="true"] { background-color: #4f46e5 !im
 .rec-score-pill { background: #eef2ff; color: #4338ca; font-family: 'JetBrains Mono', monospace; font-size: 0.75rem; font-weight: 800; padding: 2px 9px; border-radius: 999px; }
 .rec-metrics { font-size: 0.76rem; color: #475569; font-family: 'JetBrains Mono', monospace; margin: 6px 0; }
 .rec-reason { font-size: 0.84rem; color: #1e293b; line-height: 1.48; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; padding: 8px 11px; }
+.etf-rank-card { background: #ffffff; border: 1px solid #e2e8f0; border-left: 4px solid #4f46e5; border-radius: 12px; padding: 11px 14px; margin-bottom: 8px; }
 </style>
 """,
     unsafe_allow_html=True,
@@ -271,7 +272,6 @@ STOCK_NAME_MAP = {
     "voo": "VOO", "soxl": "SOXL", "tqqq": "TQQQ", "tsll": "TSLL", "nvdl": "NVDL",
 }
 
-# 한국 6대 전략 주도 섹터(반도체·우주·방산·조선·자동차·로봇) 반영 유니버스
 SCREENER_UNIVERSE_KR = [
     ("005930.KS", "삼성전자", "반도체"),
     ("000660.KS", "SK하이닉스", "반도체"),
@@ -327,42 +327,59 @@ SCREENER_UNIVERSE_US = [
     ("SCHD", "SCHD 배당성장 ETF", "미국 배당성장 ETF"),
 ]
 
+ETF_RANKED_RECOMMENDATIONS = [
+    {
+        "rank": 1,
+        "theme": "AI 반도체 · HBM",
+        "kr_etf": "ACE 글로벌반도체TOP4 Plus · TIGER 반도체TOP10",
+        "us_etf": "SOXX · SMH",
+        "trend": "우상향 구조 · 실적 상향 지속",
+        "reason": "AI 데이터센터 확장과 HBM·첨단공정 수요가 이어지는 핵심 성장 축으로, 실적 가시성과 글로벌 주도력이 가장 높습니다.",
+    },
+    {
+        "rank": 2,
+        "theme": "방산 · 우주항공",
+        "kr_etf": "PLUS K방산 · TIGER 우주방산",
+        "us_etf": "ITA · ARKX",
+        "trend": "구조적 성장 · 다년간 수주 가시성",
+        "reason": "글로벌 국방비 증액과 다년간 수주 잔고, 상업 위성·우주 인프라 확대가 맞물리며 중장기 구조적 성장이 기대됩니다.",
+    },
+    {
+        "rank": 3,
+        "theme": "조선 · 전력망",
+        "kr_etf": "SOL 조선TOP3플러스 · KODEX AI전력핵심설비",
+        "us_etf": "GRID · PAVE",
+        "trend": "장기 수주 호황 · 인프라 병목 수혜",
+        "reason": "고부가 선박 수주 기반과 AI·노후 전력망 교체 투자가 동시에 작동해 실물 인프라 병목 수혜를 받기 좋습니다.",
+    },
+    {
+        "rank": 4,
+        "theme": "로보틱스 · 피지컬 AI",
+        "kr_etf": "KODEX 로봇액티브 · TIGER 글로벌AI&로보틱스INDXX",
+        "us_etf": "BOTZ · ROBO",
+        "trend": "변동성 동반 성장 · 상용화 진입",
+        "reason": "산업 자동화와 휴머노이드·피지컬 AI 상용화라는 장기 성장성이 크지만, 변동성이 높아 분할 접근이 적합합니다.",
+    },
+    {
+        "rank": 5,
+        "theme": "자동차 · 밸류업",
+        "kr_etf": "TIGER 현대차그룹+펀더멘털 · KODEX 코리아밸류업",
+        "us_etf": "CARZ",
+        "trend": "완만한 상승 · 주주환원 뒷받침",
+        "reason": "주주환원 기조와 SDV·로보틱스 신사업 옵션이 결합되어 있으며, 폭발력보다는 완만한 추세와 하방 방어 쪽에 무게가 실립니다.",
+    },
+]
+
 THEMATIC_ETF_GUIDE = [
     {
-        "테마": "AI 반도체 · HBM",
-        "국내 상장 ETF": "ACE 글로벌반도체TOP4 Plus · TIGER 반도체TOP10",
-        "미국 상장 ETF": "SOXX · SMH",
-        "중장기 추세": "우상향 구조 · 실적 상향 지속",
-        "성장성 및 선정 이유": "AI 데이터센터 증설과 HBM 세대 전환에 따른 핵심 이익 성장 수혜",
-    },
-    {
-        "테마": "방산 · 우주항공",
-        "국내 상장 ETF": "PLUS K방산 · TIGER 우주방산",
-        "미국 상장 ETF": "ITA · ARKX",
-        "중장기 추세": "구조적 성장 · 다년간 수주 가시성",
-        "성장성 및 선정 이유": "글로벌 국방비 확대, 수출 모멘텀, 상업 우주·위성 통신 확장",
-    },
-    {
-        "테마": "조선 · 전력망",
-        "국내 상장 ETF": "SOL 조선TOP3플러스 · KODEX AI전력핵심설비",
-        "미국 상장 ETF": "GRID · PAVE",
-        "중장기 추세": "장기 수주 호황 · 인프라 병목 수혜",
-        "성장성 및 선정 이유": "고부가 선박 선가 유지와 AI·전력망 교체 사이클의 중장기 성장성",
-    },
-    {
-        "테마": "로보틱스 · 피지컬 AI",
-        "국내 상장 ETF": "KODEX 로봇액티브 · TIGER 글로벌AI&로보틱스INDXX",
-        "미국 상장 ETF": "BOTZ · ROBO",
-        "중장기 추세": "변동성 동반 성장 · 상용화 진입",
-        "성장성 및 선정 이유": "산업 자동화·휴머노이드 로봇 및 온디바이스 AI 확산에 따른 장기 성장",
-    },
-    {
-        "테마": "자동차 · 밸류업",
-        "국내 상장 ETF": "TIGER 현대차그룹+펀더멘털 · KODEX 코리아밸류업",
-        "미국 상장 ETF": "CARZ",
-        "중장기 추세": "완만한 상승 · 주주환원 뒷받침",
-        "성장성 및 선정 이유": "주주환원 정책 기조와 SDV·로보틱스 신사업 옵션 결합",
-    },
+        "추천 순위": f"{item['rank']}위",
+        "테마": item["theme"],
+        "국내 상장 ETF": item["kr_etf"],
+        "미국 상장 ETF": item["us_etf"],
+        "중장기 추세": item["trend"],
+        "추천 이유": item["reason"],
+    }
+    for item in ETF_RANKED_RECOMMENDATIONS
 ]
 
 FOREIGN_IB_KEYWORDS = (
@@ -1771,7 +1788,6 @@ def compute_quant_scores(
     if _is_valid_num(per_val) and float(per_val) > 0:
         pv = float(per_val)
         earnings_yield = 100.0 / pv
-        # 미국 성장주·빅테크는 PER 역수 페널티를 완만하게 적용해 추세·성장 우위 종목 왜곡 축소
         ey_scale = 9.0 if not is_kr else 14.0
         micro_sc += math.tanh((earnings_yield - (4.2 if not is_kr else 6.5)) / 5.5) * ey_scale
         micro_parts.append(f"PER {pv:.1f}x(E/P {earnings_yield:.1f}%)")
@@ -1796,7 +1812,6 @@ def compute_quant_scores(
             "장기": (0.15, 0.30, 0.20, 0.35),
         }
     else:
-        # 미국 빅테크·반도체: 추세·모멘텀(Macro/Trend 35%) + 컨센서스(25%) + 미시(20%) + 수급(20%)
         w_map = {
             "중기": (0.20, 0.25, 0.35, 0.20),
             "장기": (0.15, 0.25, 0.35, 0.25),
@@ -2122,7 +2137,6 @@ def run_quant_screener(market_group: str = "KR") -> list[dict]:
         if _is_valid_num(eg):
             qual_sc += math.tanh(float(eg) / 18.0) * 14.0
 
-        # 미국 빅테크·AI 반도체의 추세 모멘텀(60일·120일·52주 고점 근접도) 반영
         trend_mom_sc = (
             55.0
             + math.tanh(g60 / 10.0) * 14.0
@@ -2169,7 +2183,6 @@ def run_quant_screener(market_group: str = "KR") -> list[dict]:
                 + sec_boost
             )
         else:
-            # 미국 대형주·빅테크·반도체: 추세·모멘텀(35%) + 퀄리티·성장(30%) + 컨센서스(20%) + 밸류(15%)
             mid_raw = (
                 56.0
                 + math.tanh(g60 / 8.5) * 16.0
@@ -2460,7 +2473,6 @@ st.markdown(
     unsafe_allow_html=True,
 )
 
-# 위젯 인스턴스화 이전 버퍼 반영 (StreamlitWidgetAlreadyInstantiatedError 방지)
 if "_pending_selected_query" in st.session_state:
     st.session_state["selected_query"] = st.session_state.pop("_pending_selected_query")
 
@@ -3012,7 +3024,21 @@ with tab7:
         )
 
         st.write("")
-        st.markdown("##### 향후 추세 및 미래 성장성 기반 유망 ETF 추천")
+        st.markdown("##### 추천 순위별 유망 ETF (1~5위 및 핵심 이유)")
+        for item in ETF_RANKED_RECOMMENDATIONS:
+            st.markdown(
+                f'<div class="etf-rank-card">'
+                f'<div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px;">'
+                f'<div><span class="rec-rank-pill">{item["rank"]}위</span><strong style="font-size:0.96rem; color:#0f172a;">{html.escape(item["theme"])}</strong></div>'
+                f'<span style="font-size:0.75rem; font-weight:700; color:#4338ca; font-family:\'JetBrains Mono\', monospace;">{html.escape(item["trend"])}</span></div>'
+                f'<div class="rec-metrics"><b>미국 ETF:</b> {html.escape(item["us_etf"])} · <b>국내 ETF:</b> {html.escape(item["kr_etf"])}</div>'
+                f'<div class="rec-reason"><b>추천 이유:</b> {html.escape(item["reason"])}</div>'
+                f'</div>',
+                unsafe_allow_html=True,
+            )
+
+        st.write("")
+        st.markdown("##### 테마 ETF 한눈에 보기 표")
         _render_df(pd.DataFrame(THEMATIC_ETF_GUIDE), hide_index=True)
 
         st.write("")
