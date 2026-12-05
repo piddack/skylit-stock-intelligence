@@ -5,7 +5,6 @@ import json
 import math
 import os
 import re
-import tempfile
 import threading
 import time
 import xml.etree.ElementTree as ET
@@ -22,7 +21,7 @@ import streamlit as st
 import yfinance as yf
 
 st.set_page_config(
-    page_title="Skylit Stock Intelligence · Quant v3.0",
+    page_title="Skylit Stock Intelligence · Quant v3.1",
     layout="wide",
     initial_sidebar_state="collapsed",
 )
@@ -100,6 +99,10 @@ html, body, [class*="css"] { font-family: 'Inter', -apple-system, BlinkMacSystem
 .tag-chip { display: inline-block; font-size: 0.72rem; font-weight: 600; padding: 3px 8px; border-radius: 6px; background: #eef2ff; color: #4338ca; margin-right: 5px; margin-bottom: 4px; white-space: nowrap; }
 .tag-quant { background: #0f172a; color: #e0e7ff; font-family: 'JetBrains Mono', monospace; font-size: 0.7rem; font-weight: 700; white-space: nowrap; }
 .tag-gray { background: #f1f5f9; color: #475569; white-space: nowrap; }
+.chart-meta-stack { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 10px; padding: 7px 11px; font-size: 0.74rem; font-weight: 600; color: #334155; font-family: 'JetBrains Mono', monospace; line-height: 1.35; }
+@media (max-width: 640px) {
+  .chart-meta-stack { align-items: flex-start; width: 100%; font-size: 0.7rem; }
+}
 .tab-banner-title { font-size: 1.05rem; font-weight: 800; color: #0f172a; margin-top: 8px; line-height: 1.4; }
 .tab-banner-title-spaced { font-size: 1.05rem; font-weight: 800; color: #0f172a; margin-top: 16px; line-height: 1.4; }
 .stock-name { font-size: 1.75rem; font-weight: 800; color: #0f172a; margin: 8px 0 2px 0; letter-spacing: -0.03em; }
@@ -757,9 +760,12 @@ def fetch_naver_kr_fundamentals(code: str) -> dict:
     return out
 
 
-# ---------------- KIS API ----------------
+# ---------------- KIS API (영구 로컬 캐시 + 당일 중복 발급 억제) ----------------
 def _kis_token_cache_path(app_key: str) -> str:
-    return os.path.join(tempfile.gettempdir(), f"skylit_kis_token_{hashlib.sha256(app_key.encode()).hexdigest()[:12]}.json")
+    base_dir = os.path.dirname(os.path.abspath(__file__))
+    cache_dir = os.path.join(base_dir, ".cache")
+    os.makedirs(cache_dir, exist_ok=True)
+    return os.path.join(cache_dir, f"kis_token_{hashlib.sha256(app_key.encode()).hexdigest()[:12]}.json")
 
 
 def _get_kis_access_token(app_key: str, app_secret: str, force_refresh: bool = False) -> tuple[str | None, str | None]:
@@ -768,24 +774,33 @@ def _get_kis_access_token(app_key: str, app_secret: str, force_refresh: bool = F
         return None, None
     with _KIS_TOKEN_LOCK:
         now_ts = time.time()
+        today_str = now_kst().strftime("%Y-%m-%d")
         mem = st.session_state.get("_kis_token_mem") or {}
         path = _kis_token_cache_path(app_key)
-        if not force_refresh:
-            entry = mem.get(app_key)
-            if not entry and os.path.exists(path):
-                try:
-                    with open(path, "r", encoding="utf-8") as f:
-                        entry = json.load(f)
-                except Exception:
-                    entry = None
-            if isinstance(entry, dict) and entry.get("access_token") and float(entry.get("expires_at") or 0) - now_ts > 600:
+
+        entry = mem.get(app_key)
+        if not entry and os.path.exists(path):
+            try:
+                with open(path, "r", encoding="utf-8") as f:
+                    entry = json.load(f)
+            except Exception:
+                entry = None
+
+        if isinstance(entry, dict) and entry.get("access_token"):
+            exp_ts = float(entry.get("expires_at") or 0)
+            issued_day = str(entry.get("issued_date") or "")
+            if exp_ts - now_ts > 600 and (not force_refresh or issued_day == today_str):
+                mem[app_key] = entry
+                st.session_state["_kis_token_mem"] = mem
+                return str(entry["access_token"]).strip(), None
+            if issued_day == today_str and exp_ts > now_ts:
                 mem[app_key] = entry
                 st.session_state["_kis_token_mem"] = mem
                 return str(entry["access_token"]).strip(), None
 
         fail_map = st.session_state.get("_kis_token_fail_ts") or {}
-        if now_ts - float(fail_map.get(app_key) or 0) < 60.0:
-            return None, f"한투 토큰 발급 재시도 대기 중({int(60.0 - (now_ts - float(fail_map.get(app_key) or 0)))}초 남음)"
+        if now_ts - float(fail_map.get(app_key) or 0) < 120.0:
+            return None, f"한투 토큰 발급 재시도 대기 중({int(120.0 - (now_ts - float(fail_map.get(app_key) or 0)))}초 남음)"
 
         try:
             resp = requests.post(
@@ -797,7 +812,7 @@ def _get_kis_access_token(app_key: str, app_secret: str, force_refresh: bool = F
             if isinstance(tok_res, dict) and tok_res.get("access_token"):
                 tok = str(tok_res["access_token"]).strip()
                 exp_at = now_ts + float(_safe_float(tok_res.get("expires_in")) or 86400.0)
-                payload = {"access_token": tok, "expires_at": exp_at}
+                payload = {"access_token": tok, "expires_at": exp_at, "issued_date": today_str}
                 mem[app_key] = payload
                 st.session_state["_kis_token_mem"] = mem
                 try:
@@ -1429,7 +1444,7 @@ def _sync_kr_market_price(market_data: dict, kis_price: dict | None, naver_fund:
     return f'<span class="closed-badge">장마감 종가{dt_lbl}</span>'
 
 
-# ---------------- Quant v3.0: 정규화 스코어링 & 기여도 분해 엔진 ----------------
+# ---------------- Quant v3.1: 정규화 스코어링 & 기여도 분해 엔진 ----------------
 def compute_quant_scores(
     market_data: dict,
     vix_bonds: dict,
@@ -1587,7 +1602,6 @@ def compute_quant_scores(
     }
     w = w_map.get(horizon[:2], (0.25, 0.25, 0.25, 0.25))
 
-    # 팩터별 가중점수 및 중립(50점) 대비 순기여(pt) 분해
     keys_order = ("flow", "ib", "macro", "micro")
     labels_order = ("수급·변동성", "컨센서스", "거시·추세", "미시 밸류")
     weighted_pts = {k: round(sc[k] * w[i], 1) for i, k in enumerate(keys_order)}
@@ -1648,7 +1662,7 @@ def compute_quant_scores(
     elif sc["micro"] >= 72:
         pos.append("밸류에이션 정규화 점수가 높아 하방 경직성과 저점 반발 매수세가 유입되기 좋은 구간입니다.")
     else:
-        pos.append(f"Quant v3.0 종합 {total}점(최대 견인: {top_driver[0]} {top_driver[4]:+.1f}pt)으로 '{stance}' 관점의 분할 대응이 유효합니다.")
+        pos.append(f"Quant v3.1 종합 {total}점(최대 견인: {top_driver[0]} {top_driver[4]:+.1f}pt)으로 '{stance}' 관점의 분할 대응이 유효합니다.")
 
     neg = [
         f"단기 과열 신호(Z-Score {z_val:+.2f}σ, StochRSI {srsi_val:.0f})가 포착되어 단기 차익실현 매물이 출회될 수 있습니다."
@@ -1913,7 +1927,7 @@ with st.spinner("실시간 시세·수급 정규화·팩터 기여도·뉴스 �
     st.markdown(
         f'<div class="top-nav"><div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">'
         f'<span class="brand-title">Skylit Stock Intelligence</span>'
-        f'<span class="quant-nav-pill">QUANT ENGINE v3.0 · 기여도 분해 · 뉴스링크</span>'
+        f'<span class="quant-nav-pill">QUANT ENGINE v3.1 · 기여도 분해 · 뉴스링크</span>'
         f'<span class="live-pill">KIS · FINNHUB · NAVER</span></div>'
         f'<div class="meta-group">{nq_badge}{k200_badge}<div class="meta-pill">기준: {kst_now}</div></div></div>',
         unsafe_allow_html=True,
@@ -2024,7 +2038,7 @@ with h_left:
     st.markdown(
         f'<div class="hero-card"><div style="display:flex; align-items:center; flex-wrap:wrap; gap:4px;">'
         f'<span class="tag-chip" style="margin:0;">{mkt_tag} · {market_data["currency"]}</span>'
-        f'<span class="tag-chip tag-quant" style="margin:0;">QUANT v3.0</span>'
+        f'<span class="tag-chip tag-quant" style="margin:0;">QUANT v3.1</span>'
         f'<span class="tag-chip tag-gray" style="margin:0;">{market_data["sector"]}</span>'
         f'{price_session_badge}</div>'
         f'<div class="stock-name">{market_data["name"]}<span class="stock-ticker">{market_data["ticker"]}</span></div>'
@@ -2061,7 +2075,7 @@ with h_right:
             f'<div class="score-ring" style="background: conic-gradient(#4f46e5 {deg}deg, #e2e8f0 0deg);"><div class="score-ring-inner">'
             f'<div style="font-size:1.55rem; font-weight:800; color:#0f172a; line-height:1;">{total_score}</div><div style="font-size:0.7rem; color:#64748b; margin-top:2px;">/ 100점</div></div></div>'
             f'<div><span class="stance-pill">{stance_label}</span></div>'
-            f'<div class="quant-badge-box">Quant v3.0 · 비중 {w_str}<br>최대견인: {top_drv[0]} ({top_drv[4]:+.1f}pt)</div></div>',
+            f'<div class="quant-badge-box">Quant v3.1 · 비중 {w_str}<br>최대견인: {top_drv[0]} ({top_drv[4]:+.1f}pt)</div></div>',
             unsafe_allow_html=True,
         )
     with t_col:
@@ -2077,7 +2091,7 @@ st.write("")
 st.markdown(
     f'<div class="quant-audit-card">'
     f'<div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">'
-    f'<div><span class="quant-nav-pill">QUANT v3.0 · FACTOR CONTRIBUTION</span> '
+    f'<div><span class="quant-nav-pill">QUANT v3.1 · FACTOR CONTRIBUTION</span> '
     f'<strong style="font-size:0.98rem; margin-left:6px;">4-Factor 퀀트 산출 및 팩터별 점수 기여도 ({horizon})</strong></div>'
     f'<span style="font-size:0.76rem; color:#cbd5e1; font-family:\'JetBrains Mono\', monospace;">기준(50점) + 순기여({quant_meta["total_net_from_50"]:+.1f}pt) = <b>{total_score}점</b> · ATR(14) {quant_meta["atr_pct"]:.2f}%</span></div>'
     f'<div class="quant-audit-grid">'
@@ -2120,10 +2134,14 @@ st.markdown(
     unsafe_allow_html=True,
 )
 
+# 차트 상단 배지: 2줄 깔끔 정리
 st.markdown(
-    f'<div class="sub-card" style="padding:16px 20px; margin-bottom:10px;"><div style="display:flex; justify-content:space-between; align-items:flex-start; flex-wrap:wrap; gap:8px;">'
+    f'<div class="sub-card" style="padding:16px 20px; margin-bottom:10px;"><div style="display:flex; justify-content:space-between; align-items:flex-start; flex-wrap:wrap; gap:10px;">'
     f'<div><span class="tag-chip">DAILY CHART &amp; INDICATORS</span><div class="tab-banner-title">{market_data["name"]} ({market_data["ticker"]}) 일간 차트 · 이평선·볼린저·타점</div></div>'
-    f'<span class="tag-gray tag-chip">20일선 {market_data["ma20"]:{fmt}}{unit} · 60일선 {market_data["ma60"]:{fmt}}{unit} · Z-Score {tech["z_score"]:+.2f}σ · StochRSI {tech["stoch_rsi"]:.1f} · ATR {tech["atr_pct"]:.2f}%</span></div></div>',
+    f'<div class="chart-meta-stack">'
+    f'<span>20일선 {market_data["ma20"]:{fmt}}{unit} · 60일선 {market_data["ma60"]:{fmt}}{unit}</span>'
+    f'<span>Z-Score {tech["z_score"]:+.2f}σ · StochRSI {tech["stoch_rsi"]:.1f} · ATR {tech["atr_pct"]:.2f}%</span>'
+    f'</div></div></div>',
     unsafe_allow_html=True,
 )
 _render_plotly(build_price_chart(market_data, chart_height=350, show_trade_lines=True), config=TOUCH_CHART_CONFIG, key="top_daily_chart")
