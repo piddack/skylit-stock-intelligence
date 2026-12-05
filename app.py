@@ -148,6 +148,16 @@ html, body, [class*="css"] { font-family: 'Inter', -apple-system, BlinkMacSystem
 .quant-audit-title { font-size: 0.75rem; font-weight: 700; color: #a5b4fc; display: flex; justify-content: space-between; }
 .quant-audit-metric { font-size: 0.88rem; font-weight: 800; color: #ffffff; font-family: 'JetBrains Mono', monospace; margin: 4px 0; }
 .quant-audit-desc { font-size: 0.74rem; color: #cbd5e1; line-height: 1.42; }
+
+.mid-long-card { background: #ffffff; border: 1px solid #c7d2fe; border-left: 5px solid #4f46e5; border-radius: 16px; padding: 16px 20px; margin-bottom: 14px; box-shadow: 0 4px 16px rgba(79, 70, 229, 0.06); }
+.mid-long-header { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; margin-bottom: 10px; }
+.mid-long-badge { background: #eef2ff; color: #3730a3; border: 1px solid #c7d2fe; font-size: 0.72rem; font-weight: 800; padding: 3px 10px; border-radius: 999px; }
+.mid-long-tag { background: #0f172a; color: #f8fafc; font-size: 0.72rem; font-weight: 700; padding: 3px 10px; border-radius: 999px; font-family: 'JetBrains Mono', monospace; }
+.mid-long-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px; margin-top: 10px; }
+.mid-long-box { background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 12px; padding: 12px 14px; }
+.mid-long-box-title { font-size: 0.78rem; font-weight: 800; color: #1e293b; margin-bottom: 5px; }
+.mid-long-box-body { font-size: 0.83rem; color: #334155; line-height: 1.52; }
+
 button[data-baseweb="tab"] { font-weight: 700 !important; font-size: 0.88rem !important; padding: 10px 14px !important; border-radius: 10px !important; }
 button[data-baseweb="tab"][aria-selected="true"] { background-color: #4f46e5 !important; color: #ffffff !important; }
 .sub-card { background: #ffffff; border: 1px solid #e2e8f0; border-radius: 16px; padding: 16px 20px; box-shadow: 0 4px 14px rgba(15, 23, 42, 0.04); margin-bottom: 14px; }
@@ -1574,6 +1584,10 @@ def compute_quant_scores(
         "atr_pct": atr_pct,
         "vol_ratio": vol_ratio,
         "upside_pct": upside_pct,
+        "g60_pct": g60_pct,
+        "norm_trend_60": norm_trend_60,
+        "y10": y10,
+        "vix_val": vix_val,
     }
 
     stop_str = f"{tech['stop_ref']:,.0f}원" if market_data.get("is_kr") else f"${tech['stop_ref']:,.2f}"
@@ -1604,6 +1618,81 @@ def compute_quant_scores(
         neg.append(f"돌발 악재로 핵심 지지선({stop_str})이 무너지면 하락 추세로 전환될 수 있으니 비중 관리가 필요합니다.")
 
     return sc, total, stance, " ".join(pos), " ".join(neg), quant_meta
+
+
+def build_mid_long_term_view(
+    market_data: dict,
+    q_scores: dict,
+    total_score: int,
+    quant_meta: dict,
+    fmt: str,
+    unit: str,
+) -> dict:
+    tech = market_data["tech"]
+    price = float(market_data["price"])
+    ma60 = float(market_data["ma60"])
+    g60 = float(quant_meta.get("g60_pct") or 0.0)
+    norm_60 = float(quant_meta.get("norm_trend_60") or 0.0)
+    upside = quant_meta.get("upside_pct")
+    frgn_r = quant_meta.get("frgn_vol_ratio_pct")
+    inst_r = quant_meta.get("inst_vol_ratio_pct")
+    y10 = float(quant_meta.get("y10") or 4.2)
+    vix_v = float(quant_meta.get("vix_val") or 18.0)
+
+    long_composite = int(round(q_scores["ib"] * 0.35 + q_scores["micro"] * 0.35 + q_scores["macro"] * 0.15 + q_scores["flow"] * 0.15))
+
+    if long_composite >= 72 and g60 >= -3.0:
+        stance_badge = "중장기 비중 확대·적립 유효"
+    elif long_composite >= 58 or (q_scores["micro"] >= 70 and g60 < -5.0):
+        stance_badge = "중장기 분할 매집·눌림 활용"
+    elif g60 < -10.0 and q_scores["ib"] < 55:
+        stance_badge = "중장기 추세 회복 확인 우선"
+    else:
+        stance_badge = "중장기 균형 비중·선별 접근"
+
+    # 1. 중장기 추세 & 밸류·컨센서스
+    trend_desc = (
+        f"60일선 대비 괴리율은 <b>{g60:+.1f}%</b> (ATR 보정 <b>{norm_60:+.2f}σ</b>)이며, "
+        f"컨센서스/밸류 축 점수는 컨센서스 <b>{q_scores['ib']}점</b> · 미시 밸류 <b>{q_scores['micro']}점</b>입니다. "
+    )
+    if upside is not None:
+        trend_desc += f"평균 목표가 대비 괴리 여력은 <b>{upside:+.1f}%</b>로 "
+        trend_desc += "중장기 리레이팅·상방 여력이 열려 있는 편입니다." if upside >= 10 else ("목표가 수준에 근접해 있어 실적·이익 성장 확인이 중요합니다." if upside >= -3 else "현재가가 목표가를 상회 중이므로 추격보다 실적 상향 여부를 점검해야 합니다.")
+    else:
+        trend_desc += "밸류에이션·추세 균형을 기준으로 중장기 적립 페이스를 조절하는 구간입니다."
+
+    # 2. 수급 & 거시 환경
+    macro_desc = f"거시 점수는 <b>{q_scores['macro']}점</b>(미 10년물 <b>{y10:.2f}%</b>, VIX <b>{vix_v:.1f}</b>), 수급 점수는 <b>{q_scores['flow']}점</b>입니다. "
+    if frgn_r is not None:
+        inst_part = f", 기관 {inst_r:+.2f}%" if inst_r is not None else ""
+        macro_desc += f"최근 5일 거래량 대비 외인 순매수 비중(<b>{frgn_r:+.2f}%</b>{inst_part})이 중기 추세의 지속성을 가늠하는 핵심 지표입니다."
+    else:
+        macro_desc += "금리 변동성과 변동성 지수(VIX) 안정 여부가 중장기 멀티플(PER/PBR)에 영향을 줍니다."
+
+    # 3. 중장기(1~6개월 / 1년+) 실행 가이드
+    m60_str = f"{ma60:{fmt}}{unit}"
+    buy2_str = f"{tech['buy_2']:{fmt}}{unit}"
+    stop_str = f"{tech['stop_ref']:{fmt}}{unit}"
+    plan_desc = (
+        f"• <b>1~6개월(중기):</b> 60일선(<b>{m60_str}</b>) 지지 여부와 2차 매수가(<b>{buy2_str}</b>) 부근 분할 매수를 병행하고, "
+        f"단기 급등 시 일부 차익실현으로 현금·비중을 탄력 운용하세요.<br>"
+        f"• <b>1년 이상(장기):</b> 밸류에이션·실적 훼손이 없는 한 단기 노이즈에 일희일비하기보다 분할 적립 관점을 유지하되, "
+        f"핵심 방어선(<b>{stop_str}</b>) 이탈 시에는 리스크 관리 규칙을 우선 적용하세요."
+    )
+
+    summary_lead = (
+        f"종합 <b>{total_score}점</b> · 중장기 가중(컨센/미시/거시/수급) 기준 <b>{long_composite}점</b>입니다. "
+        f"현재 60일 추세(<b>{g60:+.1f}%</b>)와 펀더멘털·수급 지표를 함께 볼 때 <b>'{stance_badge}'</b> 관점이 적합합니다."
+    )
+
+    return {
+        "badge": stance_badge,
+        "long_score": long_composite,
+        "lead": summary_lead,
+        "trend_desc": trend_desc,
+        "macro_desc": macro_desc,
+        "plan_desc": plan_desc,
+    }
 
 
 @st.cache_data(ttl=1800)
@@ -1878,6 +1967,7 @@ q_scores, total_score, stance_label, core_thesis, key_risk, quant_meta = compute
 )
 qw = quant_meta["weights"]
 w_str = f"{int(qw[0]*100)}/{int(qw[1]*100)}/{int(qw[2]*100)}/{int(qw[3]*100)}"
+ml_view = build_mid_long_term_view(market_data, q_scores, total_score, quant_meta, fmt, unit)
 
 t_mean_active = kr_consensus.get("target_mean") if market_data["is_kr"] else market_data.get("target_mean")
 upside_str = f" (컨센서스 목표가 여력 {((t_mean_active / market_data['price'] - 1) * 100):+.1f}%)" if t_mean_active else ""
@@ -1956,6 +2046,25 @@ st.markdown(
     f'<div class="quant-audit-item"><div class="quant-audit-title"><span>④ 미시 밸류 (이익수익률·로그PBR)</span><span>{q_scores["micro"]}점</span></div>'
     f'<div class="quant-audit-metric">{quant_meta["micro_sub"]}</div>'
     f'<div class="quant-audit-desc">PER 역수(이익수익률 E/P) 및 PBR 로그 스케일 정규화로 극단치 왜곡 방지</div></div>'
+    f'</div></div>',
+    unsafe_allow_html=True,
+)
+
+# 퀀트 분석 내역 바로 아래: 분석 결과 기반 중장기 관점 의견
+st.markdown(
+    f'<div class="mid-long-card">'
+    f'<div class="mid-long-header">'
+    f'<div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">'
+    f'<span class="mid-long-badge">중장기 관점 의견 (1~6개월 · 1년+)</span>'
+    f'<strong style="font-size:0.98rem; color:#0f172a;">{market_data["name"]} 퀀트 분석 기반 중장기 전략</strong></div>'
+    f'<div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">'
+    f'<span class="mid-long-tag">중장기 지수 {ml_view["long_score"]}점</span>'
+    f'<span class="tag-chip" style="margin:0;">{ml_view["badge"]}</span></div></div>'
+    f'<div style="font-size:0.88rem; color:#1e293b; line-height:1.55;">{ml_view["lead"]}</div>'
+    f'<div class="mid-long-grid">'
+    f'<div class="mid-long-box"><div class="mid-long-box-title">중기 추세 · 목표가·밸류 여력</div><div class="mid-long-box-body">{ml_view["trend_desc"]}</div></div>'
+    f'<div class="mid-long-box"><div class="mid-long-box-title">수급 지속성 · 금리·변동성 환경</div><div class="mid-long-box-body">{ml_view["macro_desc"]}</div></div>'
+    f'<div class="mid-long-box"><div class="mid-long-box-title">중장기(1~6M / 1Y+) 대응 방향</div><div class="mid-long-box-body">{ml_view["plan_desc"]}</div></div>'
     f'</div></div>',
     unsafe_allow_html=True,
 )
