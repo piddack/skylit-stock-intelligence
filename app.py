@@ -767,7 +767,7 @@ def fetch_naver_kr_fundamentals(code: str) -> dict:
     out = {}
     hdrs = {"User-Agent": UA_MOBILE, "Referer": f"https://m.stock.naver.com/domestic/stock/{code}/total"}
 
-    with ThreadPoolExecutor(max_workers=5) as ex:
+    with ThreadPoolExecutor(max_workers=6) as ex:
         f_basic = ex.submit(lambda: _safe_json(_http_get(f"https://m.stock.naver.com/api/stock/{code}/basic", headers=hdrs, timeout=3.0)))
         f_integ = ex.submit(lambda: _safe_json(_http_get(f"https://m.stock.naver.com/api/stock/{code}/integration", headers=hdrs, timeout=3.0)))
         f_trend = ex.submit(lambda: _safe_json(_http_get(f"https://m.stock.naver.com/api/stock/{code}/trend?pageSize=10&page=1", headers=hdrs, timeout=3.0)))
@@ -1987,7 +1987,6 @@ def run_quant_screener(market_group: str = "KR") -> list[dict]:
                 vol = nh["Volume"].dropna()
         return cl, vol
 
-    # 메타 데이터 + 가격 시리즈 병렬 수집
     price_map: dict[str, tuple[pd.Series, pd.Series]] = {}
     meta_map: dict[str, dict] = {}
     with ThreadPoolExecutor(max_workers=8) as ex:
@@ -2040,7 +2039,6 @@ def run_quant_screener(market_group: str = "KR") -> list[dict]:
         t_mean = meta.get("target_mean")
         upside = ((t_mean / price - 1.0) * 100.0) if (t_mean and price > 0) else None
 
-        # 1) Quality & Value 정규화 점수
         qual_sc = 58.0
         if _is_valid_num(roe):
             qual_sc += math.tanh((float(roe) - 10.0) / 10.0) * 18.0
@@ -2062,8 +2060,6 @@ def run_quant_screener(market_group: str = "KR") -> list[dict]:
         if upside is not None:
             ib_sc += math.tanh(upside / 22.0) * 20.0
 
-        # 2) 3개월 이상 시계별 스코어 산출 (단기 제외)
-        # [중기 3~6개월] 60일 추세 강도 + 목표가 상방 여력 + 밸류·퀄리티 균형
         mid_raw = (
             56.0
             + math.tanh(g60 / 9.0) * 14.0
@@ -2071,7 +2067,6 @@ def run_quant_screener(market_group: str = "KR") -> list[dict]:
             + (qual_sc - 58.0) * 0.35
             + (val_sc - 58.0) * 0.30
         )
-        # [장기 1년+] Quality(ROE·영업이익률) + Value(E/P·PBR·배당) + 컨센서스 상방여력 + 120일 장기추세
         long_raw = (
             qual_sc * 0.35
             + val_sc * 0.30
@@ -2349,6 +2344,10 @@ st.markdown(
     f'<div class="meta-group">{nq_badge}{k200_badge}<div class="meta-pill">기준: {kst_now}</div></div></div>',
     unsafe_allow_html=True,
 )
+
+# 위젯 인스턴스화 이전 버퍼 반영 (StreamlitWidgetAlreadyInstantiatedError 방지)
+if "_pending_selected_query" in st.session_state:
+    st.session_state["selected_query"] = st.session_state.pop("_pending_selected_query")
 
 if "selected_query" not in st.session_state:
     st.session_state["selected_query"] = "삼성전자"
@@ -2861,7 +2860,7 @@ with tab7:
                         unsafe_allow_html=True,
                     )
                     if st.button(f"'{item['name']}' 상단 차트·수급 상세 진단", key=f"sel_{prefix_id}_{item['ticker']}"):
-                        st.session_state["selected_query"] = item["ticker"] if not item["is_kr"] else item["name"]
+                        st.session_state["_pending_selected_query"] = item["ticker"] if not item["is_kr"] else item["name"]
                         st.rerun()
 
         c_long, c_mid, c_blend = st.columns(3)
