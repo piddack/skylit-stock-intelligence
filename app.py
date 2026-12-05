@@ -1,4 +1,5 @@
 import hashlib
+import inspect
 import json
 import math
 import os
@@ -24,6 +25,44 @@ st.set_page_config(
     layout="wide",
     initial_sidebar_state="collapsed",
 )
+
+
+def _supports_width_param(fn) -> bool:
+    try:
+        return "width" in inspect.signature(fn).parameters
+    except Exception:
+        return False
+
+
+_HAS_CHART_WIDTH = _supports_width_param(st.plotly_chart)
+_HAS_DF_WIDTH = _supports_width_param(st.dataframe)
+_HAS_BTN_WIDTH = _supports_width_param(st.button)
+
+
+def _render_plotly(fig: go.Figure, config: dict, key: str):
+    if _HAS_CHART_WIDTH:
+        st.plotly_chart(fig, width="stretch", config=config, key=key)
+    else:
+        st.plotly_chart(fig, use_container_width=True, config=config, key=key)
+
+
+def _render_df(df: pd.DataFrame, hide_index: bool = True):
+    if _HAS_DF_WIDTH:
+        st.dataframe(df, width="stretch", hide_index=hide_index)
+    else:
+        st.dataframe(df, use_container_width=True, hide_index=hide_index)
+
+
+def _render_primary_button(label: str, key: str | None = None) -> bool:
+    kw = {"type": "primary"}
+    if key is not None:
+        kw["key"] = key
+    if _HAS_BTN_WIDTH:
+        kw["width"] = "stretch"
+    else:
+        kw["use_container_width"] = True
+    return st.button(label, **kw)
+
 
 TOUCH_CHART_CONFIG = {
     "scrollZoom": True,
@@ -219,14 +258,26 @@ def _http_get(url: str, headers: dict | None = None, params: dict | None = None,
         return None
 
 
+def _safe_json(resp):
+    if resp is None or resp.status_code != 200:
+        return None
+    try:
+        return resp.json()
+    except Exception:
+        return None
+
+
 def _decode_kr_html(resp) -> str:
     if resp is None or resp.status_code != 200:
         return ""
-    return resp.content.decode("euc-kr", errors="replace")
+    try:
+        return resp.content.decode("euc-kr", errors="replace")
+    except Exception:
+        return ""
 
 
 def _parse_num(val, signed: bool = False, positive_only: bool = False):
-    if val is None:
+    if val is None or isinstance(val, bool):
         return None
     try:
         s = re.sub(r"[^0-9.\-]", "", str(val).replace(",", "").strip())
@@ -244,7 +295,7 @@ def _parse_num(val, signed: bool = False, positive_only: bool = False):
 
 _safe_float = lambda v: _parse_num(v, signed=False, positive_only=True)
 _safe_signed_float = lambda v: _parse_num(v, signed=True, positive_only=False)
-_is_valid_num = lambda v: v is not None and math.isfinite(float(v))
+_is_valid_num = lambda v: v is not None and not isinstance(v, bool) and math.isfinite(float(v))
 
 
 def _fmt_num(val, suffix: str = "", fmt: str = ",.2f", integer: bool = False) -> str:
@@ -295,11 +346,9 @@ def _base_bar_layout(height: int = 270, barmode: str | None = None) -> dict:
         dragmode="pan",
         xaxis=dict(showgrid=False, fixedrange=False),
         yaxis=dict(showgrid=True, gridcolor="#e2e8f0", fixedrange=False),
-        hovermode="closest",
     )
     if barmode:
         kw["barmode"] = barmode
-        kw["legend"] = dict(orientation="h", yanchor="bottom", y=1.02, xanchor="left", x=0)
     return kw
 
 
@@ -313,9 +362,10 @@ def _search_naver_domestic_ticker(query: str) -> str | None:
             headers={"User-Agent": "Mozilla/5.0", "Referer": "https://finance.naver.com/"},
             timeout=3.0,
         )
-        if not resp or resp.status_code != 200:
+        data = _safe_json(resp)
+        if not isinstance(data, dict):
             continue
-        items = [it for it in ((resp.json() or {}).get("items") or []) if str(it.get("nationCode") or "KOR") == "KOR"]
+        items = [it for it in (data.get("items") or []) if isinstance(it, dict) and str(it.get("nationCode") or "KOR") == "KOR"]
         if not items:
             continue
         norm_cand = cand.lower().replace(" ", "")
@@ -332,7 +382,7 @@ def _search_naver_domestic_ticker(query: str) -> str | None:
 
 @st.cache_data(ttl=86400)
 def resolve_ticker(raw_input: str) -> str:
-    q = raw_input.strip()
+    q = (raw_input or "").strip()
     if not q:
         return "005930.KS"
     low = q.lower().replace(" ", "")
@@ -354,10 +404,11 @@ def resolve_ticker(raw_input: str) -> str:
         headers={"User-Agent": "Mozilla/5.0"},
         timeout=3.0,
     )
-    if resp and resp.status_code == 200:
-        quotes = (resp.json() or {}).get("quotes") or []
-        if quotes:
-            return quotes[0]["symbol"]
+    data = _safe_json(resp)
+    if isinstance(data, dict):
+        quotes = data.get("quotes") or []
+        if quotes and isinstance(quotes[0], dict) and quotes[0].get("symbol"):
+            return str(quotes[0]["symbol"])
     return q.upper()
 
 
@@ -368,7 +419,7 @@ def fetch_naver_kr_history(code: str, count: int = 160) -> pd.DataFrame:
         headers={"User-Agent": "Mozilla/5.0"},
         timeout=4.0,
     )
-    if not resp or resp.status_code != 200:
+    if not resp or resp.status_code != 200 or not resp.content:
         return pd.DataFrame()
     try:
         root = ET.fromstring(resp.content)
@@ -399,9 +450,8 @@ def fetch_kospi200_futures() -> dict | None:
         "https://m.stock.naver.com/api/index/K200F/basic",
         "https://m.stock.naver.com/api/futures/kospi200/basic",
     ):
-        resp = _http_get(url, headers=hdrs, timeout=3.0)
-        if resp and resp.status_code == 200 and isinstance(resp.json(), dict):
-            d = resp.json()
+        d = _safe_json(_http_get(url, headers=hdrs, timeout=3.0))
+        if isinstance(d, dict):
             val = _safe_float(d.get("closePrice") or d.get("nowVal") or d.get("currentPrice"))
             if val is not None:
                 chg = _safe_signed_float(d.get("compareToPreviousClosePrice") or d.get("changeVal")) or 0.0
@@ -596,9 +646,8 @@ def fetch_naver_kr_fundamentals(code: str) -> dict:
     out = {}
     hdrs = {"User-Agent": UA_MOBILE, "Referer": f"https://m.stock.naver.com/domestic/stock/{code}/total"}
 
-    rb = _http_get(f"https://m.stock.naver.com/api/stock/{code}/basic", headers=hdrs, timeout=3.5)
-    if rb and rb.status_code == 200 and isinstance(rb.json(), dict):
-        jb = rb.json()
+    jb = _safe_json(_http_get(f"https://m.stock.naver.com/api/stock/{code}/basic", headers=hdrs, timeout=3.5))
+    if isinstance(jb, dict):
         out.update({
             "name": jb.get("stockName"),
             "price": _safe_float(jb.get("closePrice")),
@@ -608,11 +657,12 @@ def fetch_naver_kr_fundamentals(code: str) -> dict:
         })
 
     integ_trends = []
-    ri = _http_get(f"https://m.stock.naver.com/api/stock/{code}/integration", headers=hdrs, timeout=3.5)
-    if ri and ri.status_code == 200 and isinstance(ri.json(), dict):
-        ji = ri.json()
+    ji = _safe_json(_http_get(f"https://m.stock.naver.com/api/stock/{code}/integration", headers=hdrs, timeout=3.5))
+    if isinstance(ji, dict):
         kv = {}
         for item in (ji.get("totalInfos") or []):
+            if not isinstance(item, dict):
+                continue
             for k in (item.get("code"), item.get("key"), item.get("name")):
                 if k:
                     kv[str(k).strip()] = item.get("value")
@@ -640,9 +690,8 @@ def fetch_naver_kr_fundamentals(code: str) -> dict:
 
     mobile_trends = []
     for t_url in (f"https://m.stock.naver.com/api/stock/{code}/trend?pageSize=10&page=1", f"https://m.stock.naver.com/api/stock/{code}/trend"):
-        rt = _http_get(t_url, headers=hdrs, timeout=3.5)
-        if rt and rt.status_code == 200:
-            p = rt.json()
+        p = _safe_json(_http_get(t_url, headers=hdrs, timeout=3.5))
+        if p is not None:
             raw = p if isinstance(p, list) else (p.get("dealTrendInfos") or p.get("trends") or p.get("result") or []) if isinstance(p, dict) else []
             mobile_trends = _normalize_trend_list(raw)
             if mobile_trends:
@@ -702,12 +751,13 @@ def _get_kis_access_token(app_key: str, app_secret: str, force_refresh: bool = F
             return None, f"한투 토큰 발급 재시도 대기 중({int(60.0 - (now_ts - float(fail_map.get(app_key) or 0)))}초 남음)"
 
         try:
-            tok_res = requests.post(
+            resp = requests.post(
                 "https://openapi.koreainvestment.com:9443/oauth2/tokenP",
                 json={"grant_type": "client_credentials", "appkey": app_key, "appsecret": app_secret},
                 timeout=3.0,
-            ).json()
-            if tok_res.get("access_token"):
+            )
+            tok_res = resp.json() if resp.status_code == 200 else {}
+            if isinstance(tok_res, dict) and tok_res.get("access_token"):
                 tok = str(tok_res["access_token"]).strip()
                 exp_at = now_ts + float(_safe_float(tok_res.get("expires_in")) or 86400.0)
                 payload = {"access_token": tok, "expires_at": exp_at}
@@ -721,7 +771,8 @@ def _get_kis_access_token(app_key: str, app_secret: str, force_refresh: bool = F
                 return tok, None
             fail_map[app_key] = now_ts
             st.session_state["_kis_token_fail_ts"] = fail_map
-            return None, f"한투 토큰 발급 실패: {tok_res.get('error_description', tok_res)}"
+            err_desc = tok_res.get("error_description", tok_res) if isinstance(tok_res, dict) else f"HTTP {resp.status_code}"
+            return None, f"한투 토큰 발급 실패: {err_desc}"
         except Exception as e:
             fail_map[app_key] = now_ts
             st.session_state["_kis_token_fail_ts"] = fail_map
@@ -729,15 +780,8 @@ def _get_kis_access_token(app_key: str, app_secret: str, force_refresh: bool = F
 
 
 def _kis_get_json(url: str, headers: dict, params: dict) -> dict:
-    resp = _http_get(url, headers=headers, params=params, timeout=2.5)
-    if resp and resp.status_code == 200:
-        try:
-            data = resp.json()
-            if isinstance(data, dict):
-                return data
-        except Exception:
-            pass
-    return {}
+    data = _safe_json(_http_get(url, headers=headers, params=params, timeout=2.5))
+    return data if isinstance(data, dict) else {}
 
 
 def _request_kis_quotations(code: str, token: str, app_key: str, app_secret: str):
@@ -780,7 +824,10 @@ def fetch_kis_full_data(ticker: str, app_key: str, app_secret: str):
             if not tok:
                 return None, None, None, tok_err
             r_inv, r_prc, r_opn = _request_kis_quotations(code, tok, app_key, app_secret)
-        return r_inv.get("output", [])[:7], r_prc.get("output", {}), (r_opn.get("output", []) if isinstance(r_opn, dict) else []), None
+        inv_out = r_inv.get("output") if isinstance(r_inv.get("output"), list) else []
+        prc_out = r_prc.get("output") if isinstance(r_prc.get("output"), dict) else {}
+        opn_out = r_opn.get("output") if isinstance(r_opn.get("output"), list) else []
+        return inv_out[:7], prc_out, opn_out, None
     except Exception as e:
         return None, None, None, f"한투 API 통신 오류: {e}"
 
@@ -840,10 +887,10 @@ def fetch_cnn_fear_and_greed(vix_val: float | None = None, vix_series: pd.Series
         f"https://production.dataviz.cnn.io/index/fearandgreed/graphdata/{today_ny}",
         "https://production.dataviz.cnn.io/index/fearandgreed/graphdata",
     ):
-        resp = _http_get(url, headers=hdrs, timeout=4.5)
-        if resp and resp.status_code == 200:
-            fg = (resp.json() or {}).get("fear_and_greed") or {}
-            if fg.get("score") is not None:
+        data = _safe_json(_http_get(url, headers=hdrs, timeout=4.5))
+        if isinstance(data, dict):
+            fg = data.get("fear_and_greed") or {}
+            if isinstance(fg, dict) and fg.get("score") is not None:
                 sc = max(0, min(100, int(round(float(fg["score"])))))
                 _, col = _rating_from_score(sc)
                 pc = fg.get("previous_close")
@@ -921,8 +968,8 @@ def fetch_finnhub_recommendations(ticker: str, finnhub_key: str) -> list[dict]:
     k = (finnhub_key or "").strip()
     if not k or ticker.endswith((".KS", ".KQ")):
         return []
-    resp = _http_get(f"https://finnhub.io/api/v1/stock/recommendation?symbol={quote(ticker)}&token={quote(k)}", timeout=4.0)
-    return resp.json()[:6] if (resp and resp.status_code == 200 and isinstance(resp.json(), list)) else []
+    data = _safe_json(_http_get(f"https://finnhub.io/api/v1/stock/recommendation?symbol={quote(ticker)}&token={quote(k)}", timeout=4.0))
+    return [x for x in data[:6] if isinstance(x, dict)] if isinstance(data, list) else []
 
 
 @st.cache_data(ttl=900)
@@ -930,8 +977,8 @@ def fetch_finnhub_price_target(ticker: str, finnhub_key: str) -> dict:
     k = (finnhub_key or "").strip()
     if not k or ticker.endswith((".KS", ".KQ")):
         return {}
-    resp = _http_get(f"https://finnhub.io/api/v1/stock/price-target?symbol={quote(ticker)}&token={quote(k)}", timeout=4.0)
-    return resp.json() if (resp and resp.status_code == 200 and isinstance(resp.json(), dict)) else {}
+    data = _safe_json(_http_get(f"https://finnhub.io/api/v1/stock/price-target?symbol={quote(ticker)}&token={quote(k)}", timeout=4.0))
+    return data if isinstance(data, dict) else {}
 
 
 @st.cache_data(ttl=86400)
@@ -939,17 +986,17 @@ def translate_en_to_ko(text: str) -> str:
     clean = (text or "").strip()
     if not clean or re.search(r"[가-힣]", clean):
         return clean
-    resp = _http_get(
-        f"https://translate.googleapis.com/translate_a/single?client=gtx&sl=auto&tl=ko&dt=t&q={quote(clean)}",
-        headers={"User-Agent": "Mozilla/5.0"},
-        timeout=3.0,
+    data = _safe_json(
+        _http_get(
+            f"https://translate.googleapis.com/translate_a/single?client=gtx&sl=auto&tl=ko&dt=t&q={quote(clean)}",
+            headers={"User-Agent": "Mozilla/5.0"},
+            timeout=3.0,
+        )
     )
-    if resp and resp.status_code == 200:
-        data = resp.json()
-        if isinstance(data, list) and data and isinstance(data[0], list):
-            tr = "".join(str(c[0]) for c in data[0] if isinstance(c, list) and c and c[0]).strip()
-            if tr:
-                return tr
+    if isinstance(data, list) and data and isinstance(data[0], list):
+        tr = "".join(str(c[0]) for c in data[0] if isinstance(c, list) and c and c[0]).strip()
+        if tr:
+            return tr
     return clean
 
 
@@ -974,7 +1021,7 @@ def fetch_google_news_rss_items(query: str, lang: str = "ko", limit: int = 16, m
         else f"https://news.google.com/rss/search?q={quote(q_full)}&hl=en-US&gl=US&ceid=US:en"
     )
     resp = _http_get(url, headers={"User-Agent": "Mozilla/5.0"}, timeout=3.5)
-    if not resp or resp.status_code != 200:
+    if not resp or resp.status_code != 200 or not resp.content:
         return []
     try:
         root = ET.fromstring(resp.content)
@@ -1012,16 +1059,20 @@ def fetch_finnhub_news_items(ticker: str, finnhub_key: str, limit: int = 24, max
         return []
     ref_dt = now_kst()
     cutoff = ref_dt - timedelta(days=max_age_days, hours=6)
-    resp = _http_get(
-        f"https://finnhub.io/api/v1/company-news?symbol={quote(ticker)}"
-        f"&from={(ref_dt - timedelta(days=max_age_days + 1)).strftime('%Y-%m-%d')}"
-        f"&to={ref_dt.strftime('%Y-%m-%d')}&token={quote(k)}",
-        timeout=4.0,
+    data = _safe_json(
+        _http_get(
+            f"https://finnhub.io/api/v1/company-news?symbol={quote(ticker)}"
+            f"&from={(ref_dt - timedelta(days=max_age_days + 1)).strftime('%Y-%m-%d')}"
+            f"&to={ref_dt.strftime('%Y-%m-%d')}&token={quote(k)}",
+            timeout=4.0,
+        )
     )
-    if not resp or resp.status_code != 200 or not isinstance(resp.json(), list):
+    if not isinstance(data, list):
         return []
     out = []
-    for item in resp.json():
+    for item in data:
+        if not isinstance(item, dict):
+            continue
         hl = str(item.get("headline") or "").strip()
         ts = item.get("datetime")
         if not hl or not ts:
@@ -1168,20 +1219,23 @@ def fetch_real_market_data(ticker: str, display_query: str, finnhub_key: str = "
     if hist.empty:
         try:
             hist = tk.history(period="6mo")
-            if hist.empty and ticker.endswith(".KS"):
+            if (hist is None or hist.empty) and ticker.endswith(".KS"):
                 ticker = ticker.replace(".KS", ".KQ")
                 tk = yf.Ticker(ticker)
                 hist = tk.history(period="6mo")
         except Exception:
             hist = pd.DataFrame()
 
-    if not hist.empty and "Close" in hist.columns:
-        hist = hist.dropna(subset=["Close"])
+    if hist is None or hist.empty or "Close" not in hist.columns:
+        return None
+    hist = hist.dropna(subset=["Close"]).copy()
     if hist.empty:
         return None
 
     try:
         info = tk.info or {}
+        if not isinstance(info, dict):
+            info = {}
     except Exception:
         info = {}
 
@@ -1214,12 +1268,13 @@ def fetch_real_market_data(ticker: str, display_query: str, finnhub_key: str = "
         if naver_fund.get("chg_pct") is not None:
             chg_pct = float(naver_fund["chg_pct"])
         close.iloc[-1] = curr_price
+        hist.loc[hist.index[-1], "Close"] = curr_price
 
     ma20_s = close.rolling(20, min_periods=1).mean()
     ma60_s = close.rolling(60, min_periods=1).mean()
     ma20, ma60 = float(ma20_s.iloc[-1]), float(ma60_s.iloc[-1])
-    high_52w = float(naver_fund.get("high_52w") or info.get("fiftyTwoWeekHigh") or hist["High"].max())
-    low_52w = float(naver_fund.get("low_52w") or info.get("fiftyTwoWeekLow") or hist["Low"].min())
+    high_52w = float(_safe_float(naver_fund.get("high_52w")) or _safe_float(info.get("fiftyTwoWeekHigh")) or float(hist["High"].max() if "High" in hist.columns and not hist["High"].dropna().empty else curr_price))
+    low_52w = float(_safe_float(naver_fund.get("low_52w")) or _safe_float(info.get("fiftyTwoWeekLow")) or float(hist["Low"].min() if "Low" in hist.columns and not hist["Low"].dropna().empty else curr_price))
 
     ext_est = None
     if not is_kr:
@@ -1270,9 +1325,9 @@ def _sync_kr_market_price(market_data: dict, kis_price: dict | None, naver_fund:
     if not market_data["is_kr"]:
         return ""
     closed = is_kr_market_closed(kst_dt, naver_fund)
-    kis_curr = _safe_float(kis_price.get("stck_prpr")) if kis_price else None
-    kis_chg = _safe_signed_float(kis_price.get("prdy_vrss")) if kis_price else None
-    kis_rate = _safe_signed_float(kis_price.get("prdy_ctrt")) if kis_price else None
+    kis_curr = _safe_float(kis_price.get("stck_prpr")) if isinstance(kis_price, dict) else None
+    kis_chg = _safe_signed_float(kis_price.get("prdy_vrss")) if isinstance(kis_price, dict) else None
+    kis_rate = _safe_signed_float(kis_price.get("prdy_ctrt")) if isinstance(kis_price, dict) else None
 
     cl = market_data["hist"]["Close"].astype(float)
     last_c = float(cl.iloc[-1]) if len(cl) >= 1 else None
@@ -1299,7 +1354,7 @@ def _sync_kr_market_price(market_data: dict, kis_price: dict | None, naver_fund:
             market_data["chg_pct"] = float(naver_fund["chg_pct"])
 
     if not market_data["hist"].empty:
-        market_data["hist"].iloc[-1, market_data["hist"].columns.get_loc("Close")] = market_data["price"]
+        market_data["hist"].loc[market_data["hist"].index[-1], "Close"] = market_data["price"]
         cs = market_data["hist"]["Close"].astype(float)
         market_data["ma20_series"] = cs.rolling(20, min_periods=1).mean()
         market_data["ma60_series"] = cs.rolling(60, min_periods=1).mean()
@@ -1326,7 +1381,7 @@ def compute_quant_scores(market_data, vix_bonds, kis_flow, per_val, pbr_val, hor
         flow_sc += 5.0 if vv < 16 else (2.0 if vv < 20 else (-8.0 if vv >= 30 else (-4.0 if vv >= 22 else 0.0)))
     flow_sc += (5.0 if z_val <= -1.5 else (-5.0 if z_val >= 1.8 else 0.0)) + (4.0 if srsi_val <= 20 else (-4.0 if srsi_val >= 80 else 0.0))
     if kis_flow:
-        fsum = sum(float(str(r.get("frgn_ntby_qty", "0")).replace(",", "") or 0) for r in kis_flow[:5])
+        fsum = sum(float(str(r.get("frgn_ntby_qty", "0")).replace(",", "") or 0) for r in kis_flow[:5] if isinstance(r, dict))
         flow_sc += 6.0 if fsum > 0 else (-5.0 if fsum < 0 else 0.0)
     else:
         nt = (market_data.get("_naver_fund") or {}).get("naver_deal_trends") or []
@@ -1398,10 +1453,13 @@ def fetch_global_flows():
     for sym, lbl in all_map.items():
         cl = pd.Series(dtype=float)
         if raw is not None and not raw.empty:
-            if isinstance(raw.columns, pd.MultiIndex) and ("Close", sym) in raw.columns:
-                cl = raw[("Close", sym)].dropna()
-            elif "Close" in raw.columns:
-                cl = raw["Close"].dropna()
+            try:
+                if isinstance(raw.columns, pd.MultiIndex) and ("Close", sym) in raw.columns:
+                    cl = raw[("Close", sym)].dropna()
+                elif "Close" in raw.columns:
+                    cl = raw["Close"].dropna()
+            except Exception:
+                cl = pd.Series(dtype=float)
         if len(cl) < 22:
             try:
                 h = yf.Ticker(sym).history(period="4mo", interval="1d")
@@ -1436,6 +1494,8 @@ def build_kr_consensus_bundle(naver_fund: dict, kis_opinions: list | None) -> di
     counts = {"강력매수": 0, "매수": 0, "중립/보유": 0, "비중축소/매도": 0}
     targets = []
     for r in reports:
+        if not isinstance(r, dict):
+            continue
         op_u = str(r.get("투자의견") or "").upper()
         if any(k in op_u for k in ["STRONG", "적극", "강력"]):
             counts["강력매수"] += 1
@@ -1479,7 +1539,11 @@ def build_price_chart(data: dict, chart_height: int = 330, show_trade_lines: boo
             (tech["stop_ref"], "#b91c1c", f"손절·관망 {tech['stop_ref']:{fmt}}", "bottom left"),
         ]:
             fig.add_hline(y=val, line_dash="dot", line_color=col, line_width=1.3, annotation_text=lbl, annotation_position=pos, annotation_font=dict(size=10, color=col))
-    fig.update_layout(**_base_bar_layout(height=chart_height), legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="left", x=0), hovermode="x unified")
+    fig.update_layout(
+        **_base_bar_layout(height=chart_height),
+        legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="left", x=0),
+        hovermode="x unified",
+    )
     return fig
 
 
@@ -1490,7 +1554,11 @@ def build_vix_chart(vix_series: pd.Series) -> go.Figure:
         fig.add_trace(go.Scatter(x=vix_series.index, y=vix_series.rolling(20, min_periods=1).mean(), name="VIX 20일선", line=dict(color="#4f46e5", width=1.5, dash="dash")))
         fig.add_hline(y=20, line_dash="dot", line_color="#d97706", annotation_text="경계(20)", annotation_position="top left")
         fig.add_hline(y=30, line_dash="dot", line_color="#991b1b", annotation_text="공포(30)", annotation_position="top left")
-    fig.update_layout(**_base_bar_layout(height=320), legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="left", x=0), hovermode="x unified")
+    fig.update_layout(
+        **_base_bar_layout(height=320),
+        legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="left", x=0),
+        hovermode="x unified",
+    )
     return fig
 
 
@@ -1562,7 +1630,7 @@ with st.spinner("실시간 시세·수급·국내외 증권사 및 해외 IB 컨
     with s2:
         horizon = st.selectbox("투자 시계", ["단기 (1~4주)", "중기 (1~6개월)", "장기 (1년+)"], label_visibility="collapsed")
     with s3:
-        quick_btn = st.button("빠른 시세 조회", type="primary", width="stretch")
+        quick_btn = _render_primary_button("빠른 시세 조회", key="quick_lookup_btn")
 
     if quick_btn:
         for fn in (
@@ -1635,10 +1703,10 @@ else:
     ext = market_data.get("ext_est")
     right_box_html = f'<div class="ext-price-box"><div class="ext-price-lbl">{ext["label"]}</div><div><span class="ext-price-val">{ext["price"]:{fmt}}{unit}</span><span class="{"ext-chg-pos" if ext["diff"] >= 0 else "ext-chg-neg"}">({ext["pct"]:+.2f}%)</span></div></div>' if ext else ""
 
-per_val = (_safe_float(kis_price.get("per")) if kis_price else None) or naver_fund.get("per") or market_data.get("per")
+per_val = (_safe_float(kis_price.get("per")) if isinstance(kis_price, dict) else None) or naver_fund.get("per") or market_data.get("per")
 fwd_per_val = naver_fund.get("est_per") or market_data.get("forward_per") or per_val
-pbr_val = (_safe_float(kis_price.get("pbr")) if kis_price else None) or naver_fund.get("pbr") or market_data.get("pbr")
-frgn_rate = (_safe_float(kis_price.get("hts_frgn_ehrt")) if kis_price else None) or naver_fund.get("frgn_rate")
+pbr_val = (_safe_float(kis_price.get("pbr")) if isinstance(kis_price, dict) else None) or naver_fund.get("pbr") or market_data.get("pbr")
+frgn_rate = (_safe_float(kis_price.get("hts_frgn_ehrt")) if isinstance(kis_price, dict) else None) or naver_fund.get("frgn_rate")
 
 q_scores, total_score, stance_label, core_thesis, key_risk = compute_quant_scores(
     market_data, vix_bonds, kis_flow, fwd_per_val, pbr_val, horizon, fh_recs, kr_consensus
@@ -1696,7 +1764,7 @@ st.markdown(
     f'<span class="tag-gray tag-chip">20일선 {market_data["ma20"]:{fmt}}{unit} · 60일선 {market_data["ma60"]:{fmt}}{unit} · Z-Score {tech["z_score"]:+.2f}σ · StochRSI {tech["stoch_rsi"]:.1f}</span></div></div>',
     unsafe_allow_html=True,
 )
-st.plotly_chart(build_price_chart(market_data, chart_height=350, show_trade_lines=True), width="stretch", config=TOUCH_CHART_CONFIG, key="top_daily_chart")
+_render_plotly(build_price_chart(market_data, chart_height=350, show_trade_lines=True), config=TOUCH_CHART_CONFIG, key="top_daily_chart")
 
 tab1, tab2, tab3, tab4, tab5, tab6 = st.tabs([
     "1. VIX · 채권 & 글로벌 수급", "2. 종목 수급 (외국인·기관)", "3. 국내증권 · 해외IB 컨센서스",
@@ -1722,10 +1790,10 @@ with tab1:
     with gl:
         st.markdown(build_cnn_fear_greed_html(cnn_fg), unsafe_allow_html=True)
     with gr:
-        st.plotly_chart(build_vix_chart(vix_series), width="stretch", config=TOUCH_CHART_CONFIG, key="tab1_vix_chart")
+        _render_plotly(build_vix_chart(vix_series), config=TOUCH_CHART_CONFIG, key="tab1_vix_chart")
     if not df_global.empty:
         st.write("")
-        st.dataframe(df_global, width="stretch", hide_index=True)
+        _render_df(df_global, hide_index=True)
 
 with tab2:
     st.markdown('<div class="sub-card"><span class="tag-chip">FLOW · FOREIGN & INSTITUTION</span><div class="tab-banner-title">종목 수급 (외국인 · 기관 · 개인)</div></div>', unsafe_allow_html=True)
@@ -1733,11 +1801,11 @@ with tab2:
     nt = naver_fund.get("naver_deal_trends") or []
     with c_l:
         if kis_flow:
-            df_f = pd.DataFrame(kis_flow)[["stck_bsop_date", "frgn_ntby_qty", "orgn_ntby_qty", "prsn_ntby_qty"]]
+            df_f = pd.DataFrame([x for x in kis_flow if isinstance(x, dict)])[["stck_bsop_date", "frgn_ntby_qty", "orgn_ntby_qty", "prsn_ntby_qty"]]
             df_f.columns = ["일자", "외국인 순매수", "기관 순매수", "개인 순매수"]
             for c in ["외국인 순매수", "기관 순매수", "개인 순매수"]:
                 df_f[c] = pd.to_numeric(df_f[c], errors="coerce").map(lambda x: f"{x:+,.0f}" if pd.notna(x) else "-")
-            st.dataframe(df_f, width="stretch", hide_index=True)
+            _render_df(df_f, hide_index=True)
         elif nt:
             nrows = []
             for r in nt[:7]:
@@ -1748,13 +1816,13 @@ with tab2:
                     pq = _safe_signed_float(r.get("indiPureBuyQuant") or r.get("prsnPureBuyQuant"))
                     nrows.append({"일자": f"{rd[:4]}-{rd[4:6]}-{rd[6:8]}" if len(rd) == 8 else "-", "외국인 순매수": f"{fq:+,.0f}" if fq is not None else "-", "기관 순매수": f"{oq:+,.0f}" if oq is not None else "-", "개인 순매수": f"{pq:+,.0f}" if pq is not None else "-"})
             if nrows:
-                st.dataframe(pd.DataFrame(nrows), width="stretch", hide_index=True)
+                _render_df(pd.DataFrame(nrows), hide_index=True)
         else:
             st.info(f"**외인 소진율:** {f'{frgn_rate:.2f}%' if frgn_rate else '집계 미제공'}")
     with c_r:
         if kis_flow:
-            f5 = sum(float(str(r.get("frgn_ntby_qty", "0")).replace(",", "") or 0) for r in kis_flow[:5])
-            o5 = sum(float(str(r.get("orgn_ntby_qty", "0")).replace(",", "") or 0) for r in kis_flow[:5])
+            f5 = sum(float(str(r.get("frgn_ntby_qty", "0")).replace(",", "") or 0) for r in kis_flow[:5] if isinstance(r, dict))
+            o5 = sum(float(str(r.get("orgn_ntby_qty", "0")).replace(",", "") or 0) for r in kis_flow[:5] if isinstance(r, dict))
             ftxt = f"최근 5일 누적 <b>외국인 {f5:+,.0f}주</b>, <b>기관 {o5:+,.0f}주</b> 순매수 흐름입니다 (KIS 기준)."
         elif nt:
             f5 = sum(_safe_signed_float(r.get("foreignerPureBuyQuant") or r.get("frgnPureBuyQuant")) or 0.0 for r in nt[:5] if isinstance(r, dict))
@@ -1775,7 +1843,7 @@ with tab3:
                     seen_ib.add(f"{firm}_{dt}_{tgt}")
                     gib_list.append({"매체/기관": firm, "해외 IB 컨센서스": f"[{firm}] 투자의견 {opn}{f' · 목표가 {int(tgt):,}원' if tgt else ''}", "원문": "-", "시점": dt})
         for r in (naver_fund.get("kr_reports") or []):
-            if _is_foreign_ib_name(str(r.get("증권사") or "")):
+            if isinstance(r, dict) and _is_foreign_ib_name(str(r.get("증권사") or "")):
                 firm, opn, dt, title = str(r.get("증권사")).strip(), str(r.get("투자의견") or "매수").strip(), str(r.get("발행일") or "-"), str(r.get("리포트 제목") or "")
                 if f"{firm}_{dt}_{title[:20]}" not in seen_ib:
                     seen_ib.add(f"{firm}_{dt}_{title[:20]}")
@@ -1799,41 +1867,41 @@ with tab3:
             okeys = ["강력매수", "매수", "중립/보유", "비중축소/매도"]
             f_op = go.Figure(go.Bar(x=okeys, y=[int(kr_consensus["counts"].get(k) or 0) for k in okeys], marker_color=["#15803d", "#22c55e", "#f59e0b", "#ef4444"], text=[f"{int(kr_consensus['counts'].get(k) or 0)}건" for k in okeys], textposition="auto"))
             f_op.update_layout(**_base_bar_layout(270))
-            st.plotly_chart(f_op, width="stretch", config=TOUCH_CHART_CONFIG, key="tab3_kr_opinion_bar")
+            _render_plotly(f_op, config=TOUCH_CHART_CONFIG, key="tab3_kr_opinion_bar")
         with ch_tp:
             st.markdown("**국내 증권사별 목표주가 비교**")
-            trows = [(str(r.get("증권사") or "증권사").strip(), float(_safe_float(r.get("목표주가")))) for r in (kr_consensus.get("reports") or []) if _safe_float(r.get("목표주가")) is not None][:10]
+            trows = [(str(r.get("증권사") or "증권사").strip(), float(_safe_float(r.get("목표주가")))) for r in (kr_consensus.get("reports") or []) if isinstance(r, dict) and _safe_float(r.get("목표주가")) is not None][:10]
             f_tp = go.Figure()
             if trows:
                 f_tp.add_trace(go.Bar(x=[x[0] for x in trows], y=[x[1] for x in trows], marker_color="#4f46e5", text=[f"{int(round(x[1])):,}" for x in trows], textposition="auto"))
                 if market_data["price"] > 0:
                     f_tp.add_hline(y=market_data["price"], line_dash="dash", line_color="#dc2626", annotation_text=f"현재가 {int(round(market_data['price'])):,}원", annotation_position="top right")
             f_tp.update_layout(**_base_bar_layout(270))
-            st.plotly_chart(f_tp, width="stretch", config=TOUCH_CHART_CONFIG, key="tab3_kr_target_bar")
+            _render_plotly(f_tp, config=TOUCH_CHART_CONFIG, key="tab3_kr_target_bar")
         if kr_consensus.get("reports"):
             st.write("")
-            df_rep = pd.DataFrame(kr_consensus["reports"])
+            df_rep = pd.DataFrame([x for x in kr_consensus["reports"] if isinstance(x, dict)])
             if "목표주가" in df_rep.columns:
                 df_rep["목표주가"] = df_rep["목표주가"].map(lambda x: f"{int(x):,}원" if pd.notna(x) and x else "-")
-            st.dataframe(df_rep, width="stretch", hide_index=True)
+            _render_df(df_rep, hide_index=True)
         if gib_list:
             st.write("")
-            st.dataframe(pd.DataFrame(gib_list)[["매체/기관", "해외 IB 컨센서스", "원문", "시점"]], width="stretch", hide_index=True)
+            _render_df(pd.DataFrame(gib_list)[["매체/기관", "해외 IB 컨센서스", "원문", "시점"]], hide_index=True)
     else:
         st.markdown('<div class="sub-card"><span class="tag-chip">CONSENSUS · GLOBAL IB & ANALYSTS</span><div class="tab-banner-title">해외 IB · 애널리스트 투자의견 및 목표가 컨센서스</div></div>', unsafe_allow_html=True)
         if fh_recs:
             rows_r = list(reversed(fh_recs))
             f_ib = go.Figure([go.Bar(name=lbl, x=[str(r.get("period", "")) for r in rows_r], y=[int(r.get(k) or 0) for r in rows_r], marker_color=col) for k, lbl, col in [("strongBuy", "Strong Buy", "#15803d"), ("buy", "Buy", "#22c55e"), ("hold", "Hold", "#f59e0b"), ("sell", "Sell", "#f97316"), ("strongSell", "Strong Sell", "#dc2626")]])
             f_ib.update_layout(**_base_bar_layout(270, barmode="stack"))
-            st.plotly_chart(f_ib, width="stretch", config=TOUCH_CHART_CONFIG, key="tab3_ib_bar")
+            _render_plotly(f_ib, config=TOUCH_CHART_CONFIG, key="tab3_ib_bar")
         if gib_list:
             st.markdown("**최근 해외 IB · 증권사 목표가 · 투자의견 변경 동향**")
-            st.dataframe(pd.DataFrame(gib_list)[["매체/기관", "해외 IB 컨센서스", "원문", "시점"]], width="stretch", hide_index=True)
+            _render_df(pd.DataFrame(gib_list)[["매체/기관", "해외 IB 컨센서스", "원문", "시점"]], hide_index=True)
 
 with tab4:
     st.markdown('<div class="sub-card"><span class="tag-chip">MACRO · MICRO & VALUATION</span><div class="tab-banner-title">거시(Macro) · 미시(Micro) 핵심 지표</div></div>', unsafe_allow_html=True)
     if market_data["is_kr"]:
-        if not kis_err and kis_price:
+        if not kis_err and isinstance(kis_price, dict) and kis_price:
             f_per = _fmt_num(_safe_float(kis_price.get("per")), "배")
             f_pbr = _fmt_num(_safe_float(kis_price.get("pbr")), "배")
             f_eps = _fmt_num(_safe_signed_float(kis_price.get("eps")), "원", integer=True)
