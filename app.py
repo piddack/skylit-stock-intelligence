@@ -21,7 +21,7 @@ import streamlit as st
 import yfinance as yf
 
 st.set_page_config(
-    page_title="Skylit Stock Intelligence · Quant v3.1",
+    page_title="Skylit Stock Intelligence · Quant v3.2",
     layout="wide",
     initial_sidebar_state="collapsed",
 )
@@ -352,9 +352,7 @@ def _is_foreign_ib_name(name: str) -> bool:
 
 def _sanitize_url(raw_url: str) -> str:
     u = (raw_url or "").strip()
-    if u.startswith(("http://", "https://")):
-        return u
-    return ""
+    return u if u.startswith(("http://", "https://")) else ""
 
 
 def is_kr_market_closed(kst_dt: datetime, naver_fund: dict | None = None) -> bool:
@@ -662,7 +660,7 @@ def _fetch_naver_research_reports(code: str) -> list[dict]:
     for idx, e in enumerate(entries):
         tgt = _extract_target_price_from_text(e["리포트 제목"])
         opn = _infer_opinion_from_text(e["리포트 제목"])
-        if idx < 8 and e.get("detail_url"):
+        if idx < 6 and e.get("detail_url"):
             d_text = re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", _decode_kr_html(_http_get(e["detail_url"], headers=hdrs, timeout=2.5))))
             if d_text:
                 if tgt is None:
@@ -681,7 +679,7 @@ def _fetch_naver_research_reports(code: str) -> list[dict]:
     return reports
 
 
-@st.cache_data(ttl=20)
+@st.cache_data(ttl=25)
 def fetch_naver_kr_fundamentals(code: str) -> dict:
     out = {}
     hdrs = {"User-Agent": UA_MOBILE, "Referer": f"https://m.stock.naver.com/domestic/stock/{code}/total"}
@@ -752,11 +750,10 @@ def fetch_naver_kr_fundamentals(code: str) -> dict:
     for k, v in pc.items():
         if out.get(k) is None and v is not None:
             out[k] = v
-    if not out.get("kr_reports"):
-        reps = _fetch_naver_research_reports(code)
-        if reps:
-            out["kr_reports"] = reps
-            out["kr_analyst_cnt"] = out.get("kr_analyst_cnt") or len(reps)
+    reps = _fetch_naver_research_reports(code)
+    if reps:
+        out["kr_reports"] = reps
+        out["kr_analyst_cnt"] = out.get("kr_analyst_cnt") or len(reps)
     return out
 
 
@@ -889,18 +886,34 @@ def fetch_kis_full_data(ticker: str, app_key: str, app_secret: str):
 def fetch_vix_bonds_and_fx():
     sym_map = {"NQ": "NQ=F", "VIX": "^VIX", "US10Y": "^TNX", "US3M": "^IRX", "TLT": "TLT", "HYG": "HYG", "USDKRW": "USDKRW=X"}
     out = {k: None for k in sym_map}
+    try:
+        raw = yf.download(list(sym_map.values()), period="10d", interval="1d", group_by="ticker", threads=True, progress=False)
+    except Exception:
+        raw = None
+
     for k, sym in sym_map.items():
-        try:
-            h = yf.Ticker(sym).history(period="10d", interval="1d")
-            if h is not None and not h.empty and "Close" in h.columns:
-                cl = h["Close"].dropna()
-                if len(cl) >= 1:
-                    last_v = float(cl.iloc[-1])
-                    prev_v = float(cl.iloc[-2]) if len(cl) >= 2 else last_v
-                    chg_v = last_v - prev_v
-                    out[k] = {"val": last_v, "chg": chg_v, "pct": (chg_v / prev_v * 100) if prev_v else 0.0}
-        except Exception:
-            pass
+        cl = pd.Series(dtype=float)
+        if raw is not None and not raw.empty:
+            try:
+                if isinstance(raw.columns, pd.MultiIndex) and ("Close", sym) in raw.columns:
+                    cl = raw[("Close", sym)].dropna()
+                elif "Close" in raw.columns:
+                    cl = raw["Close"].dropna()
+            except Exception:
+                cl = pd.Series(dtype=float)
+        if len(cl) < 1:
+            try:
+                h = yf.Ticker(sym).history(period="10d", interval="1d")
+                if h is not None and not h.empty and "Close" in h.columns:
+                    cl = h["Close"].dropna()
+            except Exception:
+                pass
+        if len(cl) >= 1:
+            last_v = float(cl.iloc[-1])
+            prev_v = float(cl.iloc[-2]) if len(cl) >= 2 else last_v
+            chg_v = last_v - prev_v
+            out[k] = {"val": last_v, "chg": chg_v, "pct": (chg_v / prev_v * 100) if prev_v else 0.0}
+
     out["spread_10y_3m"] = (out["US10Y"]["val"] - out["US3M"]["val"]) if (out.get("US10Y") and out.get("US3M")) else None
     return out
 
@@ -1179,14 +1192,14 @@ def collect_and_analyze_news(ticker: str, is_kr: bool, display_name: str, finnhu
         items = []
         if is_kr:
             qb = (display_name or ticker.split(".")[0]).strip()
-            for q_txt, lg, lim in [(f"{qb} 주가", "ko", 18), (f"{qb} 호재 실적 상승 수주", "ko", 15), (f"{qb} 악재 하락 우려 리스크", "ko", 15), (f"{qb} stock", "en", 10)]:
+            for q_txt, lg, lim in [(f"{qb} 주가", "ko", 16), (f"{qb} 호재 실적 상승 수주", "ko", 14), (f"{qb} 악재 하락 우려 리스크", "ko", 14), (f"{qb} stock", "en", 8)]:
                 items.extend(fetch_google_news_rss_items(q_txt, lang=lg, limit=lim, max_age_days=days))
         else:
-            items.extend(fetch_finnhub_news_items(ticker, finnhub_key, limit=28, max_age_days=days))
-            for q_txt, lg, lim in [(f"{ticker} stock", "en", 18), (f"{ticker} stock surge growth upgrade", "en", 15), (f"{ticker} stock drop risk warning downgrade", "en", 15)]:
+            items.extend(fetch_finnhub_news_items(ticker, finnhub_key, limit=24, max_age_days=days))
+            for q_txt, lg, lim in [(f"{ticker} stock", "en", 16), (f"{ticker} stock surge growth upgrade", "en", 12), (f"{ticker} stock drop risk warning downgrade", "en", 12)]:
                 items.extend(fetch_google_news_rss_items(q_txt, lang=lg, limit=lim, max_age_days=days))
             if display_name and re.search(r"[가-힣]", display_name):
-                items.extend(fetch_google_news_rss_items(f"{display_name} 주가", lang="ko", limit=12, max_age_days=days))
+                items.extend(fetch_google_news_rss_items(f"{display_name} 주가", lang="ko", limit=10, max_age_days=days))
         return items
 
     win = 3
@@ -1252,8 +1265,8 @@ def collect_and_analyze_news(ticker: str, is_kr: bool, display_name: str, finnhu
 def fetch_global_ib_reports(ticker: str, display_name: str, is_kr: bool) -> list[dict]:
     if is_kr:
         combined = (
-            fetch_google_news_rss_items(f'"{display_name}" (모건스탠리 OR 골드만삭스 OR JP모건 OR 씨티 OR UBS OR 노무라 OR CLSA OR 맥쿼리 OR BofA) when:30d', lang="ko", limit=10, max_age_days=30)
-            + fetch_google_news_rss_items(f'"{display_name}" (Morgan Stanley OR Goldman Sachs OR JPMorgan OR Citi OR UBS OR Nomura OR CLSA OR Macquarie) when:30d', lang="en", limit=8, max_age_days=30)
+            fetch_google_news_rss_items(f'"{display_name}" (모건스탠리 OR 골드만삭스 OR JP모건 OR 씨티 OR UBS OR 노무라 OR CLSA OR 맥쿼리 OR BofA) when:30d', lang="ko", limit=8, max_age_days=30)
+            + fetch_google_news_rss_items(f'"{display_name}" (Morgan Stanley OR Goldman Sachs OR JPMorgan OR Citi OR UBS OR Nomura OR CLSA OR Macquarie) when:30d', lang="en", limit=6, max_age_days=30)
         )
         if display_name:
             combined = [it for it in combined if display_name.lower() in (it.get("title") or "").lower()]
@@ -1444,7 +1457,7 @@ def _sync_kr_market_price(market_data: dict, kis_price: dict | None, naver_fund:
     return f'<span class="closed-badge">장마감 종가{dt_lbl}</span>'
 
 
-# ---------------- Quant v3.1: 정규화 스코어링 & 기여도 분해 엔진 ----------------
+# ---------------- Quant v3.2: 정규화 스코어링 & 기여도 분해 엔진 ----------------
 def compute_quant_scores(
     market_data: dict,
     vix_bonds: dict,
@@ -1662,7 +1675,7 @@ def compute_quant_scores(
     elif sc["micro"] >= 72:
         pos.append("밸류에이션 정규화 점수가 높아 하방 경직성과 저점 반발 매수세가 유입되기 좋은 구간입니다.")
     else:
-        pos.append(f"Quant v3.1 종합 {total}점(최대 견인: {top_driver[0]} {top_driver[4]:+.1f}pt)으로 '{stance}' 관점의 분할 대응이 유효합니다.")
+        pos.append(f"Quant v3.2 종합 {total}점(최대 견인: {top_driver[0]} {top_driver[4]:+.1f}pt)으로 '{stance}' 관점의 분할 대응이 유효합니다.")
 
     neg = [
         f"단기 과열 신호(Z-Score {z_val:+.2f}σ, StochRSI {srsi_val:.0f})가 포착되어 단기 차익실현 매물이 출회될 수 있습니다."
@@ -1830,7 +1843,7 @@ def build_kr_consensus_bundle(naver_fund: dict, kis_opinions: list | None) -> di
     }
 
 
-def build_price_chart(data: dict, chart_height: int = 330, show_trade_lines: bool = True) -> go.Figure:
+def build_price_chart(data: dict, chart_height: int = 340, show_trade_lines: bool = True) -> go.Figure:
     hist, tech = data["hist"], data["tech"]
     fmt = ",.0f" if data["currency"] == "KRW" else ",.2f"
     unit = "원" if data["currency"] == "KRW" else f" {data['currency']}"
@@ -1901,67 +1914,79 @@ def build_cnn_fear_greed_html(fg: dict) -> str:
     )
 
 
-# ---------------- UI 진입 ----------------
-default_finnhub = get_secret_or_env("FINNHUB_API_KEY")
-default_kis_key = get_secret_or_env("KIS_APP_KEY")
-default_kis_secret = get_secret_or_env("KIS_APP_SECRET")
+# ---------------- 비밀 키 & 관리자 사이드바 ----------------
+secret_finnhub = get_secret_or_env("FINNHUB_API_KEY")
+secret_kis_key = get_secret_or_env("KIS_APP_KEY")
+secret_kis_secret = get_secret_or_env("KIS_APP_SECRET")
+admin_pin_expected = get_secret_or_env("ADMIN_PIN") or "0000"
+
+if "_admin_unlocked" not in st.session_state:
+    st.session_state["_admin_unlocked"] = False
+
+finnhub_key = st.session_state.get("_override_finnhub", secret_finnhub)
+kis_key = st.session_state.get("_override_kis_key", secret_kis_key)
+kis_secret = st.session_state.get("_override_kis_secret", secret_kis_secret)
 
 with st.sidebar:
-    st.markdown("### API 키 설정")
-    if default_finnhub or (default_kis_key and default_kis_secret):
-        st.success("Secrets 키가 자동 연결되었습니다.")
-    finnhub_key = st.text_input("Finnhub API Key (무료)", value=default_finnhub, type="password")
-    kis_key = st.text_input("KIS APP KEY", value=default_kis_key, type="password")
-    kis_secret = st.text_input("KIS APP SECRET", value=default_kis_secret, type="password")
+    st.markdown("### 관리자 모드")
+    if not st.session_state["_admin_unlocked"]:
+        pin_in = st.text_input("관리자 PIN", type="password", placeholder="PIN 입력")
+        if st.button("인증", key="admin_pin_btn"):
+            if pin_in == admin_pin_expected:
+                st.session_state["_admin_unlocked"] = True
+                st.rerun()
+            else:
+                st.error("PIN이 일치하지 않습니다.")
+    else:
+        st.success("관리자 인증 완료 · Secrets 자동 연결됨")
+        finnhub_key = st.text_input("Finnhub API Key", value=finnhub_key, type="password")
+        kis_key = st.text_input("KIS APP KEY", value=kis_key, type="password")
+        kis_secret = st.text_input("KIS APP SECRET", value=kis_secret, type="password")
+        st.session_state["_override_finnhub"] = finnhub_key
+        st.session_state["_override_kis_key"] = kis_key
+        st.session_state["_override_kis_secret"] = kis_secret
+        if st.button("잠금", key="admin_lock_btn"):
+            st.session_state["_admin_unlocked"] = False
+            st.rerun()
 
 kst_now_dt = now_kst()
 kst_now = kst_now_dt.strftime("%Y-%m-%d %H:%M:%S (KST)")
 
-with st.spinner("실시간 시세·수급 정규화·팩터 기여도·뉴스 원문 링크 수집 중..."):
-    vix_bonds = fetch_vix_bonds_and_fx()
-    k200_fut = fetch_kospi200_futures()
-    nq_d = vix_bonds.get("NQ")
-    nq_badge = f'<span class="{"nq-pill-pos" if nq_d["chg"] >= 0 else "nq-pill-neg"}">NQ=F {nq_d["val"]:,.2f} ({nq_d["pct"]:+.2f}%)</span>' if nq_d else '<span class="meta-pill">NQ=F -</span>'
-    k200_badge = f'<span class="{"nq-pill-pos" if k200_fut["chg"] >= 0 else "nq-pill-neg"}">K200선물 {k200_fut["val"]:,.2f} ({k200_fut["pct"]:+.2f}%)</span>' if k200_fut else '<span class="meta-pill">K200선물 -</span>'
+vix_bonds = fetch_vix_bonds_and_fx()
+k200_fut = fetch_kospi200_futures()
+nq_d = vix_bonds.get("NQ")
+nq_badge = f'<span class="{"nq-pill-pos" if nq_d["chg"] >= 0 else "nq-pill-neg"}">NQ=F {nq_d["val"]:,.2f} ({nq_d["pct"]:+.2f}%)</span>' if nq_d else '<span class="meta-pill">NQ=F -</span>'
+k200_badge = f'<span class="{"nq-pill-pos" if k200_fut["chg"] >= 0 else "nq-pill-neg"}">K200선물 {k200_fut["val"]:,.2f} ({k200_fut["pct"]:+.2f}%)</span>' if k200_fut else '<span class="meta-pill">K200선물 -</span>'
 
-    st.markdown(
-        f'<div class="top-nav"><div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">'
-        f'<span class="brand-title">Skylit Stock Intelligence</span>'
-        f'<span class="quant-nav-pill">QUANT ENGINE v3.1 · 기여도 분해 · 뉴스링크</span>'
-        f'<span class="live-pill">KIS · FINNHUB · NAVER</span></div>'
-        f'<div class="meta-group">{nq_badge}{k200_badge}<div class="meta-pill">기준: {kst_now}</div></div></div>',
-        unsafe_allow_html=True,
-    )
+st.markdown(
+    f'<div class="top-nav"><div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">'
+    f'<span class="brand-title">Skylit Stock Intelligence</span>'
+    f'<span class="quant-nav-pill">QUANT ENGINE v3.2</span>'
+    f'<span class="live-pill">KIS · FINNHUB · NAVER</span></div>'
+    f'<div class="meta-group">{nq_badge}{k200_badge}<div class="meta-pill">기준: {kst_now}</div></div></div>',
+    unsafe_allow_html=True,
+)
 
-    s1, s2, s3 = st.columns([3.4, 1.3, 1.2])
-    with s1:
-        user_query = st.text_input("종목 검색", value="삼성전자", label_visibility="collapsed", placeholder="한글 종목명·우선주·ETF 또는 티커 입력 (예: 삼성전자우, 현대차2우B, 한미반도체, NVDA, SCHD)")
-    with s2:
-        horizon = st.selectbox("투자 시계", ["단기 (1~4주)", "중기 (1~6개월)", "장기 (1년+)"], label_visibility="collapsed")
-    with s3:
-        quick_btn = _render_primary_button("빠른 시세 조회", key="quick_lookup_btn")
+s1, s2, s3 = st.columns([3.4, 1.3, 1.2])
+with s1:
+    user_query = st.text_input("종목 검색", value="삼성전자", label_visibility="collapsed", placeholder="한글 종목명·우선주·ETF 또는 티커 입력 (예: 삼성전자, 현대차2우B, 한미반도체, NVDA, SCHD)")
+with s2:
+    horizon = st.selectbox("투자 시계", ["단기 (1~4주)", "중기 (1~6개월)", "장기 (1년+)"], label_visibility="collapsed")
+with s3:
+    quick_btn = _render_primary_button("빠른 시세 조회", key="quick_lookup_btn")
 
-    if quick_btn:
-        for fn in (
-            resolve_ticker, fetch_real_market_data, fetch_naver_kr_history, fetch_naver_kr_fundamentals,
-            fetch_kospi200_futures, fetch_kis_full_data, fetch_finnhub_recommendations, fetch_finnhub_price_target,
-            fetch_global_ib_reports, fetch_finnhub_news_items, fetch_google_news_rss_items, fetch_cnn_fear_and_greed,
-            fetch_vix_bonds_and_fx, fetch_vix_history,
-        ):
-            fn.clear()
+if quick_btn:
+    st.cache_data.clear()
 
-    ticker = resolve_ticker(user_query)
+ticker = resolve_ticker(user_query)
+with st.spinner("실시간 시세·수급 정규화·팩터 기여도 분석 중..."):
     market_data = fetch_real_market_data(ticker, user_query.strip(), finnhub_key)
-    if not market_data:
-        st.error(f"'{user_query}'({ticker}) 데이터를 찾지 못했습니다. 정확한 한글 종목명이나 6자리 종목코드 또는 티커를 입력해 주세요.")
-        st.stop()
 
-    vix_series = fetch_vix_history("6mo")
-    cnn_fg = fetch_cnn_fear_and_greed(vix_bonds["VIX"]["val"] if vix_bonds.get("VIX") else None, vix_series)
-    kis_flow, kis_price, kis_opinions, kis_err = fetch_kis_full_data(market_data["ticker"], kis_key, kis_secret)
-    fh_recs = fetch_finnhub_recommendations(market_data["ticker"], finnhub_key)
-    df_global = fetch_global_flows()
+if not market_data:
+    st.error(f"'{user_query}'({ticker}) 데이터를 찾지 못했습니다. 정확한 한글 종목명이나 6자리 종목코드 또는 티커를 입력해 주세요.")
+    st.stop()
 
+kis_flow, kis_price, kis_opinions, kis_err = fetch_kis_full_data(market_data["ticker"], kis_key, kis_secret)
 naver_fund = market_data.get("_naver_fund") or {}
 price_session_badge = _sync_kr_market_price(market_data, kis_price, naver_fund, kst_now_dt)
 tech = market_data["tech"]
@@ -2018,7 +2043,7 @@ pbr_val = (_safe_float(kis_price.get("pbr")) if isinstance(kis_price, dict) else
 frgn_rate = (_safe_float(kis_price.get("hts_frgn_ehrt")) if isinstance(kis_price, dict) else None) or naver_fund.get("frgn_rate")
 
 q_scores, total_score, stance_label, core_thesis, key_risk, quant_meta = compute_quant_scores(
-    market_data, vix_bonds, kis_flow, fwd_per_val, pbr_val, horizon, fh_recs, kr_consensus, frgn_rate
+    market_data, vix_bonds, kis_flow, fwd_per_val, pbr_val, horizon, None, kr_consensus, frgn_rate
 )
 qw = quant_meta["weights"]
 w_str = f"{int(qw[0]*100)}/{int(qw[1]*100)}/{int(qw[2]*100)}/{int(qw[3]*100)}"
@@ -2038,7 +2063,7 @@ with h_left:
     st.markdown(
         f'<div class="hero-card"><div style="display:flex; align-items:center; flex-wrap:wrap; gap:4px;">'
         f'<span class="tag-chip" style="margin:0;">{mkt_tag} · {market_data["currency"]}</span>'
-        f'<span class="tag-chip tag-quant" style="margin:0;">QUANT v3.1</span>'
+        f'<span class="tag-chip tag-quant" style="margin:0;">QUANT v3.2</span>'
         f'<span class="tag-chip tag-gray" style="margin:0;">{market_data["sector"]}</span>'
         f'{price_session_badge}</div>'
         f'<div class="stock-name">{market_data["name"]}<span class="stock-ticker">{market_data["ticker"]}</span></div>'
@@ -2075,7 +2100,7 @@ with h_right:
             f'<div class="score-ring" style="background: conic-gradient(#4f46e5 {deg}deg, #e2e8f0 0deg);"><div class="score-ring-inner">'
             f'<div style="font-size:1.55rem; font-weight:800; color:#0f172a; line-height:1;">{total_score}</div><div style="font-size:0.7rem; color:#64748b; margin-top:2px;">/ 100점</div></div></div>'
             f'<div><span class="stance-pill">{stance_label}</span></div>'
-            f'<div class="quant-badge-box">Quant v3.1 · 비중 {w_str}<br>최대견인: {top_drv[0]} ({top_drv[4]:+.1f}pt)</div></div>',
+            f'<div class="quant-badge-box">Quant v3.2 · 비중 {w_str}<br>최대견인: {top_drv[0]} ({top_drv[4]:+.1f}pt)</div></div>',
             unsafe_allow_html=True,
         )
     with t_col:
@@ -2091,7 +2116,7 @@ st.write("")
 st.markdown(
     f'<div class="quant-audit-card">'
     f'<div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">'
-    f'<div><span class="quant-nav-pill">QUANT v3.1 · FACTOR CONTRIBUTION</span> '
+    f'<div><span class="quant-nav-pill">QUANT v3.2 · FACTOR CONTRIBUTION</span> '
     f'<strong style="font-size:0.98rem; margin-left:6px;">4-Factor 퀀트 산출 및 팩터별 점수 기여도 ({horizon})</strong></div>'
     f'<span style="font-size:0.76rem; color:#cbd5e1; font-family:\'JetBrains Mono\', monospace;">기준(50점) + 순기여({quant_meta["total_net_from_50"]:+.1f}pt) = <b>{total_score}점</b> · ATR(14) {quant_meta["atr_pct"]:.2f}%</span></div>'
     f'<div class="quant-audit-grid">'
@@ -2115,7 +2140,6 @@ st.markdown(
     unsafe_allow_html=True,
 )
 
-# 퀀트 분석 내역 바로 아래: 분석 결과 기반 중장기 관점 의견
 st.markdown(
     f'<div class="mid-long-card">'
     f'<div class="mid-long-header">'
@@ -2134,7 +2158,6 @@ st.markdown(
     unsafe_allow_html=True,
 )
 
-# 차트 상단 배지: 2줄 깔끔 정리
 st.markdown(
     f'<div class="sub-card" style="padding:16px 20px; margin-bottom:10px;"><div style="display:flex; justify-content:space-between; align-items:flex-start; flex-wrap:wrap; gap:10px;">'
     f'<div><span class="tag-chip">DAILY CHART &amp; INDICATORS</span><div class="tab-banner-title">{market_data["name"]} ({market_data["ticker"]}) 일간 차트 · 이평선·볼린저·타점</div></div>'
@@ -2153,6 +2176,10 @@ tab1, tab2, tab3, tab4, tab5, tab6 = st.tabs([
 
 with tab1:
     st.markdown('<div class="sub-card"><span class="tag-chip">SENTIMENT · VOLATILITY & BONDS</span><div class="tab-banner-title">나스닥 100 선물, CNN 공포·탐욕 지수, VIX 및 주요 채권 지표</div></div>', unsafe_allow_html=True)
+    vix_series = fetch_vix_history("6mo")
+    cnn_fg = fetch_cnn_fear_and_greed(vix_bonds["VIX"]["val"] if vix_bonds.get("VIX") else None, vix_series)
+    df_global = fetch_global_flows()
+
     vix_d, us10_d, us3m_d, tlt_d, hyg_d, spr_val = (vix_bonds.get(k) for k in ("VIX", "US10Y", "US3M", "TLT", "HYG", "spread_10y_3m"))
     tiles = [
         ("나스닥 100 선물 (NQ=F)", f"{nq_d['val']:,.2f}" if nq_d else "-", f"전일비 {nq_d['chg']:+.2f} ({nq_d['pct']:+.2f}%)" if nq_d else "조회 대기", "해외 야간·기술주 선행 온도 참고 지표"),
@@ -2219,6 +2246,7 @@ with tab2:
         st.markdown(f"<div class='stat-tile'><div class='stat-tile-lbl'>수급 요약 및 정규화 강도</div><div style='font-size:0.9rem; line-height:1.65; color:#1e293b; margin-top:8px;'>{ftxt}</div></div>", unsafe_allow_html=True)
 
 with tab3:
+    fh_recs = fetch_finnhub_recommendations(market_data["ticker"], finnhub_key) if not market_data["is_kr"] else []
     gib_list = []
     if market_data["is_kr"]:
         seen_ib = set()
