@@ -1914,40 +1914,29 @@ def build_cnn_fear_greed_html(fg: dict) -> str:
     )
 
 
-# ---------------- 비밀 키 & 관리자 사이드바 ----------------
+# ---------------- 비밀 키 & URL 기반 관리자 사이드바 ----------------
 secret_finnhub = get_secret_or_env("FINNHUB_API_KEY")
 secret_kis_key = get_secret_or_env("KIS_APP_KEY")
 secret_kis_secret = get_secret_or_env("KIS_APP_SECRET")
-admin_pin_expected = get_secret_or_env("ADMIN_PIN") or "0000"
-
-if "_admin_unlocked" not in st.session_state:
-    st.session_state["_admin_unlocked"] = False
+admin_pin_expected = get_secret_or_env("ADMIN_PIN")
 
 finnhub_key = st.session_state.get("_override_finnhub", secret_finnhub)
 kis_key = st.session_state.get("_override_kis_key", secret_kis_key)
 kis_secret = st.session_state.get("_override_kis_secret", secret_kis_secret)
 
-with st.sidebar:
-    st.markdown("### 관리자 모드")
-    if not st.session_state["_admin_unlocked"]:
-        pin_in = st.text_input("관리자 PIN", type="password", placeholder="PIN 입력")
-        if st.button("인증", key="admin_pin_btn"):
-            if pin_in == admin_pin_expected:
-                st.session_state["_admin_unlocked"] = True
-                st.rerun()
-            else:
-                st.error("PIN이 일치하지 않습니다.")
-    else:
-        st.success("관리자 인증 완료 · Secrets 자동 연결됨")
+qp_admin = str(st.query_params.get("admin") or "").strip()
+is_admin_by_url = bool(admin_pin_expected and qp_admin == admin_pin_expected)
+
+if is_admin_by_url:
+    with st.sidebar:
+        st.markdown("### 관리자 모드 (URL 인증)")
+        st.success("Secrets 자동 연결됨")
         finnhub_key = st.text_input("Finnhub API Key", value=finnhub_key, type="password")
         kis_key = st.text_input("KIS APP KEY", value=kis_key, type="password")
         kis_secret = st.text_input("KIS APP SECRET", value=kis_secret, type="password")
         st.session_state["_override_finnhub"] = finnhub_key
         st.session_state["_override_kis_key"] = kis_key
         st.session_state["_override_kis_secret"] = kis_secret
-        if st.button("잠금", key="admin_lock_btn"):
-            st.session_state["_admin_unlocked"] = False
-            st.rerun()
 
 kst_now_dt = now_kst()
 kst_now = kst_now_dt.strftime("%Y-%m-%d %H:%M:%S (KST)")
