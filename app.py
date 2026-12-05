@@ -1,4 +1,5 @@
 import hashlib
+import html
 import inspect
 import json
 import math
@@ -21,7 +22,7 @@ import streamlit as st
 import yfinance as yf
 
 st.set_page_config(
-    page_title="Skylit Stock Intelligence · Quant v2.0",
+    page_title="Skylit Stock Intelligence · Quant v3.0",
     layout="wide",
     initial_sidebar_state="collapsed",
 )
@@ -131,8 +132,11 @@ html, body, [class*="css"] { font-family: 'Inter', -apple-system, BlinkMacSystem
 }
 
 .mini-score { background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 10px; padding: 9px 10px; }
-.mini-score-top { display: flex; justify-content: space-between; font-size: 0.76rem; font-weight: 700; color: #334155; margin-bottom: 4px; }
-.mini-score-sub { font-size: 0.67rem; color: #64748b; font-family: 'JetBrains Mono', monospace; margin-bottom: 5px; }
+.mini-score-top { display: flex; justify-content: space-between; font-size: 0.76rem; font-weight: 700; color: #334155; margin-bottom: 3px; }
+.mini-score-sub { font-size: 0.66rem; color: #475569; font-family: 'JetBrains Mono', monospace; margin-bottom: 5px; display: flex; justify-content: space-between; gap: 4px; }
+.contrib-pos { color: #15803d; font-weight: 800; }
+.contrib-neg { color: #dc2626; font-weight: 800; }
+.contrib-neu { color: #64748b; font-weight: 700; }
 .mini-bar-bg { height: 5px; background: #e2e8f0; border-radius: 999px; overflow: hidden; }
 .mini-bar-fill { height: 100%; background: #4f46e5; border-radius: 999px; }
 .score-ring { width: 104px; height: 104px; border-radius: 50%; display: flex; flex-direction: column; align-items: center; justify-content: center; margin: 0 auto; }
@@ -143,10 +147,11 @@ html, body, [class*="css"] { font-family: 'Inter', -apple-system, BlinkMacSystem
 .thesis-neg { background: #fef2f2; border: 1px solid #fecaca; border-radius: 12px; padding: 12px 14px; }
 .conservative-box { background: #f8fafc; border: 1px solid #cbd5e1; border-left: 4px solid #334155; border-radius: 12px; padding: 12px 14px; margin-top: 10px; }
 .quant-audit-card { background: linear-gradient(135deg, #0f172a 0%, #1e293b 100%); color: #f8fafc; border-radius: 16px; padding: 16px 20px; margin-bottom: 14px; box-shadow: 0 6px 18px rgba(15, 23, 42, 0.10); }
-.quant-audit-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 10px; margin-top: 12px; }
+.quant-audit-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(215px, 1fr)); gap: 10px; margin-top: 12px; }
 .quant-audit-item { background: rgba(255, 255, 255, 0.06); border: 1px solid rgba(148, 163, 184, 0.25); border-radius: 10px; padding: 10px 12px; }
-.quant-audit-title { font-size: 0.75rem; font-weight: 700; color: #a5b4fc; display: flex; justify-content: space-between; }
-.quant-audit-metric { font-size: 0.88rem; font-weight: 800; color: #ffffff; font-family: 'JetBrains Mono', monospace; margin: 4px 0; }
+.quant-audit-title { font-size: 0.75rem; font-weight: 700; color: #a5b4fc; display: flex; justify-content: space-between; align-items: center; gap: 6px; }
+.quant-audit-contrib { font-size: 0.7rem; font-family: 'JetBrains Mono', monospace; color: #e2e8f0; background: rgba(99, 102, 241, 0.25); border: 1px solid rgba(129, 140, 248, 0.35); border-radius: 6px; padding: 3px 7px; margin-top: 5px; display: flex; justify-content: space-between; }
+.quant-audit-metric { font-size: 0.86rem; font-weight: 800; color: #ffffff; font-family: 'JetBrains Mono', monospace; margin: 5px 0 4px 0; }
 .quant-audit-desc { font-size: 0.74rem; color: #cbd5e1; line-height: 1.42; }
 
 .mid-long-card { background: #ffffff; border: 1px solid #c7d2fe; border-left: 5px solid #4f46e5; border-radius: 16px; padding: 16px 20px; margin-bottom: 14px; box-shadow: 0 4px 16px rgba(79, 70, 229, 0.06); }
@@ -185,8 +190,13 @@ button[data-baseweb="tab"][aria-selected="true"] { background-color: #4f46e5 !im
 .tech-target-val { font-size: 1.02rem; font-weight: 800; color: #0f172a; font-family: 'JetBrains Mono', monospace; margin-top: 4px; }
 .tech-target-sub { font-size: 0.72rem; color: #475569; margin-top: 3px; font-weight: 600; }
 
-.news-item { background: #ffffff; border: 1px solid rgba(15, 23, 42, 0.08); border-radius: 10px; padding: 10px 12px; margin-bottom: 9px; line-height: 1.48; }
+.news-item { background: #ffffff; border: 1px solid rgba(15, 23, 42, 0.08); border-radius: 10px; padding: 10px 12px; margin-bottom: 9px; line-height: 1.48; transition: border-color 0.15s ease, box-shadow 0.15s ease; }
+.news-item:hover { border-color: #818cf8; box-shadow: 0 3px 10px rgba(79, 70, 229, 0.08); }
 .news-item-title { font-size: 0.89rem; font-weight: 700; color: #0f172a; }
+.news-link { color: #0f172a; text-decoration: none; border-bottom: 1px solid transparent; transition: color 0.15s ease, border-color 0.15s ease; }
+.news-link:hover { color: #4338ca; border-bottom-color: #4338ca; }
+.news-ext-pill { display: inline-block; background: #f1f5f9; color: #4338ca; border: 1px solid #cbd5e1; font-size: 0.66rem; font-weight: 700; padding: 1px 6px; border-radius: 4px; margin-left: 6px; text-decoration: none; vertical-align: middle; }
+.news-ext-pill:hover { background: #eef2ff; border-color: #818cf8; }
 .news-item-orig { font-size: 0.76rem; color: #64748b; margin-top: 3px; }
 .news-verdict-box { background: linear-gradient(135deg, #f8fafc 0%, #eef2ff 100%); border: 1px solid #c7d2fe; border-left: 5px solid #4f46e5; border-radius: 14px; padding: 14px 18px; margin-bottom: 14px; }
 </style>
@@ -335,6 +345,13 @@ def _normalize_ymd(raw_date: str) -> str:
 def _is_foreign_ib_name(name: str) -> bool:
     low = (name or "").lower()
     return any(k in low for k in FOREIGN_IB_KEYWORDS)
+
+
+def _sanitize_url(raw_url: str) -> str:
+    u = (raw_url or "").strip()
+    if u.startswith(("http://", "https://")):
+        return u
+    return ""
 
 
 def is_kr_market_closed(kst_dt: datetime, naver_fund: dict | None = None) -> bool:
@@ -524,32 +541,32 @@ def _extract_target_price_from_text(txt: str) -> float | None:
 
 def _parse_naver_pc_fundamentals_and_consensus(code: str) -> dict:
     out = {}
-    html = _decode_kr_html(
+    html_txt = _decode_kr_html(
         _http_get(
             f"https://finance.naver.com/item/main.naver?code={code}",
             headers={"User-Agent": UA_DESKTOP, "Referer": f"https://finance.naver.com/item/main.naver?code={code}"},
             timeout=4.0,
         )
     )
-    if not html:
+    if not html_txt:
         return out
     for dom_id, (field_name, is_signed) in {
         "_per": ("per", False), "_cns_per": ("est_per", False), "_pbr": ("pbr", False),
         "_eps": ("eps", True), "_bps": ("bps", False), "_dvr": ("div_yield", False),
     }.items():
-        m = re.search(rf'id=["\']{dom_id}["\'][^>]*>\s*([^<]+)<', html, re.I)
+        m = re.search(rf'id=["\']{dom_id}["\'][^>]*>\s*([^<]+)<', html_txt, re.I)
         if m:
             val = _safe_signed_float(m.group(1)) if is_signed else _safe_float(m.group(1))
             if val is not None:
                 out[field_name] = val
-    m_op = re.search(r"투자의견\s*<[^>]*>.*?<em[^>]*>([0-9.]+)</em>", html, re.S | re.I)
+    m_op = re.search(r"투자의견\s*<[^>]*>.*?<em[^>]*>([0-9.]+)</em>", html_txt, re.S | re.I)
     if m_op:
         op_v = _safe_float(m_op.group(1))
         if op_v is not None:
             out["pc_recomm_mean"] = op_v
             out["kr_recomm_mean"] = op_v
             out["kr_recomm_label"] = _opinion_label_from_score(op_v)
-    m_tp = re.search(r"목표주가\s*<[^>]*>.*?<em[^>]*>([0-9,]+)</em>", html, re.S | re.I)
+    m_tp = re.search(r"목표주가\s*<[^>]*>.*?<em[^>]*>([0-9,]+)</em>", html_txt, re.S | re.I)
     if m_tp:
         tp_v = _safe_float(m_tp.group(1))
         if tp_v is not None:
@@ -576,19 +593,19 @@ def _normalize_trend_list(raw_list: list) -> list[dict]:
 
 
 def _fetch_naver_frgn_daily_rows(code: str) -> tuple[list[dict], str]:
-    html = _decode_kr_html(
+    html_txt = _decode_kr_html(
         _http_get(
             f"https://finance.naver.com/item/frgn.naver?code={code}",
             headers={"User-Agent": UA_DESKTOP, "Referer": f"https://finance.naver.com/item/main.naver?code={code}"},
             timeout=3.5,
         )
     )
-    if not html:
+    if not html_txt:
         return [], ""
-    m_t = re.search(r"(\d{1,2}:\d{2})\s*기준", html)
+    m_t = re.search(r"(\d{1,2}:\d{2})\s*기준", html_txt)
     time_note = m_t.group(1) if m_t else ""
     rows = []
-    for tr_inner in re.findall(r"<tr[^>]*>(.*?)</tr>", html, re.S | re.I):
+    for tr_inner in re.findall(r"<tr[^>]*>(.*?)</tr>", html_txt, re.S | re.I):
         m_dt = re.search(r"(\d{4}\.\d{2}\.\d{2})", tr_inner)
         if not m_dt:
             continue
@@ -613,11 +630,11 @@ def _fetch_naver_frgn_daily_rows(code: str) -> tuple[list[dict], str]:
 def _fetch_naver_research_reports(code: str) -> list[dict]:
     base_url = "https://finance.naver.com/research/"
     hdrs = {"User-Agent": UA_MOBILE, "Referer": f"https://finance.naver.com/item/main.naver?code={code}"}
-    html = _decode_kr_html(_http_get(f"{base_url}company_list.naver?searchType=itemCode&itemCode={code}&page=1", headers=hdrs, timeout=4.0))
-    if not html:
+    html_txt = _decode_kr_html(_http_get(f"{base_url}company_list.naver?searchType=itemCode&itemCode={code}&page=1", headers=hdrs, timeout=4.0))
+    if not html_txt:
         return []
     entries = []
-    for tr in re.findall(r"<tr[^>]*>(.*?)</tr>", html, re.S | re.I):
+    for tr in re.findall(r"<tr[^>]*>(.*?)</tr>", html_txt, re.S | re.I):
         m_link = re.search(r'href=["\']([^"\']*company_read\.naver\?[^"\']*)["\'][^>]*>(.*?)</a>', tr, re.S | re.I)
         if not m_link:
             continue
@@ -1071,6 +1088,7 @@ def fetch_google_news_rss_items(query: str, lang: str = "ko", limit: int = 16, m
     for item in root.findall(".//item"):
         t = (item.findtext("title") or "").strip()
         pr = (item.findtext("pubDate") or "").strip()
+        lk = _sanitize_url(item.findtext("link") or "")
         if not t or not pr:
             continue
         try:
@@ -1082,6 +1100,7 @@ def fetch_google_news_rss_items(query: str, lang: str = "ko", limit: int = 16, m
         src_el = item.find("source")
         out.append({
             "title": t,
+            "url": lk,
             "source": (src_el.text.strip() if (src_el is not None and src_el.text) else ("Google News KR" if lang == "ko" else "Google News US")),
             "is_foreign": lang != "ko",
             "pub_ts": pdt.timestamp(),
@@ -1115,6 +1134,7 @@ def fetch_finnhub_news_items(ticker: str, finnhub_key: str, limit: int = 24, max
             continue
         hl = str(item.get("headline") or "").strip()
         ts = item.get("datetime")
+        lk = _sanitize_url(str(item.get("url") or ""))
         if not hl or not ts:
             continue
         try:
@@ -1125,6 +1145,7 @@ def fetch_finnhub_news_items(ticker: str, finnhub_key: str, limit: int = 24, max
             continue
         out.append({
             "title": hl,
+            "url": lk,
             "source": str(item.get("source") or "Finnhub").strip(),
             "is_foreign": not bool(re.search(r"[가-힣]", hl)),
             "pub_ts": pdt.timestamp(),
@@ -1408,7 +1429,7 @@ def _sync_kr_market_price(market_data: dict, kis_price: dict | None, naver_fund:
     return f'<span class="closed-badge">장마감 종가{dt_lbl}</span>'
 
 
-# ---------------- 고도화된 퀀트 정규화 스코어링 엔진 ----------------
+# ---------------- Quant v3.0: 정규화 스코어링 & 기여도 분해 엔진 ----------------
 def compute_quant_scores(
     market_data: dict,
     vix_bonds: dict,
@@ -1565,7 +1586,24 @@ def compute_quant_scores(
         "장기": (0.15, 0.30, 0.20, 0.35),
     }
     w = w_map.get(horizon[:2], (0.25, 0.25, 0.25, 0.25))
-    total = clamp(sc["flow"] * w[0] + sc["ib"] * w[1] + sc["macro"] * w[2] + sc["micro"] * w[3])
+
+    # 팩터별 가중점수 및 중립(50점) 대비 순기여(pt) 분해
+    keys_order = ("flow", "ib", "macro", "micro")
+    labels_order = ("수급·변동성", "컨센서스", "거시·추세", "미시 밸류")
+    weighted_pts = {k: round(sc[k] * w[i], 1) for i, k in enumerate(keys_order)}
+    net_contrib = {k: round((sc[k] - 50) * w[i], 1) for i, k in enumerate(keys_order)}
+    raw_total = sum(sc[k] * w[i] for i, k in enumerate(keys_order))
+    total = clamp(raw_total)
+    total_net_from_50 = round(total - 50.0, 1)
+
+    ranked_factors = sorted(
+        [(labels_order[i], keys_order[i], sc[keys_order[i]], weighted_pts[keys_order[i]], net_contrib[keys_order[i]]) for i in range(4)],
+        key=lambda x: x[4],
+        reverse=True,
+    )
+    top_driver = ranked_factors[0]
+    weak_driver = ranked_factors[-1]
+
     stance = (
         "적극 분할 매수 우위" if total >= 76
         else ("분할 매수 · 눌림목 유효" if total >= 65
@@ -1575,6 +1613,11 @@ def compute_quant_scores(
 
     quant_meta = {
         "weights": w,
+        "weighted_pts": weighted_pts,
+        "net_contrib": net_contrib,
+        "total_net_from_50": total_net_from_50,
+        "top_driver": top_driver,
+        "weak_driver": weak_driver,
         "flow_sub": flow_detail_txt,
         "ib_sub": ib_detail_txt,
         "macro_sub": macro_detail_txt,
@@ -1605,7 +1648,7 @@ def compute_quant_scores(
     elif sc["micro"] >= 72:
         pos.append("밸류에이션 정규화 점수가 높아 하방 경직성과 저점 반발 매수세가 유입되기 좋은 구간입니다.")
     else:
-        pos.append(f"정규화 퀀트 종합 {total}점으로 '{stance}' 관점의 분할 대응이 유효합니다.")
+        pos.append(f"Quant v3.0 종합 {total}점(최대 견인: {top_driver[0]} {top_driver[4]:+.1f}pt)으로 '{stance}' 관점의 분할 대응이 유효합니다.")
 
     neg = [
         f"단기 과열 신호(Z-Score {z_val:+.2f}σ, StochRSI {srsi_val:.0f})가 포착되어 단기 차익실현 매물이 출회될 수 있습니다."
@@ -1629,7 +1672,6 @@ def build_mid_long_term_view(
     unit: str,
 ) -> dict:
     tech = market_data["tech"]
-    price = float(market_data["price"])
     ma60 = float(market_data["ma60"])
     g60 = float(quant_meta.get("g60_pct") or 0.0)
     norm_60 = float(quant_meta.get("norm_trend_60") or 0.0)
@@ -1650,10 +1692,9 @@ def build_mid_long_term_view(
     else:
         stance_badge = "중장기 균형 비중·선별 접근"
 
-    # 1. 중장기 추세 & 밸류·컨센서스
     trend_desc = (
         f"60일선 대비 괴리율은 <b>{g60:+.1f}%</b> (ATR 보정 <b>{norm_60:+.2f}σ</b>)이며, "
-        f"컨센서스/밸류 축 점수는 컨센서스 <b>{q_scores['ib']}점</b> · 미시 밸류 <b>{q_scores['micro']}점</b>입니다. "
+        f"컨센서스 <b>{q_scores['ib']}점</b> · 미시 밸류 <b>{q_scores['micro']}점</b>입니다. "
     )
     if upside is not None:
         trend_desc += f"평균 목표가 대비 괴리 여력은 <b>{upside:+.1f}%</b>로 "
@@ -1661,7 +1702,6 @@ def build_mid_long_term_view(
     else:
         trend_desc += "밸류에이션·추세 균형을 기준으로 중장기 적립 페이스를 조절하는 구간입니다."
 
-    # 2. 수급 & 거시 환경
     macro_desc = f"거시 점수는 <b>{q_scores['macro']}점</b>(미 10년물 <b>{y10:.2f}%</b>, VIX <b>{vix_v:.1f}</b>), 수급 점수는 <b>{q_scores['flow']}점</b>입니다. "
     if frgn_r is not None:
         inst_part = f", 기관 {inst_r:+.2f}%" if inst_r is not None else ""
@@ -1669,7 +1709,6 @@ def build_mid_long_term_view(
     else:
         macro_desc += "금리 변동성과 변동성 지수(VIX) 안정 여부가 중장기 멀티플(PER/PBR)에 영향을 줍니다."
 
-    # 3. 중장기(1~6개월 / 1년+) 실행 가이드
     m60_str = f"{ma60:{fmt}}{unit}"
     buy2_str = f"{tech['buy_2']:{fmt}}{unit}"
     stop_str = f"{tech['stop_ref']:{fmt}}{unit}"
@@ -1680,9 +1719,11 @@ def build_mid_long_term_view(
         f"핵심 방어선(<b>{stop_str}</b>) 이탈 시에는 리스크 관리 규칙을 우선 적용하세요."
     )
 
+    top_drv = quant_meta["top_driver"]
     summary_lead = (
-        f"종합 <b>{total_score}점</b> · 중장기 가중(컨센/미시/거시/수급) 기준 <b>{long_composite}점</b>입니다. "
-        f"현재 60일 추세(<b>{g60:+.1f}%</b>)와 펀더멘털·수급 지표를 함께 볼 때 <b>'{stance_badge}'</b> 관점이 적합합니다."
+        f"종합 <b>{total_score}점</b>(중립 50점 대비 <b>{quant_meta['total_net_from_50']:+.1f}pt</b> · 최대 견인 <b>{top_drv[0]} {top_drv[4]:+.1f}pt</b>) · "
+        f"중장기 가중 기준 <b>{long_composite}점</b>입니다. 현재 60일 추세(<b>{g60:+.1f}%</b>)와 펀더멘털·수급 지표를 함께 볼 때 "
+        f"<b>'{stance_badge}'</b> 관점이 적합합니다."
     )
 
     return {
@@ -1862,7 +1903,7 @@ with st.sidebar:
 kst_now_dt = now_kst()
 kst_now = kst_now_dt.strftime("%Y-%m-%d %H:%M:%S (KST)")
 
-with st.spinner("실시간 시세·수급 정규화·국내외 증권사 및 해외 IB 컨센서스 연산 중..."):
+with st.spinner("실시간 시세·수급 정규화·팩터 기여도·뉴스 원문 링크 수집 중..."):
     vix_bonds = fetch_vix_bonds_and_fx()
     k200_fut = fetch_kospi200_futures()
     nq_d = vix_bonds.get("NQ")
@@ -1872,7 +1913,7 @@ with st.spinner("실시간 시세·수급 정규화·국내외 증권사 및 해
     st.markdown(
         f'<div class="top-nav"><div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">'
         f'<span class="brand-title">Skylit Stock Intelligence</span>'
-        f'<span class="quant-nav-pill">QUANT ENGINE v2.0 · 정규화 모델 적용</span>'
+        f'<span class="quant-nav-pill">QUANT ENGINE v3.0 · 기여도 분해 · 뉴스링크</span>'
         f'<span class="live-pill">KIS · FINNHUB · NAVER</span></div>'
         f'<div class="meta-group">{nq_badge}{k200_badge}<div class="meta-pill">기준: {kst_now}</div></div></div>',
         unsafe_allow_html=True,
@@ -1967,6 +2008,9 @@ q_scores, total_score, stance_label, core_thesis, key_risk, quant_meta = compute
 )
 qw = quant_meta["weights"]
 w_str = f"{int(qw[0]*100)}/{int(qw[1]*100)}/{int(qw[2]*100)}/{int(qw[3]*100)}"
+w_pts = quant_meta["weighted_pts"]
+n_ctr = quant_meta["net_contrib"]
+top_drv = quant_meta["top_driver"]
 ml_view = build_mid_long_term_view(market_data, q_scores, total_score, quant_meta, fmt, unit)
 
 t_mean_active = kr_consensus.get("target_mean") if market_data["is_kr"] else market_data.get("target_mean")
@@ -1980,7 +2024,7 @@ with h_left:
     st.markdown(
         f'<div class="hero-card"><div style="display:flex; align-items:center; flex-wrap:wrap; gap:4px;">'
         f'<span class="tag-chip" style="margin:0;">{mkt_tag} · {market_data["currency"]}</span>'
-        f'<span class="tag-chip tag-quant" style="margin:0;">QUANT 적용</span>'
+        f'<span class="tag-chip tag-quant" style="margin:0;">QUANT v3.0</span>'
         f'<span class="tag-chip tag-gray" style="margin:0;">{market_data["sector"]}</span>'
         f'{price_session_badge}</div>'
         f'<div class="stock-name">{market_data["name"]}<span class="stock-ticker">{market_data["ticker"]}</span></div>'
@@ -1990,16 +2034,19 @@ with h_left:
     )
     st.write("")
     mini_items = [
-        ("수급·변동성", q_scores["flow"], f"가중 {int(qw[0]*100)}%"),
-        ("국내·IB 컨센" if market_data["is_kr"] else "해외IB 컨센", q_scores["ib"], f"가중 {int(qw[1]*100)}%"),
-        ("거시(Macro)", q_scores["macro"], f"가중 {int(qw[2]*100)}%"),
-        ("미시(Micro)", q_scores["micro"], f"가중 {int(qw[3]*100)}%"),
+        ("수급·변동성", "flow", q_scores["flow"], f"비중 {int(qw[0]*100)}%"),
+        ("국내·IB 컨센" if market_data["is_kr"] else "해외IB 컨센", "ib", q_scores["ib"], f"비중 {int(qw[1]*100)}%"),
+        ("거시(Macro)", "macro", q_scores["macro"], f"비중 {int(qw[2]*100)}%"),
+        ("미시(Micro)", "micro", q_scores["micro"], f"비중 {int(qw[3]*100)}%"),
     ]
-    for col_b, (lbl, sc, w_lbl) in zip(st.columns(4), mini_items):
+    for col_b, (lbl, fkey, sc, w_lbl) in zip(st.columns(4), mini_items):
+        nc_val = n_ctr[fkey]
+        wp_val = w_pts[fkey]
+        c_cls = "contrib-pos" if nc_val > 0 else ("contrib-neg" if nc_val < 0 else "contrib-neu")
         with col_b:
             st.markdown(
                 f'<div class="mini-score"><div class="mini-score-top"><span>{lbl}</span><span style="color:#4f46e5;">{sc}</span></div>'
-                f'<div class="mini-score-sub">{w_lbl} · 정규화</div>'
+                f'<div class="mini-score-sub"><span>{w_lbl}({wp_val:.1f}점)</span><span class="{c_cls}">{nc_val:+.1f}pt</span></div>'
                 f'<div class="mini-bar-bg"><div class="mini-bar-fill" style="width:{sc}%;"></div></div></div>',
                 unsafe_allow_html=True,
             )
@@ -2014,7 +2061,7 @@ with h_right:
             f'<div class="score-ring" style="background: conic-gradient(#4f46e5 {deg}deg, #e2e8f0 0deg);"><div class="score-ring-inner">'
             f'<div style="font-size:1.55rem; font-weight:800; color:#0f172a; line-height:1;">{total_score}</div><div style="font-size:0.7rem; color:#64748b; margin-top:2px;">/ 100점</div></div></div>'
             f'<div><span class="stance-pill">{stance_label}</span></div>'
-            f'<div class="quant-badge-box">4-Factor Quant v2.0<br>비중 {w_str}</div></div>',
+            f'<div class="quant-badge-box">Quant v3.0 · 비중 {w_str}<br>최대견인: {top_drv[0]} ({top_drv[4]:+.1f}pt)</div></div>',
             unsafe_allow_html=True,
         )
     with t_col:
@@ -2030,20 +2077,24 @@ st.write("")
 st.markdown(
     f'<div class="quant-audit-card">'
     f'<div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">'
-    f'<div><span class="quant-nav-pill">QUANT METHODOLOGY APPLIED</span> '
-    f'<strong style="font-size:0.98rem; margin-left:6px;">4-Factor 연속 정규화 퀀트 분석 모델 산출 내역 ({horizon})</strong></div>'
-    f'<span style="font-size:0.76rem; color:#94a3b8; font-family:\'JetBrains Mono\', monospace;">가중치 [수급 {int(qw[0]*100)}% · 컨센 {int(qw[1]*100)}% · 거시 {int(qw[2]*100)}% · 미시 {int(qw[3]*100)}%] · ATR(14) {quant_meta["atr_pct"]:.2f}%</span></div>'
+    f'<div><span class="quant-nav-pill">QUANT v3.0 · FACTOR CONTRIBUTION</span> '
+    f'<strong style="font-size:0.98rem; margin-left:6px;">4-Factor 퀀트 산출 및 팩터별 점수 기여도 ({horizon})</strong></div>'
+    f'<span style="font-size:0.76rem; color:#cbd5e1; font-family:\'JetBrains Mono\', monospace;">기준(50점) + 순기여({quant_meta["total_net_from_50"]:+.1f}pt) = <b>{total_score}점</b> · ATR(14) {quant_meta["atr_pct"]:.2f}%</span></div>'
     f'<div class="quant-audit-grid">'
     f'<div class="quant-audit-item"><div class="quant-audit-title"><span>① 수급·변동성 (tanh 정규화)</span><span>{q_scores["flow"]}점</span></div>'
+    f'<div class="quant-audit-contrib"><span>가중 {int(qw[0]*100)}% → <b>{w_pts["flow"]:.1f}점</b></span><span>중립대비 <b>{n_ctr["flow"]:+.1f}pt</b></span></div>'
     f'<div class="quant-audit-metric">{quant_meta["flow_sub"]}</div>'
     f'<div class="quant-audit-desc">5일 거래량 대비 외인·기관 순매수 비율(%), 연속 매수일수, Z-Score({tech["z_score"]:+.2f}σ) 및 VIX 결합 정규화</div></div>'
     f'<div class="quant-audit-item"><div class="quant-audit-title"><span>② 컨센서스 (기대수익률 스케일)</span><span>{q_scores["ib"]}점</span></div>'
+    f'<div class="quant-audit-contrib"><span>가중 {int(qw[1]*100)}% → <b>{w_pts["ib"]:.1f}점</b></span><span>중립대비 <b>{n_ctr["ib"]:+.1f}pt</b></span></div>'
     f'<div class="quant-audit-metric">{quant_meta["ib_sub"]}</div>'
     f'<div class="quant-audit-desc">목표가 괴리율(±22% 기준 tanh 연속 함수) 및 애널리스트 매수·강력매수 비중 가중 결합</div></div>'
     f'<div class="quant-audit-item"><div class="quant-audit-title"><span>③ 거시·ATR 보정 추세</span><span>{q_scores["macro"]}점</span></div>'
+    f'<div class="quant-audit-contrib"><span>가중 {int(qw[2]*100)}% → <b>{w_pts["macro"]:.1f}점</b></span><span>중립대비 <b>{n_ctr["macro"]:+.1f}pt</b></span></div>'
     f'<div class="quant-audit-metric">{quant_meta["macro_sub"]}</div>'
     f'<div class="quant-audit-desc">미 10년물 국채금리 편차, 10Y-3M 스프레드, 60일 이격도를 종목 고유 변동성(ATR)으로 표준화</div></div>'
     f'<div class="quant-audit-item"><div class="quant-audit-title"><span>④ 미시 밸류 (이익수익률·로그PBR)</span><span>{q_scores["micro"]}점</span></div>'
+    f'<div class="quant-audit-contrib"><span>가중 {int(qw[3]*100)}% → <b>{w_pts["micro"]:.1f}점</b></span><span>중립대비 <b>{n_ctr["micro"]:+.1f}pt</b></span></div>'
     f'<div class="quant-audit-metric">{quant_meta["micro_sub"]}</div>'
     f'<div class="quant-audit-desc">PER 역수(이익수익률 E/P) 및 PBR 로그 스케일 정규화로 극단치 왜곡 방지</div></div>'
     f'</div></div>',
@@ -2258,7 +2309,7 @@ with tab4:
 
 with tab5:
     nb = market_data["news_bundle"]
-    st.markdown('<div class="sub-card"><span class="tag-chip">NEWS · BULLISH VS BEARISH</span><div class="tab-banner-title-spaced">최근 뉴스 (호재 vs 악재 영향 분석)</div></div>', unsafe_allow_html=True)
+    st.markdown('<div class="sub-card"><span class="tag-chip">NEWS · BULLISH VS BEARISH</span><div class="tab-banner-title-spaced">최근 뉴스 (호재 vs 악재 영향 분석 · 원문 링크 연결)</div></div>', unsafe_allow_html=True)
     st.markdown(f'<div class="news-verdict-box"><div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:6px;"><strong style="font-size:1.0rem; color:#0f172a;">호재 vs 악재 주가 영향력 요약</strong><span class="tag-chip">{nb["dominant"]}</span></div><div style="font-size:0.92rem; color:#1e293b; line-height:1.58;">{nb["summary_line"]}</div></div>', unsafe_allow_html=True)
 
     def _news_html(items: list[dict], is_pos: bool) -> str:
@@ -2267,12 +2318,24 @@ with tab5:
         ncol = "#15803d" if is_pos else "#b91c1c"
         out = []
         for i, it in enumerate(items, 1):
-            kt, ot, src = it.get("ko_title") or it.get("title") or "", it.get("title") or "", it.get("source") or "News"
-            dt = f" · {it['pub_date']}" if it.get("pub_date") else ""
+            kt = html.escape(it.get("ko_title") or it.get("title") or "")
+            ot = html.escape(it.get("title") or "")
+            src = html.escape(it.get("source") or "News")
+            raw_u = _sanitize_url(it.get("url") or "")
+            safe_u = html.escape(raw_u, quote=True) if raw_u else ""
+            dt = f" · {html.escape(it['pub_date'])}" if it.get("pub_date") else ""
+
+            if safe_u:
+                title_html = f"<a class='news-link' href='{safe_u}' target='_blank' rel='noopener noreferrer'>{kt}</a>"
+                link_pill = f"<a class='news-ext-pill' href='{safe_u}' target='_blank' rel='noopener noreferrer'>원문 ↗</a>"
+            else:
+                title_html = kt
+                link_pill = ""
+
             tr_b = "<span style='display:inline-block; background:#e0e7ff; color:#3730a3; font-size:0.68rem; font-weight:700; padding:1px 6px; border-radius:4px; margin-left:6px;'>해외·한글번역</span>" if (it.get("is_foreign") and kt != ot) else ""
-            fb_b = f"<span style='display:inline-block; background:#f1f5f9; color:#475569; font-size:0.68rem; font-weight:600; padding:1px 6px; border-radius:4px; margin-left:6px;'>{it['fallback_tag']}</span>" if it.get("fallback_tag") else ""
+            fb_b = f"<span style='display:inline-block; background:#f1f5f9; color:#475569; font-size:0.68rem; font-weight:600; padding:1px 6px; border-radius:4px; margin-left:6px;'>{html.escape(it['fallback_tag'])}</span>" if it.get("fallback_tag") else ""
             ol = f"<div class='news-item-orig'>원문({src}{dt}): {ot}</div>" if (it.get("is_foreign") and kt != ot) else f"<div class='news-item-orig'>출처: {src}{dt}</div>"
-            out.append(f"<div class='news-item'><div class='news-item-title'><span style='color:{ncol}; font-family:\"JetBrains Mono\", monospace;'>#{i}</span> {kt}{tr_b}{fb_b}</div>{ol}</div>")
+            out.append(f"<div class='news-item'><div class='news-item-title'><span style='color:{ncol}; font-family:\"JetBrains Mono\", monospace;'>#{i}</span> {title_html}{link_pill}{tr_b}{fb_b}</div>{ol}</div>")
         return "".join(out)
 
     n1, n2 = st.columns(2)
