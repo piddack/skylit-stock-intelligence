@@ -247,6 +247,13 @@ _safe_signed_float = lambda v: _parse_num(v, signed=True, positive_only=False)
 _is_valid_num = lambda v: v is not None and math.isfinite(float(v))
 
 
+def _fmt_num(val, suffix: str = "", fmt: str = ",.2f", integer: bool = False) -> str:
+    if not _is_valid_num(val):
+        return "-"
+    fv = float(val)
+    return f"{int(round(fv)):,}{suffix}" if integer else f"{fv:{fmt}}{suffix}"
+
+
 def _normalize_ymd(raw_date: str) -> str:
     digits = re.sub(r"[^0-9]", "", str(raw_date or ""))
     if len(digits) == 6:
@@ -681,7 +688,8 @@ def _get_kis_access_token(app_key: str, app_secret: str, force_refresh: bool = F
             entry = mem.get(app_key)
             if not entry and os.path.exists(path):
                 try:
-                    entry = json.load(open(path, "r", encoding="utf-8"))
+                    with open(path, "r", encoding="utf-8") as f:
+                        entry = json.load(f)
                 except Exception:
                     entry = None
             if isinstance(entry, dict) and entry.get("access_token") and float(entry.get("expires_at") or 0) - now_ts > 600:
@@ -693,7 +701,6 @@ def _get_kis_access_token(app_key: str, app_secret: str, force_refresh: bool = F
         if now_ts - float(fail_map.get(app_key) or 0) < 60.0:
             return None, f"한투 토큰 발급 재시도 대기 중({int(60.0 - (now_ts - float(fail_map.get(app_key) or 0)))}초 남음)"
 
-        resp = _http_get.__self__ if False else None
         try:
             tok_res = requests.post(
                 "https://openapi.koreainvestment.com:9443/oauth2/tokenP",
@@ -707,7 +714,8 @@ def _get_kis_access_token(app_key: str, app_secret: str, force_refresh: bool = F
                 mem[app_key] = payload
                 st.session_state["_kis_token_mem"] = mem
                 try:
-                    json.dump(payload, open(path, "w", encoding="utf-8"))
+                    with open(path, "w", encoding="utf-8") as f:
+                        json.dump(payload, f)
                 except Exception:
                     pass
                 return tok, None
@@ -720,23 +728,33 @@ def _get_kis_access_token(app_key: str, app_secret: str, force_refresh: bool = F
             return None, f"한투 API 연결 시간초과: {e}"
 
 
+def _kis_get_json(url: str, headers: dict, params: dict) -> dict:
+    resp = _http_get(url, headers=headers, params=params, timeout=2.5)
+    if resp and resp.status_code == 200:
+        try:
+            data = resp.json()
+            if isinstance(data, dict):
+                return data
+        except Exception:
+            pass
+    return {}
+
+
 def _request_kis_quotations(code: str, token: str, app_key: str, app_secret: str):
     base = "https://openapi.koreainvestment.com:9443"
     hdrs = {"content-type": "application/json; charset=utf-8", "authorization": f"Bearer {token}", "appkey": app_key, "appsecret": app_secret}
     p = {"FID_COND_MRKT_DIV_CODE": "J", "FID_INPUT_ISCD": code}
-    r_inv = (_http_get(f"{base}/uapi/domestic-stock/v1/quotations/inquire-investor", headers={**hdrs, "tr_id": "FHKST01010900"}, params=p, timeout=2.5).json() if _http_get(f"{base}/uapi/domestic-stock/v1/quotations/inquire-investor", headers={**hdrs, "tr_id": "FHKST01010900"}, params=p, timeout=2.5) else {}) or {}
-    r_prc = (_http_get(f"{base}/uapi/domestic-stock/v1/quotations/inquire-price", headers={**hdrs, "tr_id": "FHKST01010100"}, params=p, timeout=2.5).json() if _http_get(f"{base}/uapi/domestic-stock/v1/quotations/inquire-price", headers={**hdrs, "tr_id": "FHKST01010100"}, params=p, timeout=2.5) else {}) or {}
-    r_opn_resp = _http_get(
+    r_inv = _kis_get_json(f"{base}/uapi/domestic-stock/v1/quotations/inquire-investor", {**hdrs, "tr_id": "FHKST01010900"}, p)
+    r_prc = _kis_get_json(f"{base}/uapi/domestic-stock/v1/quotations/inquire-price", {**hdrs, "tr_id": "FHKST01010100"}, p)
+    r_opn = _kis_get_json(
         f"{base}/uapi/domestic-stock/v1/quotations/invest-opinion",
-        headers={**hdrs, "tr_id": "FHKST663300C0", "custtype": "P"},
-        params={
+        {**hdrs, "tr_id": "FHKST663300C0", "custtype": "P"},
+        {
             "FID_COND_MRKT_DIV_CODE": "J", "FID_COND_SCR_DIV_CODE": "16633", "FID_INPUT_ISCD": code,
             "FID_INPUT_DATE_1": (now_kst() - timedelta(days=180)).strftime("%Y%m%d"),
             "FID_INPUT_DATE_2": now_kst().strftime("%Y%m%d"),
         },
-        timeout=2.5,
     )
-    r_opn = (r_opn_resp.json() if r_opn_resp and r_opn_resp.status_code == 200 else {}) or {}
     return r_inv, r_prc, r_opn
 
 
@@ -1816,11 +1834,34 @@ with tab4:
     st.markdown('<div class="sub-card"><span class="tag-chip">MACRO · MICRO & VALUATION</span><div class="tab-banner-title">거시(Macro) · 미시(Micro) 핵심 지표</div></div>', unsafe_allow_html=True)
     if market_data["is_kr"]:
         if not kis_err and kis_price:
-            kp, kb = _safe_float(kis_price.get("per")), _safe_float(kis_price.get("pbr"))
-            ke, kbp, kfr = _safe_signed_float(kis_price.get("eps")), _safe_float(kis_price.get("bps")), _safe_float(kis_price.get("hts_frgn_ehrt"))
-            st.markdown(f"<div class='sub-card' style='border-left:4px solid #4f46e5;'><div style='font-weight:800; color:#0f172a; margin-bottom:8px; font-size:0.95rem;'>한국투자증권(KIS) Open API 조회 지표</div><div style='display:flex; flex-wrap:wrap; gap:16px; font-size:0.86rem; color:#1e293b; font-family:\"JetBrains Mono\", monospace;'><span><b>PER:</b> {f'{kp:.2f}배' if kp else '-'}</span><span><b>PBR:</b> {f'{kb:.2f}배' if kb else '-'}</span><span><b>EPS:</b> {f'{int(round(ke)):,}원' if ke else '-'}</span><span><b>BPS:</b> {f'{int(round(kbp)):,}원' if kbp else '-'}</span><span><b>외인소진율:</b> {f'{kfr:.2f}%' if kfr else '-'}</span></div></div>", unsafe_allow_html=True)
+            f_per = _fmt_num(_safe_float(kis_price.get("per")), "배")
+            f_pbr = _fmt_num(_safe_float(kis_price.get("pbr")), "배")
+            f_eps = _fmt_num(_safe_signed_float(kis_price.get("eps")), "원", integer=True)
+            f_bps = _fmt_num(_safe_float(kis_price.get("bps")), "원", integer=True)
+            f_frgn = _fmt_num(_safe_float(kis_price.get("hts_frgn_ehrt")), "%")
+            st.markdown(
+                f"<div class='sub-card' style='border-left:4px solid #4f46e5;'>"
+                f"<div style='font-weight:800; color:#0f172a; margin-bottom:8px; font-size:0.95rem;'>한국투자증권(KIS) Open API 조회 지표</div>"
+                f"<div style='display:flex; flex-wrap:wrap; gap:16px; font-size:0.86rem; color:#1e293b; font-family:\"JetBrains Mono\", monospace;'>"
+                f"<span><b>PER:</b> {f_per}</span><span><b>PBR:</b> {f_pbr}</span><span><b>EPS:</b> {f_eps}</span>"
+                f"<span><b>BPS:</b> {f_bps}</span><span><b>외인소진율:</b> {f_frgn}</span></div></div>",
+                unsafe_allow_html=True,
+            )
         else:
-            st.markdown(f"<div class='sub-card' style='border-left:4px solid #059669;'><div style='font-weight:800; color:#0f172a; margin-bottom:8px; font-size:0.95rem;'>네이버 금융 펀더멘털 지표 <span style='font-size:0.74rem; font-weight:600; color:#64748b;'>(KIS 미연결 자동 폴백)</span></div><div style='display:flex; flex-wrap:wrap; gap:16px; font-size:0.86rem; color:#1e293b; font-family:\"JetBrains Mono\", monospace;'><span><b>PER:</b> {f'{naver_fund[\"per\"]:.2f}배' if _is_valid_num(naver_fund.get('per')) else '-'}</span><span><b>PBR:</b> {f'{naver_fund[\"pbr\"]:.2f}배' if _is_valid_num(naver_fund.get('pbr')) else '-'}</span><span><b>EPS:</b> {f'{int(round(naver_fund[\"eps\"])):,}원' if _is_valid_num(naver_fund.get('eps')) else '-'}</span><span><b>BPS:</b> {f'{int(round(naver_fund[\"bps\"])):,}원' if _is_valid_num(naver_fund.get('bps')) else '-'}</span><span><b>배당수익률:</b> {f'{naver_fund[\"div_yield\"]:.2f}%' if _is_valid_num(naver_fund.get('div_yield')) else '-'}</span><span><b>외인소진율:</b> {f'{naver_fund[\"frgn_rate\"]:.2f}%' if _is_valid_num(naver_fund.get('frgn_rate')) else '-'}</span></div></div>", unsafe_allow_html=True)
+            f_per = _fmt_num(naver_fund.get("per"), "배")
+            f_pbr = _fmt_num(naver_fund.get("pbr"), "배")
+            f_eps = _fmt_num(naver_fund.get("eps"), "원", integer=True)
+            f_bps = _fmt_num(naver_fund.get("bps"), "원", integer=True)
+            f_div = _fmt_num(naver_fund.get("div_yield"), "%")
+            f_frgn = _fmt_num(naver_fund.get("frgn_rate"), "%")
+            st.markdown(
+                f"<div class='sub-card' style='border-left:4px solid #059669;'>"
+                f"<div style='font-weight:800; color:#0f172a; margin-bottom:8px; font-size:0.95rem;'>네이버 금융 펀더멘털 지표 <span style='font-size:0.74rem; font-weight:600; color:#64748b;'>(KIS 미연결 자동 폴백)</span></div>"
+                f"<div style='display:flex; flex-wrap:wrap; gap:16px; font-size:0.86rem; color:#1e293b; font-family:\"JetBrains Mono\", monospace;'>"
+                f"<span><b>PER:</b> {f_per}</span><span><b>PBR:</b> {f_pbr}</span><span><b>EPS:</b> {f_eps}</span>"
+                f"<span><b>BPS:</b> {f_bps}</span><span><b>배당수익률:</b> {f_div}</span><span><b>외인소진율:</b> {f_frgn}</span></div></div>",
+                unsafe_allow_html=True,
+            )
     for col_m, (lbl, vs, ss) in zip(st.columns(4), [
         ("12M 선행 PER", f"{fwd_per_val:.2f}배" if fwd_per_val else "-", "컨센서스 추정 기준"),
         ("PBR", f"{pbr_val:.2f}배" if pbr_val else "-", "순자산 대비 주가 배수"),
