@@ -216,7 +216,6 @@ button[data-baseweb="tab"][aria-selected="true"] { background-color: #4f46e5 !im
 .rec-score-pill { background: #eef2ff; color: #4338ca; font-family: 'JetBrains Mono', monospace; font-size: 0.75rem; font-weight: 800; padding: 2px 9px; border-radius: 999px; }
 .rec-metrics { font-size: 0.76rem; color: #475569; font-family: 'JetBrains Mono', monospace; margin: 6px 0; }
 .rec-reason { font-size: 0.84rem; color: #1e293b; line-height: 1.48; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; padding: 8px 11px; }
-.etf-rank-card { background: #ffffff; border: 1px solid #e2e8f0; border-left: 4px solid #4f46e5; border-radius: 12px; padding: 11px 14px; margin-bottom: 8px; }
 
 .acct-card { background: #ffffff; border: 1px solid #e2e8f0; border-top: 4px solid #4f46e5; border-radius: 14px; padding: 14px 16px; margin-bottom: 12px; box-shadow: 0 3px 10px rgba(15, 23, 42, 0.04); }
 .acct-badge { display: inline-block; background: #eef2ff; color: #3730a3; font-size: 0.72rem; font-weight: 800; padding: 2px 8px; border-radius: 6px; margin-bottom: 6px; }
@@ -266,6 +265,7 @@ STOCK_NAME_MAP = {
     "ace 미국빅테크7+데일리타겟커버드콜(합성)": "480020.KS", "ace 미국빅테크7+데일리타겟커버드콜": "480020.KS",
     "tiger 배당커버드콜액티브": "472150.KS",
     "rise 200위클리커버드콜": "475720.KS",
+    "tiger 미국배당+7%프리미엄다우존스": "458760.KS",
     "kodex 미국배당커버드콜액티브": "441640.KS",
     "tiger 미국30년국채커버드콜액티브(h)": "476550.KS",
     "ace 미국배당다우존스": "402970.KS",
@@ -478,7 +478,7 @@ ACCOUNT_POPULAR_ETFS_6M = [
     },
 ]
 
-# --- 탭 9-1: 지난 6개월간 월간 분배율이 높은 월배당 ETF TOP 10 ---
+# --- 탭 9-1: 지난 6개월간 월간 분배율이 높은 월배당 ETF TOP 10 (분배율 내림차순) ---
 MONTHLY_DIVIDEND_RATE_TOP_10 = [
     {
         "rank": 1,
@@ -488,14 +488,6 @@ MONTHLY_DIVIDEND_RATE_TOP_10 = [
         "currency": "KRW",
         "strategy": "미국 반도체 + 데일리 커버드콜",
         "rate_label": "연 환산 ~39%대 · 월 ~3.0~3.2%대",
-        "monthly_rates": {
-            "2026-06": "공시 확인",
-            "2026-07": "특별분배 반영",
-            "2026-08": "3.02% (466원)",
-            "2026-09": "3.13% (433원)",
-            "2026-10": "3.18% (435원)",
-            "2026-11": "월중 기준",
-        },
         "note": "높은 월 분배율이 강점이지만 변동성 확대 구간에는 주가 하락폭도 커질 수 있어 총수익률을 함께 봐야 합니다.",
     },
     {
@@ -506,14 +498,6 @@ MONTHLY_DIVIDEND_RATE_TOP_10 = [
         "currency": "KRW",
         "strategy": "코리아밸류업 + 위클리 고정 커버드콜",
         "rate_label": "연 환산 ~37~39%대 · 월 ~3.2%대",
-        "monthly_rates": {
-            "2026-06": "공시 확인",
-            "2026-07": "590원 지급",
-            "2026-08": "위클리 고정",
-            "2026-09": "위클리 고정",
-            "2026-10": "위클리 고정",
-            "2026-11": "3.29% (420원)",
-        },
         "note": "국내 지수 변동성과 옵션 프리미엄에 따라 높은 월 분배율을 보였으나 지수 조정 시 원금 변동에 유의해야 합니다.",
     },
     {
@@ -524,14 +508,6 @@ MONTHLY_DIVIDEND_RATE_TOP_10 = [
         "currency": "KRW",
         "strategy": "미국 빅테크 + 데일리 커버드콜",
         "rate_label": "연 환산 ~35~36%대 · 월 ~3.0~3.2%대",
-        "monthly_rates": {
-            "2026-06": "공시 확인",
-            "2026-07": "특별분배 반영",
-            "2026-08": "3.04% (335원)",
-            "2026-09": "3.07% (301원)",
-            "2026-10": "3.08% (301원)",
-            "2026-11": "3.15% (월중)",
-        },
         "note": "미국 빅테크 기초자산과 데일리 콜옵션 프리미엄 결합으로 월 3% 내외 분배 흐름을 보였습니다.",
     },
     {
@@ -542,14 +518,6 @@ MONTHLY_DIVIDEND_RATE_TOP_10 = [
         "currency": "KRW",
         "strategy": "국내 배당주·우선주 + 액티브 커버드콜",
         "rate_label": "연 환산 ~31~32%대 · 월 ~2.0%대",
-        "monthly_rates": {
-            "2026-06": "월 ~2.0%",
-            "2026-07": "월 ~2.0%",
-            "2026-08": "월 ~2.0%",
-            "2026-09": "425원 (~2%)",
-            "2026-10": "월 ~2.0%",
-            "2026-11": "월 ~2.0%",
-        },
         "note": "배당주·우선주와 액티브 콜매도 비중 조절을 통해 월 2%대 분배 흐름을 이어갔습니다.",
     },
     {
@@ -560,14 +528,6 @@ MONTHLY_DIVIDEND_RATE_TOP_10 = [
         "currency": "KRW",
         "strategy": "코스피200 + 위클리 커버드콜",
         "rate_label": "연 환산 ~29%대 · 월 ~2% 초중반대",
-        "monthly_rates": {
-            "2026-06": "공시 확인",
-            "2026-07": "공시 확인",
-            "2026-08": "위클리 분배",
-            "2026-09": "위클리 분배",
-            "2026-10": "위클리 분배",
-            "2026-11": "위클리 분배",
-        },
         "note": "코스피200 위클리 옵션 전략으로 높은 월 분배를 추구하는 국내 대표 위클리 커버드콜 중 하나입니다.",
     },
     {
@@ -578,14 +538,6 @@ MONTHLY_DIVIDEND_RATE_TOP_10 = [
         "currency": "KRW",
         "strategy": "코스피200 + 타겟 위클리 커버드콜",
         "rate_label": "연 환산 ~22~23%대 · 월 ~1.5~2%대",
-        "monthly_rates": {
-            "2026-06": "타겟 위클리",
-            "2026-07": "타겟 위클리",
-            "2026-08": "타겟 위클리",
-            "2026-09": "타겟 위클리",
-            "2026-10": "타겟 위클리",
-            "2026-11": "타겟 위클리",
-        },
         "note": "순자산 규모와 거래대금이 넉넉해 유동성과 월 분배 안정성을 함께 중시할 때 많이 거론됩니다.",
     },
     {
@@ -596,76 +548,43 @@ MONTHLY_DIVIDEND_RATE_TOP_10 = [
         "currency": "KRW",
         "strategy": "나스닥100 + 타겟 데일리 커버드콜",
         "rate_label": "연 환산 ~15~17%대 · 월 ~1.2~1.4%대",
-        "monthly_rates": {
-            "2026-06": "타겟 데일리",
-            "2026-07": "타겟 데일리",
-            "2026-08": "타겟 데일리",
-            "2026-09": "타겟 데일리",
-            "2026-10": "타겟 데일리",
-            "2026-11": "타겟 데일리",
-        },
         "note": "나스닥100 성장성과 타겟 월 분배율 구조를 결합한 대표 미국 데일리 커버드콜 ETF입니다.",
     },
     {
         "rank": 8,
-        "name": "TIGER 미국배당+7%프리미엄다우존스",
-        "ticker": "458760.KS",
-        "code": "458760",
-        "currency": "KRW",
-        "strategy": "미국 배당다우존스 + 7% 프리미엄 커버드콜",
-        "rate_label": "연 환산 ~10~11%대 · 월 ~0.8~0.9%대",
-        "monthly_rates": {
-            "2026-06": "월 ~0.9%",
-            "2026-07": "월 ~0.9%",
-            "2026-08": "월 ~0.9%",
-            "2026-09": "월 ~0.9%",
-            "2026-10": "월 ~0.9%",
-            "2026-11": "월 ~0.9%",
-        },
-        "note": "배당다우존스 기초자산에 약 7% 수준 콜옵션 프리미엄을 더해 상대적으로 완만한 분배율을 유지합니다.",
-    },
-    {
-        "rank": 9,
         "name": "TIGER 미국30년국채커버드콜액티브(H)",
         "ticker": "476550.KS",
         "code": "476550",
         "currency": "KRW",
         "strategy": "미국 30년 국채 + 커버드콜",
         "rate_label": "연 환산 ~11~12%대 · 월 ~0.9~1.0%대",
-        "monthly_rates": {
-            "2026-06": "월 ~1.0%",
-            "2026-07": "월 ~1.0%",
-            "2026-08": "월 ~1.0%",
-            "2026-09": "월 ~1.0%",
-            "2026-10": "월 ~1.0%",
-            "2026-11": "월 ~1.0%",
-        },
         "note": "주식형 커버드콜과 달리 미국 장기채 기반으로 운용되어 금리 방향성·채권 듀레이션 영향을 받습니다.",
     },
     {
-        "rank": 10,
+        "rank": 9,
         "name": "KODEX 미국배당커버드콜액티브",
         "ticker": "441640.KS",
         "code": "441640",
         "currency": "KRW",
         "strategy": "미국 배당주 + 액티브 커버드콜",
         "rate_label": "연 환산 ~10~12%대 · 월 ~0.8~1.0%대",
-        "monthly_rates": {
-            "2026-06": "월 ~0.9%",
-            "2026-07": "월 ~0.9%",
-            "2026-08": "월 ~0.9%",
-            "2026-09": "월 ~0.9%",
-            "2026-10": "월 ~0.9%",
-            "2026-11": "월 ~0.9%",
-        },
         "note": "미국 배당주 기반 액티브 커버드콜로 분배율과 변동성 관리의 절충점을 찾는 투자자들이 참고합니다.",
+    },
+    {
+        "rank": 10,
+        "name": "TIGER 미국배당+7%프리미엄다우존스",
+        "ticker": "458760.KS",
+        "code": "458760",
+        "currency": "KRW",
+        "strategy": "미국 배당다우존스 + 7% 프리미엄 커버드콜",
+        "rate_label": "연 환산 ~10~11%대 · 월 ~0.8~0.9%대",
+        "note": "배당다우존스 기초자산에 약 7% 수준 콜옵션 프리미엄을 더해 상대적으로 완만한 분배율을 유지합니다.",
     },
 ]
 
-# --- 탭 9-2: 지난 6개월간 총수익률(분배금+주가변동) 관점 상위 월배당 ETF TOP 10 ---
+# --- 탭 9-2: 지난 6개월간 총수익률(분배금+주가변동) 관점 월배당 ETF TOP 10 (실제 총수익률 내림차순 자동 정렬) ---
 MONTHLY_DIVIDEND_TOTAL_RETURN_TOP_10 = [
     {
-        "rank": 1,
         "name": "ACE 미국빅테크7+데일리타겟커버드콜(합성)",
         "ticker": "480020.KS",
         "code": "480020",
@@ -673,18 +592,9 @@ MONTHLY_DIVIDEND_TOTAL_RETURN_TOP_10 = [
         "strategy": "미국 빅테크 + 데일리 커버드콜",
         "est_6m_div_pct": 16.5,
         "tr_summary": "고분배(~3%대/월) + 빅테크 기초자산 추세 결합",
-        "monthly_rates": {
-            "2026-06": "공시 확인",
-            "2026-07": "특별분배 반영",
-            "2026-08": "3.04% (335원)",
-            "2026-09": "3.07% (301원)",
-            "2026-10": "3.08% (301원)",
-            "2026-11": "3.15% (월중)",
-        },
         "note": "월 분배율이 높으면서도 빅테크 성장 기초자산이 동반될 때 총수익률 방어·상승력이 돋보이는 유형입니다.",
     },
     {
-        "rank": 2,
         "name": "KODEX 200타겟위클리커버드콜",
         "ticker": "498400.KS",
         "code": "498400",
@@ -692,18 +602,9 @@ MONTHLY_DIVIDEND_TOTAL_RETURN_TOP_10 = [
         "strategy": "코스피200 + 타겟 위클리 커버드콜",
         "est_6m_div_pct": 11.5,
         "tr_summary": "위클리 분배 + 지수·옵션 탄력 균형",
-        "monthly_rates": {
-            "2026-06": "타겟 위클리",
-            "2026-07": "타겟 위클리",
-            "2026-08": "타겟 위클리",
-            "2026-09": "타겟 위클리",
-            "2026-10": "타겟 위클리",
-            "2026-11": "타겟 위클리",
-        },
         "note": "초고배당 극단치 대비 상방 참여 여지와 분배금의 균형을 맞춰 총수익률 관점에서 자주 비교됩니다.",
     },
     {
-        "rank": 3,
         "name": "TIGER 미국나스닥100타겟데일리커버드콜",
         "ticker": "486290.KS",
         "code": "486290",
@@ -711,18 +612,9 @@ MONTHLY_DIVIDEND_TOTAL_RETURN_TOP_10 = [
         "strategy": "나스닥100 + 타겟 데일리 커버드콜",
         "est_6m_div_pct": 8.2,
         "tr_summary": "나스닥100 성장성 + 월 ~1.2~1.4% 분배",
-        "monthly_rates": {
-            "2026-06": "타겟 데일리",
-            "2026-07": "타겟 데일리",
-            "2026-08": "타겟 데일리",
-            "2026-09": "타겟 데일리",
-            "2026-10": "타겟 데일리",
-            "2026-11": "타겟 데일리",
-        },
         "note": "나스닥100 지수의 중장기 성장성과 월간 현금흐름을 함께 챙기려는 총수익률 지향형입니다.",
     },
     {
-        "rank": 4,
         "name": "TIGER 배당커버드콜액티브",
         "ticker": "472150.KS",
         "code": "472150",
@@ -730,18 +622,9 @@ MONTHLY_DIVIDEND_TOTAL_RETURN_TOP_10 = [
         "strategy": "국내 배당주·우선주 + 액티브 커버드콜",
         "est_6m_div_pct": 12.0,
         "tr_summary": "배당주·우선주 + 액티브 옵션 조절",
-        "monthly_rates": {
-            "2026-06": "월 ~2.0%",
-            "2026-07": "월 ~2.0%",
-            "2026-08": "월 ~2.0%",
-            "2026-09": "425원 (~2%)",
-            "2026-10": "월 ~2.0%",
-            "2026-11": "월 ~2.0%",
-        },
         "note": "기초 배당 자산과 액티브 옵션 운용을 조합해 현금흐름과 총수익률 균형을 노립니다.",
     },
     {
-        "rank": 5,
         "name": "ACE 미국반도체데일리타겟커버드콜(합성)",
         "ticker": "480040.KS",
         "code": "480040",
@@ -749,18 +632,9 @@ MONTHLY_DIVIDEND_TOTAL_RETURN_TOP_10 = [
         "strategy": "미국 반도체 + 데일리 커버드콜",
         "est_6m_div_pct": 18.0,
         "tr_summary": "분배율 최상위권 · 반도체 변동성 연동",
-        "monthly_rates": {
-            "2026-06": "공시 확인",
-            "2026-07": "특별분배 반영",
-            "2026-08": "3.02% (466원)",
-            "2026-09": "3.13% (433원)",
-            "2026-10": "3.18% (435원)",
-            "2026-11": "월중 기준",
-        },
         "note": "분배금 누적 규모가 크지만 반도체 주가 변동폭이 커서 매수 시점과 총수익률 추이를 함께 봐야 합니다.",
     },
     {
-        "rank": 6,
         "name": "RISE 코리아밸류업위클리고정커버드콜",
         "ticker": "0094M0.KS",
         "code": "0094M0",
@@ -768,18 +642,9 @@ MONTHLY_DIVIDEND_TOTAL_RETURN_TOP_10 = [
         "strategy": "코리아밸류업 + 위클리 고정 커버드콜",
         "est_6m_div_pct": 17.5,
         "tr_summary": "높은 분배 누적 + 국내 밸류업·지수 연동",
-        "monthly_rates": {
-            "2026-06": "공시 확인",
-            "2026-07": "590원 지급",
-            "2026-08": "위클리 고정",
-            "2026-09": "위클리 고정",
-            "2026-10": "위클리 고정",
-            "2026-11": "3.29% (420원)",
-        },
         "note": "분배금 기여도가 높으나 지수 하락 구간에는 주가 하락 상쇄 여부를 점검해야 합니다.",
     },
     {
-        "rank": 7,
         "name": "KODEX 미국배당커버드콜액티브",
         "ticker": "441640.KS",
         "code": "441640",
@@ -787,18 +652,9 @@ MONTHLY_DIVIDEND_TOTAL_RETURN_TOP_10 = [
         "strategy": "미국 배당주 + 액티브 커버드콜",
         "est_6m_div_pct": 5.4,
         "tr_summary": "미국 배당주 기반 · 비교적 완만한 변동성",
-        "monthly_rates": {
-            "2026-06": "월 ~0.9%",
-            "2026-07": "월 ~0.9%",
-            "2026-08": "월 ~0.9%",
-            "2026-09": "월 ~0.9%",
-            "2026-10": "월 ~0.9%",
-            "2026-11": "월 ~0.9%",
-        },
         "note": "극단적 고배당 대신 기초 배당주 흐름과 완만한 현금흐름을 결합한 타입입니다.",
     },
     {
-        "rank": 8,
         "name": "TIGER 미국배당+7%프리미엄다우존스",
         "ticker": "458760.KS",
         "code": "458760",
@@ -806,18 +662,9 @@ MONTHLY_DIVIDEND_TOTAL_RETURN_TOP_10 = [
         "strategy": "미국 배당다우존스 + 7% 프리미엄 커버드콜",
         "est_6m_div_pct": 5.2,
         "tr_summary": "배당다우존스 안정성 + 월 분배 병행",
-        "monthly_rates": {
-            "2026-06": "월 ~0.9%",
-            "2026-07": "월 ~0.9%",
-            "2026-08": "월 ~0.9%",
-            "2026-09": "월 ~0.9%",
-            "2026-10": "월 ~0.9%",
-            "2026-11": "월 ~0.9%",
-        },
         "note": "방어적 배당주 성격과 월 분배금의 조화를 추구하는 상품입니다.",
     },
     {
-        "rank": 9,
         "name": "RISE 200위클리커버드콜",
         "ticker": "475720.KS",
         "code": "475720",
@@ -825,18 +672,9 @@ MONTHLY_DIVIDEND_TOTAL_RETURN_TOP_10 = [
         "strategy": "코스피200 + 위클리 커버드콜",
         "est_6m_div_pct": 13.0,
         "tr_summary": "코스피200 위클리 분배 + 지수 추세 연동",
-        "monthly_rates": {
-            "2026-06": "공시 확인",
-            "2026-07": "공시 확인",
-            "2026-08": "위클리 분배",
-            "2026-09": "위클리 분배",
-            "2026-10": "위클리 분배",
-            "2026-11": "위클리 분배",
-        },
         "note": "코스피200 지수 추세와 주간 옵션 분배가 결합되어 지수 흐름에 따라 총수익률이 달라집니다.",
     },
     {
-        "rank": 10,
         "name": "TIGER 미국30년국채커버드콜액티브(H)",
         "ticker": "476550.KS",
         "code": "476550",
@@ -844,14 +682,6 @@ MONTHLY_DIVIDEND_TOTAL_RETURN_TOP_10 = [
         "strategy": "미국 30년 국채 + 커버드콜",
         "est_6m_div_pct": 5.8,
         "tr_summary": "장기국채 금리·듀레이션 + 월 ~1% 내외 분배",
-        "monthly_rates": {
-            "2026-06": "월 ~1.0%",
-            "2026-07": "월 ~1.0%",
-            "2026-08": "월 ~1.0%",
-            "2026-09": "월 ~1.0%",
-            "2026-10": "월 ~1.0%",
-            "2026-11": "월 ~1.0%",
-        },
         "note": "금리 환경에 따라 채권 가격 변동이 총수익률에 영향을 주는 채권형 인컴 대안입니다.",
     },
 ]
@@ -3367,215 +3197,225 @@ with tab4:
     with m3:
         st.markdown(_stat_tile_html("PER / 추정PER", f"{_fmt_num(per_val, '배', ',.1f')} / {_fmt_num(fwd_per_val, '배', ',.1f')}", f"PBR {_fmt_num(pbr_val, '배', ',.2f')}", quant_meta["micro_sub"]), unsafe_allow_html=True)
     with m4:
-        st.markdown(_stat_tile_html("52주 고가 / 저가", f"{market_data['high_52w']:{fmt}} / {market_data['low_52w']:{fmt}}{unit}", f"60일선 괴리 {quant_meta['g60_pct']:+.1f}%", quant_meta["macro_sub"]), unsafe_allow_html=True)
+        st.markdown(_stat_tile_html("52주 고가 / 저가", f"{market_data['high_52w']:{fmt}} / {market_data['low_52w']:{fmt}}", f"현재가 {market_data['price']:{fmt}}{unit}", quant_meta["macro_sub"]), unsafe_allow_html=True)
 
 with tab5:
-    nb = market_data.get("news_bundle") or {}
-    st.markdown(
-        f'<div class="news-verdict-box"><div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:6px;">'
-        f'<span class="tag-chip" style="margin:0;">NEWS SENTIMENT · {market_data["name"]}</span>'
-        f'<span style="font-size:0.8rem; font-weight:800; color:#3730a3;">{nb.get("dominant", "최근 동향")}</span></div>'
-        f'<div style="font-size:0.88rem; color:#1e293b; line-height:1.52;">{nb.get("summary_line", "")}</div></div>',
-        unsafe_allow_html=True,
-    )
+    nb = market_data["news_bundle"]
+    st.markdown(f'<div class="sub-card"><span class="tag-chip">NEWS SENTIMENT · {nb["window_days"]}D</span><div class="tab-banner-title">{market_data["name"]} ({market_data["ticker"]}) 최근 뉴스 (호재 vs 악재)</div></div>', unsafe_allow_html=True)
+    st.markdown(f'<div class="news-verdict-box"><div style="font-size:0.85rem; font-weight:800; color:#3730a3;">뉴스 종합 판정: {nb["dominant"]}</div><div style="font-size:0.88rem; color:#1e293b; margin-top:4px; line-height:1.5;">{nb["summary_line"]}</div></div>', unsafe_allow_html=True)
+    nl, nr = st.columns(2)
 
-    def _render_news_col(items: list[dict], heading: str, badge_bg: str, badge_fg: str):
-        st.markdown(f"<div style='font-size:0.95rem; font-weight:800; color:#0f172a; margin-bottom:8px;'>{heading}</div>", unsafe_allow_html=True)
+    def _render_news_col(items: list[dict], heading: str, h_color: str):
+        st.markdown(f"<h4 style='color:{h_color}; margin-bottom:10px;'>{heading} ({len(items)}건)</h4>", unsafe_allow_html=True)
         if not items:
-            st.info("해당 분류의 최근 뉴스가 없습니다.")
+            st.info("표시할 뉴스가 없습니다.")
             return
-        for idx, it in enumerate(items[:10], 1):
-            ko_t = html.escape(it.get("ko_title") or it.get("title") or "")
-            raw_t = html.escape(it.get("title") or "")
-            src_s = html.escape(it.get("source") or "")
-            dt_s = html.escape(it.get("pub_date") or "")
-            u = _sanitize_url(it.get("url") or "")
-            f_tag = it.get("fallback_tag")
-            tag_html = f"<span style='background:{badge_bg}; color:{badge_fg}; font-size:0.68rem; font-weight:700; padding:1px 6px; border-radius:4px; margin-left:5px;'>{html.escape(f_tag)}</span>" if f_tag else ""
-            link_h = f"<a class='news-link' href='{html.escape(u)}' target='_blank' rel='noopener noreferrer'>{ko_t}</a><a class='news-ext-pill' href='{html.escape(u)}' target='_blank' rel='noopener noreferrer'>원문↗</a>" if u else ko_t
-            orig_h = f"<div class='news-item-orig'>EN: {raw_t} · {src_s} · {dt_s}</div>" if (it.get("is_foreign") and raw_t != ko_t) else f"<div class='news-item-orig'>{src_s} · {dt_s}</div>"
-            st.markdown(f"<div class='news-item'><div class='news-item-title'>{idx}. {link_h}{tag_html}</div>{orig_h}</div>", unsafe_allow_html=True)
+        for it in items:
+            raw_t = it.get("title") or ""
+            ko_t = it.get("ko_title") or raw_t
+            url_s = _sanitize_url(it.get("url") or "")
+            tag_s = f' · <span style="color:#4f46e5;">{html.escape(it["fallback_tag"])}</span>' if it.get("fallback_tag") else ""
+            if url_s:
+                link_h = f'<a class="news-link" href="{html.escape(url_s)}" target="_blank" rel="noopener noreferrer">{html.escape(ko_t)}</a><a class="news-ext-pill" href="{html.escape(url_s)}" target="_blank" rel="noopener noreferrer">원문 ↗</a>'
+            else:
+                link_h = f'<span>{html.escape(ko_t)}</span>'
+            orig_h = f'<div class="news-item-orig">원문: {html.escape(raw_t)}</div>' if (ko_t != raw_t) else ""
+            st.markdown(
+                f'<div class="news-item"><div class="news-item-title">{link_h}</div>{orig_h}'
+                f'<div style="font-size:0.74rem; color:#64748b; margin-top:4px;">{html.escape(it.get("source") or "")} · {html.escape(it.get("pub_date") or "")}{tag_s}</div></div>',
+                unsafe_allow_html=True,
+            )
 
-    nc1, nc2 = st.columns(2)
-    with nc1:
-        _render_news_col(nb.get("pos") or [], "긍정 · 호재 뉴스 TOP 10", "#dcfce7", "#15803d")
-    with nc2:
-        _render_news_col(nb.get("neg") or [], "부정 · 악재 및 경계 뉴스 TOP 10", "#fee2e2", "#b91c1c")
+    with nl:
+        _render_news_col(nb.get("pos") or [], "긍정 · 호재 뉴스", "#15803d")
+    with nr:
+        _render_news_col(nb.get("neg") or [], "부정 · 악재 · 체크 변수", "#b91c1c")
 
 with tab6:
-    st.markdown(f'<div class="sub-card"><span class="tag-chip">TECHNICAL LEVELS & SCENARIOS</span><div class="tab-banner-title">{market_data["name"]} ({market_data["ticker"]}) 분할 매수·익절 타점 및 시나리오</div></div>', unsafe_allow_html=True)
-    tc1, tc2, tc3 = st.columns(3)
-    with tc1:
-        st.markdown(
-            f"<div class='tech-target-card tech-card-buy'><div class='tech-target-lbl'>분할 매수 타점 (1차 / 2차 / 3차)</div>"
-            f"<div class='tech-target-val'>{tech['buy_1']:{fmt}}{unit}</div>"
-            f"<div class='tech-target-sub'>2차 {tech['buy_2']:{fmt}}{unit} · 3차 {tech['buy_3']:{fmt}}{unit}</div></div>",
-            unsafe_allow_html=True,
-        )
-    with tc2:
-        st.markdown(
-            f"<div class='tech-target-card tech-card-sell'><div class='tech-target-lbl'>분할 익절 타점 (1차 / 2차 / 3차)</div>"
-            f"<div class='tech-target-val'>{tech['sell_1']:{fmt}}{unit}</div>"
-            f"<div class='tech-target-sub'>2차 {tech['sell_2']:{fmt}}{unit} · 3차 {tech['sell_3']:{fmt}}{unit}</div></div>",
-            unsafe_allow_html=True,
-        )
-    with tc3:
-        st.markdown(
-            f"<div class='tech-target-card tech-card-stop'><div class='tech-target-lbl'>손절 · 리스크 관리 기준선</div>"
-            f"<div class='tech-target-val'>{tech['stop_ref']:{fmt}}{unit}</div>"
-            f"<div class='tech-target-sub'>Z-Score {tech['z_score']:+.2f}σ · StochRSI {tech['stoch_rsi']:.1f}</div></div>",
-            unsafe_allow_html=True,
-        )
+    st.markdown(f'<div class="sub-card"><span class="tag-chip">TECHNICAL LEVELS &amp; SCENARIOS</span><div class="tab-banner-title">{market_data["name"]} ({market_data["ticker"]}) 기술적 매수·매도 타점 및 시나리오</div></div>', unsafe_allow_html=True)
+    st.markdown(f'<div class="sub-card"><div style="font-size:0.95rem; font-weight:800; color:#0f172a;">{tech["signal_title"]}</div><div style="font-size:0.86rem; color:#334155; margin-top:4px; line-height:1.5;">{tech["signal_desc"]}</div></div>', unsafe_allow_html=True)
+    t_cards = [
+        ("1차 분할 매수", f"{tech['buy_1']:{fmt}}{unit}", "볼린저 하단·단기 지지", "tech-card-buy"),
+        ("2차 분할 매수", f"{tech['buy_2']:{fmt}}{unit}", "20일선·밴드 하단 지지", "tech-card-buy"),
+        ("3차 적극 매집", f"{tech['buy_3']:{fmt}}{unit}", "60일선·중기 지지 구간", "tech-card-buy"),
+        ("1차 익절 목표", f"{tech['sell_1']:{fmt}}{unit}", "중심선·단기 저항 도달", "tech-card-sell"),
+        ("2차 익절 목표", f"{tech['sell_2']:{fmt}}{unit}", "볼린저 상단 근접 구간", "tech-card-sell"),
+        ("3차 추세 목표", f"{tech['sell_3']:{fmt}}{unit}", "상단 밴드 돌파 연장선", "tech-card-sell"),
+        ("손절·관망 기준", f"{tech['stop_ref']:{fmt}}{unit}", "핵심 지지 이탈 시 방어", "tech-card-stop"),
+    ]
+    for c_box, (lbl, val_s, sub_s, c_cls) in zip(st.columns(7), t_cards):
+        with c_box:
+            st.markdown(f'<div class="tech-target-card {c_cls}"><div class="tech-target-lbl">{lbl}</div><div class="tech-target-val">{val_s}</div><div class="tech-target-sub">{sub_s}</div></div>', unsafe_allow_html=True)
     st.write("")
-    st.info(f"**{tech['signal_title']}** — {tech['signal_desc']}")
+    sc_l, sc_m, sc_r = st.columns(3)
+    with sc_l:
+        st.markdown(_stat_tile_html("상방 돌파 시나리오", f"{tech['sell_2']:{fmt}}{unit} 안착", "거래량 동반 시 3차 목표가 도전", "20일선·60일선 위에서 양봉 유지 시 분할 익절 및 추세 추종"), unsafe_allow_html=True)
+    with sc_m:
+        st.markdown(_stat_tile_html("박스권·눌림목 시나리오", f"{tech['buy_1']:{fmt}} ~ {tech['sell_1']:{fmt}}{unit}", "Z-Score·StochRSI 과열/과매도 확인", "하단 지지선 분할 매수, 상단·중심선 부근 일부 차익실현"), unsafe_allow_html=True)
+    with sc_r:
+        st.markdown(_stat_tile_html("하방 이탈 시나리오", f"{tech['stop_ref']:{fmt}}{unit} 하회 주의", "추세 훼손·악재 확대 경계", "기준가 이탈 시 관망 또는 비중 축소로 계좌 변동성 방어"), unsafe_allow_html=True)
 
 with tab7:
     st.markdown(
-        '<div class="sub-card"><span class="tag-chip">QUANT v3.5 · 3M+ MID/LONG SCREENER</span>'
-        '<div class="tab-banner-title">국내·미국 중장기(3개월~1년+) 퀀트 추천 종목 TOP 5</div>'
+        '<div class="sub-card"><span class="tag-chip">QUANT v3.5 SCREENER · 3M+ MID/LONG</span>'
+        '<div class="tab-banner-title">3개월 이상 중장기 관점 퀀트 추천 종목 TOP 10 (국내 · 미국 · 통합)</div>'
         '<div style="font-size:0.82rem; color:#475569; margin-top:4px;">'
-        '단기 1~2주 스윙이 아닌 <b>3개월 이상 중기·장기 보유 관점</b>으로 수익성(ROE·영업이익률), 60·120일 중장기 추세, 밸류에이션, 컨센서스 여력 및 국내 6대 전략섹터를 종합 평가했습니다.</div></div>',
+        '<b>장기(1년+)</b>는 퀄리티(ROE·영업이익률)·밸류에이션(PER/PBR·이익수익률)·목표가 여력·중장기 추세를, '
+        '<b>중기(3~6개월)</b>는 60일 추세·목표가 여력·펀더멘털 균형을 반영합니다. 국내 유니버스는 <b>반도체·우주·방산·조선·자동차·로봇</b> 6대 전략섹터 가점을 적용했습니다.</div></div>',
         unsafe_allow_html=True,
     )
+    with st.spinner("국내·미국 주요 종목의 펀더멘털·밸류에이션·추세 데이터를 병렬 산출 중..."):
+        scr_kr = run_quant_screener("KR")
+        scr_us = run_quant_screener("US")
 
-    sc_c1, sc_c2, sc_c3 = st.columns([1.4, 1.3, 1.3])
-    with sc_c1:
-        mkt_pick = st.radio("시장 선택", ["국내 (KR · 6대 전략섹터 가중)", "미국 (US · 중장기 코어/성장)"], horizontal=True, key="screener_mkt_pick")
-    with sc_c2:
-        style_pick = st.selectbox(
-            "중장기 평가 기준",
-            ["장기(1년+) 펀더멘털·추세", "중기(3~6개월) 추세·모멘텀", "중장기(3M~1Y+) 균형"],
-            index=0,
-            key="screener_style_pick",
+    rec_sub1, rec_sub2, rec_sub3 = st.tabs([
+        "① 국내 퀀트 추천 TOP 10 (3개월+)",
+        "② 미국 퀀트 추천 TOP 10 (3개월+)",
+        "③ 국내+미국 통합 퀀트 TOP 10",
+    ])
+
+    def _render_quant_rec_tab(rows_data: list[dict], tab_prefix: str):
+        if not rows_data:
+            st.info("스크리너 데이터를 불러오는 중입니다. 잠시 후 다시 시도해 주세요.")
+            return
+        mode_sel = st.radio(
+            "추천 랭킹 기준 선택",
+            ["장기 퀀트 추천 (1년+)", "중기 퀀트 추천 (3~6개월)", "중장기 균형 추천 (3M~1Y+)"],
+            horizontal=True,
+            key=f"{tab_prefix}_mode",
         )
-    with sc_c3:
-        st.write("")
-        if st.button("퀀트 유니버스 즉시 재산출", key="refresh_screener_btn"):
-            run_quant_screener.clear()
-            _fetch_screener_ticker_meta.clear()
-
-    grp = "KR" if mkt_pick.startswith("국내") else "US"
-    with st.spinner("국내·미국 중장기 퀀트 유니버스 스코어링 중..."):
-        scr_rows = run_quant_screener(grp)
-
-    if scr_rows:
-        if style_pick.startswith("중기"):
-            s_key, r_key, card_cls = "score_mid", "reason_mid", "rec-card-mid"
-        elif style_pick.startswith("장기"):
+        if "장기" in mode_sel:
             s_key, r_key, card_cls = "score_long", "reason_long", "rec-card-long"
+        elif "중기" in mode_sel:
+            s_key, r_key, card_cls = "score_mid", "reason_mid", "rec-card-mid"
         else:
             s_key, r_key, card_cls = "score_blend", "reason_blend", "rec-card-blend"
 
-        top5 = sorted(scr_rows, key=lambda x: x[s_key], reverse=True)[:5]
-        for idx_r, item in enumerate(top5, 1):
-            p_fmt = ",.0f" if item["is_kr"] else ",.2f"
-            p_unit = "원" if item["is_kr"] else " USD"
-            roe_s = f"{item['roe']:.1f}%" if _is_valid_num(item.get("roe")) else "-"
-            per_s = f"{item['per']:.1f}배" if _is_valid_num(item.get("per")) else "-"
-            up_s = f"{item['upside']:+.1f}%" if _is_valid_num(item.get("upside")) else "-"
-            btn_key = f"pick_rec_{grp}_{style_pick}_{idx_r}_{item['ticker']}"
-
-            c_info, c_act = st.columns([4.4, 1.0])
-            with c_info:
+        top10 = sorted(rows_data, key=lambda x: x[s_key], reverse=True)[:10]
+        tbl_rows = []
+        for idx_r, r in enumerate(top10, 1):
+            p_f = ",.0f" if r["is_kr"] else ",.2f"
+            u_s = "원" if r["is_kr"] else " USD"
+            p_str = f"{r['price']:{p_f}}{u_s}"
+            per_s = f"{r['per']:.1f}배" if _is_valid_num(r.get("per")) else "-"
+            roe_s = f"{r['roe']:.1f}%" if _is_valid_num(r.get("roe")) else "-"
+            up_s = f"{r['upside']:+.1f}%" if _is_valid_num(r.get("upside")) else "-"
+            tbl_rows.append({
+                "순위": f"{idx_r}위",
+                "종목명": r["name"],
+                "섹터": r["sector"],
+                "퀀트점수": f"{r[s_key]}점",
+                "현재가": p_str,
+                "60D/120D": f"{r['g60']:+.1f}% / {r['g120']:+.1f}%",
+                "PER": per_s,
+                "ROE": roe_s,
+                "목표가여력": up_s,
+            })
+            c_card, c_btn = st.columns([4.4, 1.0])
+            with c_card:
                 st.markdown(
                     f'<div class="rec-card {card_cls}">'
-                    f'<div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">'
-                    f'<div><span class="rec-rank-pill">TOP {idx_r}</span>'
-                    f'<strong style="font-size:1.02rem; color:#0f172a;">{item["name"]}</strong>'
-                    f'<span style="font-size:0.8rem; color:#64748b; margin-left:6px; font-family:\'JetBrains Mono\', monospace;">{item["ticker"]}</span>'
-                    f'<span class="tag-chip" style="margin-left:8px;">{item["sector"]}</span></div>'
-                    f'<div><span class="rec-score-pill">중장기 점수 {item[s_key]} / 100</span></div></div>'
-                    f'<div class="rec-metrics">'
-                    f'현재가 {item["price"]:{p_fmt}}{p_unit} ({item["chg_pct"]:+.2f}%) · '
-                    f'60D {item["g60"]:+.1f}% · 120D {item["g120"]:+.1f}% · '
-                    f'ROE {roe_s} · PER {per_s} · 목표여력 {up_s}</div>'
-                    f'<div class="rec-reason"><b>선정 근거:</b> {item[r_key]}</div></div>',
+                    f'<div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px;">'
+                    f'<div><span class="rec-rank-pill">#{idx_r}</span>'
+                    f'<strong style="font-size:1.02rem; color:#0f172a;">{r["name"]}</strong>'
+                    f'<span style="font-size:0.78rem; color:#64748b; margin-left:6px; font-family:\'JetBrains Mono\', monospace;">{r["ticker"]}</span>'
+                    f'<span class="tag-chip tag-gray" style="margin-left:6px;">{r["sector"]}</span></div>'
+                    f'<div><span class="rec-score-pill">퀀트 {r[s_key]}점</span></div></div>'
+                    f'<div class="rec-metrics">현재가: {p_str} ({r["chg_pct"]:+.2f}%) · 60D 추세: {r["g60"]:+.1f}% · 120D 추세: {r["g120"]:+.1f}% · PER: {per_s} · ROE: {roe_s} · 목표가여력: {up_s}</div>'
+                    f'<div class="rec-reason"><b>선정 사유:</b> {r[r_key]}</div></div>',
                     unsafe_allow_html=True,
                 )
-            with c_act:
+            with c_btn:
                 st.write("")
                 st.write("")
-                if st.button("상세 분석", key=btn_key):
-                    st.session_state["_pending_selected_query"] = item["name"] if item["is_kr"] else item["ticker"]
+                if st.button("종목 분석", key=f"{tab_prefix}_pick_{idx_r}_{r['ticker']}"):
+                    st.session_state["_pending_selected_query"] = r["name"]
                     st.rerun()
+        st.write("")
+        st.markdown("##### 요약 비교표")
+        _render_df(pd.DataFrame(tbl_rows), hide_index=True)
 
-        with st.expander("유니버스 전체 중장기 퀀트 스코어 비교표 보기"):
-            df_scr = pd.DataFrame([
-                {
-                    "종목명": r["name"], "티커": r["ticker"], "섹터": r["sector"],
-                    "현재가": f"{r['price']:,.0f}원" if r["is_kr"] else f"${r['price']:,.2f}",
-                    "60D": f"{r['g60']:+.1f}%", "120D": f"{r['g120']:+.1f}%",
-                    "ROE": f"{r['roe']:.1f}%" if _is_valid_num(r.get("roe")) else "-",
-                    "PER": f"{r['per']:.1f}배" if _is_valid_num(r.get("per")) else "-",
-                    "장기점수": r["score_long"], "중기점수": r["score_mid"], "균형점수": r["score_blend"],
-                }
-                for r in sorted(scr_rows, key=lambda x: x[s_key], reverse=True)
-            ])
-            _render_df(df_scr, hide_index=True)
-    else:
-        st.warning("유니버스 시세 데이터를 불러오지 못했습니다. 잠시 후 다시 시도해 주세요.")
+    with rec_sub1:
+        _render_quant_rec_tab(scr_kr, "rec_kr")
+    with rec_sub2:
+        _render_quant_rec_tab(scr_us, "rec_us")
+    with rec_sub3:
+        _render_quant_rec_tab(scr_kr + scr_us, "rec_all")
 
-    st.markdown('<div class="sub-card" style="margin-top:16px;"><span class="tag-chip">THEMATIC ETF GUIDE</span><div class="tab-banner-title">중장기 유망 테마 ETF 가이드 (참고용)</div></div>', unsafe_allow_html=True)
+    st.write("")
+    st.markdown('<div class="sub-card" style="margin-bottom:8px;"><span class="tag-chip">THEMATIC ETF GUIDE</span><div class="tab-banner-title">중장기 테마별 ETF 가이드 (추천 순위 1위 ~ 5위)</div></div>', unsafe_allow_html=True)
     _render_df(pd.DataFrame(THEMATIC_ETF_GUIDE), hide_index=True)
 
 with tab8:
     st.markdown(
-        '<div class="sub-card"><span class="tag-chip">ACCOUNT POPULAR ETFs · TOP 10</span>'
-        '<div class="tab-banner-title">최근 6개월 계좌별 인기 ETF TOP 10 (ISA · 연금저축 · IRP · 일반 증권)</div>'
+        '<div class="sub-card"><span class="tag-chip">ACCOUNT ETFs · 6M POPULAR TOP 10</span>'
+        '<div class="tab-banner-title">계좌별 인기 ETF TOP 10 (최근 6개월 · 2026년 6~11월)</div>'
         '<div style="font-size:0.82rem; color:#475569; margin-top:4px;">'
-        '각 계좌의 세제·규제 구조(비과세·손익통산·세액공제·위험자산 한도·양도세 공제)에 맞춰 계좌별 TOP 10을 정리했습니다. 일반 증권 계좌에는 국내·미국 대표 ETF가 함께 포함됩니다.</div></div>',
+        '<b>ISA · 연금저축 · IRP · 일반 증권 계좌(국내+미국 ETF)</b>별로 세제 혜택과 자금 유입·활용도가 높은 ETF 상위 10개씩 정리했습니다.</div></div>',
         unsafe_allow_html=True,
     )
-
     all_acct_syms = tuple(
-        row["ticker"]
-        for blk in ACCOUNT_POPULAR_ETFS_6M
-        for row in blk["popular_etfs"]
+        dict.fromkeys(
+            etf_it["ticker"]
+            for acct in ACCOUNT_POPULAR_ETFS_6M
+            for etf_it in acct["popular_etfs"]
+            if etf_it.get("ticker")
+        )
     )
     snap_acct_map = fetch_snapshot_prices_map(all_acct_syms)
 
-    for blk in ACCOUNT_POPULAR_ETFS_6M:
-        st.markdown(
-            f'<div class="acct-card">'
-            f'<div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">'
-            f'<span class="acct-badge">{blk["account_key"]}</span>'
-            f'<span style="font-size:0.78rem; color:#475569; font-weight:600;">{blk["tax_benefit"]}</span></div>'
-            f'<div style="font-size:1.05rem; font-weight:800; color:#0f172a; margin-bottom:8px;">{blk["account_title"]}</div>'
-            f'<div style="font-size:0.82rem; color:#334155; background:#f8fafc; border-radius:8px; padding:8px 10px;">'
-            f'<b>계좌 활용 팁:</b> {blk["strategy_note"]}</div></div>',
-            unsafe_allow_html=True,
-        )
+    acct_tabs = st.tabs([
+        "ISA TOP 10",
+        "연금저축 TOP 10",
+        "IRP TOP 10",
+        "일반 증권(국내+미국) TOP 10",
+    ])
+    for atab, acct_obj in zip(acct_tabs, ACCOUNT_POPULAR_ETFS_6M):
+        with atab:
+            st.markdown(
+                f'<div class="acct-card"><span class="acct-badge">{acct_obj["account_key"]}</span>'
+                f'<div style="font-size:1.05rem; font-weight:800; color:#0f172a;">{acct_obj["account_title"]}</div>'
+                f'<div style="font-size:0.83rem; color:#334155; margin-top:6px;"><b>세제·계좌 특징:</b> {acct_obj["tax_benefit"]}</div>'
+                f'<div style="font-size:0.82rem; color:#475569; margin-top:4px;"><b>운용 포인트:</b> {acct_obj["strategy_note"]}</div></div>',
+                unsafe_allow_html=True,
+            )
+            a_rows = []
+            for rank_i, eit in enumerate(acct_obj["popular_etfs"], 1):
+                sym = eit["ticker"]
+                sp = snap_acct_map.get(sym) or {}
+                pr = sp.get("price")
+                r6 = sp.get("ret_6m_pct")
+                is_kr_e = sym.endswith((".KS", ".KQ"))
+                if _is_valid_num(pr):
+                    p_txt = f"{float(pr):,.0f}원" if is_kr_e else f"${float(pr):,.2f}"
+                else:
+                    p_txt = "-"
+                r6_txt = f"{float(r6):+.2f}%" if _is_valid_num(r6) else "-"
+                a_rows.append({
+                    "순위": f"{rank_i}위",
+                    "ETF 명": eit["etf"],
+                    "티커": sym,
+                    "유형": eit["category"],
+                    "현재가": p_txt,
+                    "6M 주가등락": r6_txt,
+                    "활용 이유": eit["why"],
+                })
+            _render_df(pd.DataFrame(a_rows), hide_index=True)
 
-        rows_tbl = []
-        for r_idx, row in enumerate(blk["popular_etfs"], 1):
-            sym = row["ticker"]
-            sp = snap_acct_map.get(sym) or {}
-            pr = sp.get("price")
-            cp = sp.get("chg_pct")
-            is_kr_e = sp.get("is_kr", sym.endswith((".KS", ".KQ")))
-            if _is_valid_num(pr):
-                p_txt = f"{float(pr):,.0f}원" if is_kr_e else f"${float(pr):,.2f}"
-            else:
-                p_txt = "-"
-            c_txt = f"{float(cp):+.2f}%" if _is_valid_num(cp) else "-"
-            rows_tbl.append({
-                "순위": f"{r_idx}위",
-                "ETF 명": row["etf"],
-                "티커": sym,
-                "구분": row["category"],
-                "현재가": p_txt,
-                "전일비": c_txt,
-                "계좌 활용 포인트": row["why"],
-            })
-        _render_df(pd.DataFrame(rows_tbl), hide_index=True)
-        st.write("")
+            st.write("")
+            pick_cols = st.columns(5)
+            for idx_p, eit in enumerate(acct_obj["popular_etfs"][:10]):
+                with pick_cols[idx_p % 5]:
+                    if st.button(f"{idx_p+1}. {eit['etf']}", key=f"acct_go_{acct_obj['account_key']}_{idx_p}_{eit['ticker']}"):
+                        st.session_state["_pending_selected_query"] = eit["etf"]
+                        st.rerun()
 
 with tab9:
     st.markdown(
         '<div class="sub-card"><span class="tag-chip">MONTHLY DIVIDEND ETFs · TOP 10</span>'
         '<div class="tab-banner-title">월배당 TOP ETF — 분배율 TOP 10 vs 총수익률 TOP 10</div>'
         '<div style="font-size:0.82rem; color:#475569; margin-top:4px;">'
-        '커버드콜·인컴형 ETF는 <b>월 분배율</b>과 <b>주가변동+분배금을 합산한 총수익률(Total Return)</b>이 다를 수 있으므로 두 가지 기준으로 각각 TOP 10을 비교할 수 있게 구성했습니다.</div></div>',
+        '<b>① 분배율 높은 순</b>과 <b>② 총수익률(6개월 주가변동 + 추정분배) 높은 순</b>으로 각각 TOP 10을 정렬해 비교합니다.</div></div>',
         unsafe_allow_html=True,
     )
 
@@ -3595,28 +3435,34 @@ with tab9:
     with div_sub1:
         st.markdown(
             '<div style="font-size:0.86rem; color:#334155; margin-bottom:10px;">'
-            '<b>기준:</b> 최근 6개월(2026년 6~11월) 월간·연환산 분배율 수준이 높게 나타난 월배당 ETF 상위 10종목입니다. 분배율이 높을수록 기초자산 상승 상단이 제한되거나 주가 변동성이 커질 수 있습니다.</div>',
+            '<b>정렬 기준:</b> 최근 6개월(2026년 6~11월) 월간·연환산 분배율이 <b>높은 순서(1위 → 10위)</b>로 정렬했습니다.</div>',
             unsafe_allow_html=True,
         )
-        for item in MONTHLY_DIVIDEND_RATE_TOP_10:
+        rate_sorted = sorted(MONTHLY_DIVIDEND_RATE_TOP_10, key=lambda x: x["rank"])
+        rate_tbl_rows = []
+
+        for idx_d, item in enumerate(rate_sorted, 1):
             sym = item["ticker"]
             sp = snap_div_map.get(sym) or {}
             pr = sp.get("price")
             r6 = sp.get("ret_6m_pct")
             p_str = f"{float(pr):,.0f}원" if _is_valid_num(pr) else "-"
             r6_str = f"{float(r6):+.2f}%" if _is_valid_num(r6) else "-"
-            m_rates = item.get("monthly_rates") or {}
-            m_cols = st.columns(6)
-            for m_col, ym in zip(m_cols, ["2026-06", "2026-07", "2026-08", "2026-09", "2026-10", "2026-11"]):
-                with m_col:
-                    st.markdown(_stat_tile_html(ym, str(m_rates.get(ym) or "-"), "월 분배 참고", "", sm=True), unsafe_allow_html=True)
+
+            rate_tbl_rows.append({
+                "순위": f"{idx_d}위",
+                "ETF 명": item["name"],
+                "분배율": item["rate_label"],
+                "현재가": p_str,
+                "6M 주가등락": r6_str,
+            })
 
             c_info, c_act = st.columns([4.4, 1.0])
             with c_info:
                 st.markdown(
-                    f'<div class="div-top-card" style="margin-top:8px;">'
+                    f'<div class="div-top-card">'
                     f'<div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">'
-                    f'<div><span class="rec-rank-pill">분배율 #{item["rank"]}</span>'
+                    f'<div><span class="rec-rank-pill">분배율 #{idx_d}</span>'
                     f'<strong style="font-size:1.0rem; color:#0f172a;">{item["name"]}</strong>'
                     f'<span style="font-size:0.78rem; color:#64748b; margin-left:6px; font-family:\'JetBrains Mono\', monospace;">{item["ticker"]}</span></div>'
                     f'<div><span class="div-rate-pill">{item["rate_label"]}</span></div></div>'
@@ -3627,18 +3473,21 @@ with tab9:
             with c_act:
                 st.write("")
                 st.write("")
-                if st.button("차트 보기", key=f"div_rate_pick_{item['rank']}_{item['code']}"):
+                if st.button("차트 보기", key=f"div_rate_pick_{idx_d}_{item['code']}"):
                     st.session_state["_pending_selected_query"] = item["name"]
                     st.rerun()
+
+        st.write("")
+        st.markdown("##### 분배율 TOP 10 요약표")
+        _render_df(pd.DataFrame(rate_tbl_rows), hide_index=True)
 
     with div_sub2:
         st.markdown(
             '<div style="font-size:0.86rem; color:#334155; margin-bottom:10px;">'
-            '<b>기준:</b> 분배금 누적 기여도와 기초자산 추세·총수익률(분배금+주가변동) 균형을 기준으로 정리한 월배당 ETF 상위 10종목입니다. '
-            '표의 <b>참고 총수익률 합산</b>은 <i>6개월 주가등락률 + 추정 6개월 분배율</i>로 계산한 참고치입니다.</div>',
+            '<b>정렬 기준:</b> <b>6M 참고 총수익(6개월 주가등락률 + 6개월 추정분배율)이 높은 순서(1위 → 10위)</b>로 자동 정렬했습니다.</div>',
             unsafe_allow_html=True,
         )
-        tr_table_rows = []
+        enriched_tr = []
         for item in MONTHLY_DIVIDEND_TOTAL_RETURN_TOP_10:
             sym = item["ticker"]
             sp = snap_div_map.get(sym) or {}
@@ -3646,15 +3495,32 @@ with tab9:
             r6 = sp.get("ret_6m_pct")
             est_div = float(item.get("est_6m_div_pct") or 0.0)
             est_tr = (float(r6) + est_div) if _is_valid_num(r6) else None
+            sort_val = float(est_tr) if est_tr is not None else (-999.0 + est_div)
+            enriched_tr.append({
+                **item,
+                "_pr": pr,
+                "_r6": r6,
+                "_est_div": est_div,
+                "_est_tr": est_tr,
+                "_sort_val": sort_val,
+            })
+
+        tr_sorted = sorted(enriched_tr, key=lambda x: x["_sort_val"], reverse=True)
+        tr_table_rows = []
+
+        for idx_t, item in enumerate(tr_sorted, 1):
+            pr = item["_pr"]
+            r6 = item["_r6"]
+            est_div = item["_est_div"]
+            est_tr = item["_est_tr"]
 
             p_str = f"{float(pr):,.0f}원" if _is_valid_num(pr) else "-"
             r6_str = f"{float(r6):+.2f}%" if _is_valid_num(r6) else "-"
             tr_str = f"{est_tr:+.2f}%" if est_tr is not None else f"추정분배 +{est_div:.1f}%"
 
             tr_table_rows.append({
-                "순위": f"{item['rank']}위",
+                "순위": f"{idx_t}위",
                 "ETF 명": item["name"],
-                "전략": item["strategy"],
                 "현재가": p_str,
                 "6M 주가등락": r6_str,
                 "6M 추정분배": f"+{est_div:.1f}%",
@@ -3666,7 +3532,7 @@ with tab9:
                 st.markdown(
                     f'<div class="tr-top-card">'
                     f'<div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">'
-                    f'<div><span class="rec-rank-pill">총수익 #{item["rank"]}</span>'
+                    f'<div><span class="rec-rank-pill">총수익 #{idx_t}</span>'
                     f'<strong style="font-size:1.0rem; color:#0f172a;">{item["name"]}</strong>'
                     f'<span style="font-size:0.78rem; color:#64748b; margin-left:6px; font-family:\'JetBrains Mono\', monospace;">{item["ticker"]}</span></div>'
                     f'<div><span class="tr-rate-pill">6M 참고 총수익 {tr_str}</span></div></div>'
@@ -3677,12 +3543,13 @@ with tab9:
             with c_act:
                 st.write("")
                 st.write("")
-                if st.button("차트 보기", key=f"div_tr_pick_{item['rank']}_{item['code']}"):
+                if st.button("차트 보기", key=f"div_tr_pick_{idx_t}_{item['code']}"):
                     st.session_state["_pending_selected_query"] = item["name"]
                     st.rerun()
 
         st.write("")
-        st.markdown("##### 총수익률 관점 TOP 10 비교 요약표")
+        st.markdown("##### 총수익률 TOP 10 비교 요약표 (높은 순 정렬)")
         _render_df(pd.DataFrame(tr_table_rows), hide_index=True)
 
-st.caption("※ 본 대시보드의 지표·점수·목표가·뉴스 감성·계좌별 ETF 및 월배당 ETF 비교 정보는 시장 데이터 및 참고 자료 기반의 분석 보조 정보이며, 최종 투자 판단과 책임은 투자자 본인에게 있습니다.")
+st.write("")
+st.caption("※ 본 분석은 공개 시세·재무·수급·뉴스 데이터 기반 Quant v3.5 참고 지표이며, 실제 투자 판단과 책임은 투자자 본인에게 있습니다.")
