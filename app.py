@@ -21,7 +21,7 @@ import streamlit as st
 import yfinance as yf
 
 st.set_page_config(
-    page_title="Skylit Stock Intelligence",
+    page_title="Skylit Stock Intelligence · Quant v2.0",
     layout="wide",
     initial_sidebar_state="collapsed",
 )
@@ -90,12 +90,14 @@ html, body, [class*="css"] { font-family: 'Inter', -apple-system, BlinkMacSystem
 .top-nav { background: #0f172a; color: #f8fafc; border-radius: 14px; padding: 12px 20px; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px; margin-bottom: 16px; box-shadow: 0 8px 24px rgba(15, 23, 42, 0.12); }
 .brand-title { font-size: 1.15rem; font-weight: 800; letter-spacing: -0.02em; color: #ffffff; }
 .live-pill { background: rgba(16, 185, 129, 0.18); color: #34d399; border: 1px solid rgba(52, 211, 153, 0.4); font-size: 0.72rem; font-weight: 700; padding: 3px 9px; border-radius: 999px; }
+.quant-nav-pill { background: rgba(99, 102, 241, 0.25); color: #c7d2fe; border: 1px solid rgba(129, 140, 248, 0.5); font-size: 0.72rem; font-weight: 800; padding: 3px 10px; border-radius: 999px; font-family: 'JetBrains Mono', monospace; }
 .meta-group { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .meta-pill { background: rgba(255, 255, 255, 0.08); color: #cbd5e1; font-size: 0.78rem; padding: 5px 12px; border-radius: 999px; font-family: 'JetBrains Mono', monospace; }
 .nq-pill-pos { background: rgba(239, 68, 68, 0.18); color: #fca5a5; border: 1px solid rgba(248, 113, 113, 0.4); font-size: 0.76rem; font-weight: 700; padding: 5px 11px; border-radius: 999px; font-family: 'JetBrains Mono', monospace; }
 .nq-pill-neg { background: rgba(59, 130, 246, 0.18); color: #93c5fd; border: 1px solid rgba(96, 165, 250, 0.4); font-size: 0.76rem; font-weight: 700; padding: 5px 11px; border-radius: 999px; font-family: 'JetBrains Mono', monospace; }
 .hero-card { background: #ffffff; border: 1px solid #e2e8f0; border-radius: 18px; padding: 20px 22px; box-shadow: 0 6px 20px rgba(15, 23, 42, 0.05); height: 100%; }
 .tag-chip { display: inline-block; font-size: 0.75rem; font-weight: 600; padding: 3px 9px; border-radius: 6px; background: #eef2ff; color: #4338ca; margin-right: 6px; }
+.tag-quant { background: #0f172a; color: #e0e7ff; font-family: 'JetBrains Mono', monospace; font-size: 0.72rem; font-weight: 700; }
 .tag-gray { background: #f1f5f9; color: #475569; }
 .tab-banner-title { font-size: 1.05rem; font-weight: 800; color: #0f172a; margin-top: 8px; line-height: 1.4; }
 .tab-banner-title-spaced { font-size: 1.05rem; font-weight: 800; color: #0f172a; margin-top: 16px; line-height: 1.4; }
@@ -129,15 +131,23 @@ html, body, [class*="css"] { font-family: 'Inter', -apple-system, BlinkMacSystem
 }
 
 .mini-score { background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 10px; padding: 9px 10px; }
-.mini-score-top { display: flex; justify-content: space-between; font-size: 0.76rem; font-weight: 700; color: #334155; margin-bottom: 6px; }
+.mini-score-top { display: flex; justify-content: space-between; font-size: 0.76rem; font-weight: 700; color: #334155; margin-bottom: 4px; }
+.mini-score-sub { font-size: 0.67rem; color: #64748b; font-family: 'JetBrains Mono', monospace; margin-bottom: 5px; }
 .mini-bar-bg { height: 5px; background: #e2e8f0; border-radius: 999px; overflow: hidden; }
 .mini-bar-fill { height: 100%; background: #4f46e5; border-radius: 999px; }
 .score-ring { width: 104px; height: 104px; border-radius: 50%; display: flex; flex-direction: column; align-items: center; justify-content: center; margin: 0 auto; }
 .score-ring-inner { width: 82px; height: 82px; border-radius: 50%; background: #ffffff; display: flex; flex-direction: column; align-items: center; justify-content: center; }
 .stance-pill { background: #eef2ff; color: #4338ca; font-weight: 700; font-size: 0.78rem; padding: 5px 12px; border-radius: 999px; display: inline-block; margin-top: 10px; }
+.quant-badge-box { background: #f1f5f9; border: 1px solid #cbd5e1; border-radius: 8px; padding: 6px 8px; margin-top: 10px; font-size: 0.68rem; color: #334155; font-family: 'JetBrains Mono', monospace; line-height: 1.4; }
 .thesis-pos { background: #f0fdf4; border: 1px solid #bbf7d0; border-radius: 12px; padding: 12px 14px; margin-bottom: 10px; }
 .thesis-neg { background: #fef2f2; border: 1px solid #fecaca; border-radius: 12px; padding: 12px 14px; }
 .conservative-box { background: #f8fafc; border: 1px solid #cbd5e1; border-left: 4px solid #334155; border-radius: 12px; padding: 12px 14px; margin-top: 10px; }
+.quant-audit-card { background: linear-gradient(135deg, #0f172a 0%, #1e293b 100%); color: #f8fafc; border-radius: 16px; padding: 16px 20px; margin-bottom: 14px; box-shadow: 0 6px 18px rgba(15, 23, 42, 0.10); }
+.quant-audit-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 10px; margin-top: 12px; }
+.quant-audit-item { background: rgba(255, 255, 255, 0.06); border: 1px solid rgba(148, 163, 184, 0.25); border-radius: 10px; padding: 10px 12px; }
+.quant-audit-title { font-size: 0.75rem; font-weight: 700; color: #a5b4fc; display: flex; justify-content: space-between; }
+.quant-audit-metric { font-size: 0.88rem; font-weight: 800; color: #ffffff; font-family: 'JetBrains Mono', monospace; margin: 4px 0; }
+.quant-audit-desc { font-size: 0.74rem; color: #cbd5e1; line-height: 1.42; }
 button[data-baseweb="tab"] { font-weight: 700 !important; font-size: 0.88rem !important; padding: 10px 14px !important; border-radius: 10px !important; }
 button[data-baseweb="tab"][aria-selected="true"] { background-color: #4f46e5 !important; color: #ffffff !important; }
 .sub-card { background: #ffffff; border: 1px solid #e2e8f0; border-radius: 16px; padding: 16px 20px; box-shadow: 0 4px 14px rgba(15, 23, 42, 0.04); margin-bottom: 14px; }
@@ -921,7 +931,7 @@ def compute_stoch_rsi(close: pd.Series, rsi_len=14, stoch_len=14, smooth_k=3) ->
     return float(val) if _is_valid_num(val) else 50.0
 
 
-def build_technical_signals(close: pd.Series, ma20: float, ma60: float, low_52w: float):
+def build_technical_signals(close: pd.Series, ma20: float, ma60: float, low_52w: float, hist_df: pd.DataFrame | None = None):
     cl = close.dropna()
     curr = float(cl.iloc[-1])
     ma20 = float(ma20) if (_is_valid_num(ma20) and float(ma20) > 0) else float(cl.tail(20).mean())
@@ -935,6 +945,26 @@ def build_technical_signals(close: pd.Series, ma20: float, ma60: float, low_52w:
     bb_std = float(s20_s.iloc[-1]) if float(s20_s.iloc[-1]) > 0 else curr * 0.025
     z_score = ((curr - bb_mid) / bb_std) if bb_std > 1e-9 else 0.0
     stoch_rsi = compute_stoch_rsi(cl)
+
+    # 14일 ATR 및 상대 거래량 비율 계산 (변동성·유동성 정규화용)
+    atr14 = curr * 0.025
+    vol_ratio = 1.0
+    if hist_df is not None and not hist_df.empty and {"High", "Low", "Close"}.issubset(hist_df.columns):
+        h_s = hist_df["High"].astype(float)
+        l_s = hist_df["Low"].astype(float)
+        c_prev = hist_df["Close"].astype(float).shift(1)
+        tr = pd.concat([(h_s - l_s).abs(), (h_s - c_prev).abs(), (l_s - c_prev).abs()], axis=1).max(axis=1)
+        atr_val = float(tr.rolling(14, min_periods=1).mean().iloc[-1])
+        if _is_valid_num(atr_val) and atr_val > 0:
+            atr14 = atr_val
+        if "Volume" in hist_df.columns:
+            v_s = hist_df["Volume"].astype(float)
+            v20 = float(v_s.tail(20).mean())
+            v_last = float(v_s.iloc[-1])
+            if v20 > 0 and v_last > 0:
+                vol_ratio = v_last / v20
+
+    atr_pct = (atr14 / curr * 100.0) if curr > 0 else 2.5
 
     buy_1 = min(curr * 0.985, max(bb_mid - 2.0 * bb_std, 0.0) * 1.015) if curr > max(bb_mid - 2.0 * bb_std, 0.0) else curr * 0.985
     buy_2 = min(ma20 * 0.985, max(bb_mid - 2.0 * bb_std, 0.0))
@@ -957,6 +987,7 @@ def build_technical_signals(close: pd.Series, ma20: float, ma60: float, low_52w:
         "bb_upper": bb_mid + 2.0 * bb_std, "bb_mid": bb_mid, "bb_lower": max(bb_mid - 2.0 * bb_std, 0.0),
         "bb_upper_s": m20_s + 2.0 * s20_s, "bb_lower_s": m20_s - 2.0 * s20_s,
         "z_score": z_score, "stoch_rsi": stoch_rsi,
+        "atr14": atr14, "atr_pct": atr_pct, "vol_ratio": vol_ratio,
         "buy_1": buy_1, "buy_2": buy_2, "buy_3": buy_3,
         "sell_1": sell_1, "sell_2": sell_2, "sell_3": sell_3, "stop_ref": stop_ref,
         "signal_title": sig_t, "signal_desc": sig_d,
@@ -1317,7 +1348,7 @@ def fetch_real_market_data(ticker: str, display_query: str, finnhub_key: str = "
         "hist": hist,
         "news_bundle": collect_and_analyze_news(ticker, is_kr, q_name, finnhub_key),
         "global_ib_reports": fetch_global_ib_reports(ticker, q_name, is_kr),
-        "tech": build_technical_signals(close, ma20, ma60, low_52w),
+        "tech": build_technical_signals(close, ma20, ma60, low_52w, hist),
     }
 
 
@@ -1360,7 +1391,7 @@ def _sync_kr_market_price(market_data: dict, kis_price: dict | None, naver_fund:
         market_data["ma60_series"] = cs.rolling(60, min_periods=1).mean()
         market_data["ma20"] = float(market_data["ma20_series"].iloc[-1])
         market_data["ma60"] = float(market_data["ma60_series"].iloc[-1])
-        market_data["tech"] = build_technical_signals(cs, market_data["ma20"], market_data["ma60"], market_data["low_52w"])
+        market_data["tech"] = build_technical_signals(cs, market_data["ma20"], market_data["ma60"], market_data["low_52w"], market_data["hist"])
 
     if not closed:
         return '<span class="live-dot-badge" style="margin-left:6px;">장중 실시간</span>'
@@ -1368,78 +1399,228 @@ def _sync_kr_market_price(market_data: dict, kis_price: dict | None, naver_fund:
     return f'<span class="closed-badge" style="margin-left:6px;">장마감 종가{dt_lbl}</span>'
 
 
-# ---------------- 점수·컨센서스·차트 ----------------
-def compute_quant_scores(market_data, vix_bonds, kis_flow, per_val, pbr_val, horizon, fh_recs=None, kr_consensus=None):
+# ---------------- 고도화된 퀀트 정규화 스코어링 엔진 ----------------
+def compute_quant_scores(
+    market_data: dict,
+    vix_bonds: dict,
+    kis_flow: list | None,
+    per_val: float | None,
+    pbr_val: float | None,
+    horizon: str,
+    fh_recs: list | None = None,
+    kr_consensus: dict | None = None,
+    frgn_rate: float | None = None,
+):
     tech = market_data["tech"]
-    price, ma20, ma60 = float(market_data["price"]), float(market_data["ma20"]), float(market_data["ma60"])
-    chg_pct, z_val, srsi_val = float(market_data["chg_pct"]), float(tech["z_score"]), float(tech["stoch_rsi"])
-
-    flow_sc = 72.0
-    vix_d = (vix_bonds or {}).get("VIX")
-    if vix_d and vix_d.get("val") is not None:
-        vv = float(vix_d["val"])
-        flow_sc += 5.0 if vv < 16 else (2.0 if vv < 20 else (-8.0 if vv >= 30 else (-4.0 if vv >= 22 else 0.0)))
-    flow_sc += (5.0 if z_val <= -1.5 else (-5.0 if z_val >= 1.8 else 0.0)) + (4.0 if srsi_val <= 20 else (-4.0 if srsi_val >= 80 else 0.0))
-    if kis_flow:
-        fsum = sum(float(str(r.get("frgn_ntby_qty", "0")).replace(",", "") or 0) for r in kis_flow[:5] if isinstance(r, dict))
-        flow_sc += 6.0 if fsum > 0 else (-5.0 if fsum < 0 else 0.0)
-    else:
-        nt = (market_data.get("_naver_fund") or {}).get("naver_deal_trends") or []
-        if nt:
-            nsum = sum(_safe_signed_float(r.get("foreignerPureBuyQuant") or r.get("frgnPureBuyQuant")) or 0.0 for r in nt[:5] if isinstance(r, dict))
-            flow_sc += 6.0 if nsum > 0 else (-5.0 if nsum < 0 else 0.0)
-
-    ib_sc = 72.0
-    if fh_recs:
-        r0 = fh_recs[0]
-        sb, b, h, s, ss = int(r0.get("strongBuy") or 0), int(r0.get("buy") or 0), int(r0.get("hold") or 0), int(r0.get("sell") or 0), int(r0.get("strongSell") or 0)
-        tot = sb + b + h + s + ss
-        if tot > 0:
-            ib_sc += 10.0 if (sb + b) / tot >= 0.75 else (5.0 if (sb + b) / tot >= 0.55 else (-8.0 if (s + ss) / tot >= 0.30 else 0.0))
-    t_mean = (kr_consensus or {}).get("target_mean") or market_data.get("target_mean")
-    if t_mean and price > 0:
-        up = (float(t_mean) / price - 1.0) * 100.0
-        ib_sc += 8.0 if up >= 25 else (5.0 if up >= 12 else (2.0 if up >= 0 else (-8.0 if up <= -15 else -3.0)))
-
-    macro_sc = 70.0
-    if (vix_bonds or {}).get("US10Y") and vix_bonds["US10Y"].get("val") is not None:
-        y10 = float(vix_bonds["US10Y"]["val"])
-        macro_sc += 4.0 if y10 <= 3.8 else (-5.0 if y10 >= 4.7 else 0.0)
-    if ma60 > 0:
-        g60 = (price / ma60 - 1.0) * 100.0
-        macro_sc += 5.0 if g60 >= 5.0 else (2.0 if g60 >= 0 else (-5.0 if g60 <= -10.0 else -2.0))
-
-    micro_sc = 72.0
-    if _is_valid_num(per_val):
-        pv = float(per_val)
-        micro_sc += 7.0 if 0 < pv <= 10 else (4.0 if 10 < pv <= 20 else (-6.0 if pv > 50 else (-3.0 if pv > 35 else 0.0)))
-    if _is_valid_num(pbr_val):
-        bv = float(pbr_val)
-        micro_sc += 5.0 if 0 < bv < 1.0 else (2.0 if bv <= 2.5 else (-4.0 if bv > 8.0 else 0.0))
+    hist = market_data.get("hist")
+    price = float(market_data["price"])
+    ma20 = float(market_data["ma20"])
+    ma60 = float(market_data["ma60"])
+    chg_pct = float(market_data["chg_pct"])
+    z_val = float(tech["z_score"])
+    srsi_val = float(tech["stoch_rsi"])
+    atr_pct = float(tech.get("atr_pct") or 2.5)
+    vol_ratio = float(tech.get("vol_ratio") or 1.0)
 
     clamp = lambda x: int(max(15, min(95, round(x))))
-    sc = {"flow": clamp(flow_sc), "ib": clamp(ib_sc), "macro": clamp(macro_sc), "micro": clamp(micro_sc)}
-    w = {"단기": (0.35, 0.20, 0.20, 0.25), "장기": (0.15, 0.30, 0.20, 0.35)}.get(horizon[:2], (0.25, 0.25, 0.25, 0.25))
+
+    # 1. 수급·변동성 팩터 (거래량 대비 외국인·기관 순매수 비중 + 연속성 + VIX/오실레이터 정규화)
+    flow_sc = 55.0
+    vix_d = (vix_bonds or {}).get("VIX")
+    vix_val = float(vix_d["val"]) if (vix_d and vix_d.get("val") is not None) else 18.0
+    # VIX 18 기준 연속 정규화 (-10 ~ +10)
+    flow_sc += max(-10.0, min(10.0, (18.5 - vix_val) * 0.85))
+    # 평균회귀 오실레이터 연속 정규화 (-8 ~ +8)
+    flow_sc += max(-8.0, min(8.0, -z_val * 3.2))
+    flow_sc += max(-6.0, min(6.0, (50.0 - srsi_val) * 0.14))
+
+    # 최근 5거래일 평균 거래량 대비 수급 강도(%) 정규화
+    avg_vol_5d = 0.0
+    if hist is not None and not hist.empty and "Volume" in hist.columns:
+        vols = hist["Volume"].astype(float).tail(5)
+        pos_vols = vols[vols > 0]
+        if not pos_vols.empty:
+            avg_vol_5d = float(pos_vols.mean())
+
+    frgn_5d_list, inst_5d_list = [], []
+    if kis_flow:
+        for r in kis_flow[:5]:
+            if isinstance(r, dict):
+                fq = _safe_signed_float(r.get("frgn_ntby_qty"))
+                oq = _safe_signed_float(r.get("orgn_ntby_qty"))
+                if fq is not None:
+                    frgn_5d_list.append(fq)
+                if oq is not None:
+                    inst_5d_list.append(oq)
+    else:
+        nt = (market_data.get("_naver_fund") or {}).get("naver_deal_trends") or []
+        for r in nt[:5]:
+            if isinstance(r, dict):
+                fq = _safe_signed_float(r.get("foreignerPureBuyQuant") or r.get("frgnPureBuyQuant"))
+                oq = _safe_signed_float(r.get("organPureBuyQuant") or r.get("orgnPureBuyQuant"))
+                if fq is not None:
+                    frgn_5d_list.append(fq)
+                if oq is not None:
+                    inst_5d_list.append(oq)
+
+    frgn_vol_ratio_pct = None
+    inst_vol_ratio_pct = None
+    frgn_buy_days = sum(1 for x in frgn_5d_list if x > 0)
+    inst_buy_days = sum(1 for x in inst_5d_list if x > 0)
+    flow_detail_txt = "해외·거래량 기반 수급 추정"
+
+    if frgn_5d_list:
+        f_sum = sum(frgn_5d_list)
+        o_sum = sum(inst_5d_list) if inst_5d_list else 0.0
+        n_days = max(1, len(frgn_5d_list))
+        if avg_vol_5d > 0:
+            # 5일 누적 순매수 / 5일 총 거래량 (%) -> ±3% 수준에서 포화되도록 tanh 정규화
+            frgn_vol_ratio_pct = (f_sum / (avg_vol_5d * n_days)) * 100.0
+            inst_vol_ratio_pct = (o_sum / (avg_vol_5d * n_days)) * 100.0
+            f_norm = math.tanh(frgn_vol_ratio_pct / 2.2) * 14.0
+            i_norm = math.tanh(inst_vol_ratio_pct / 2.5) * 7.0
+            # 순매수 일수 연속성 보너스 (-3 ~ +3)
+            streak_norm = ((frgn_buy_days / n_days) - 0.5) * 6.0
+            # 외국인 지분율(소진율) 가중치 (지분율 20% 이상 종목에서 외국인 수급 영향력 1.15배)
+            ownership_mult = 1.15 if (_is_valid_num(frgn_rate) and float(frgn_rate) >= 20.0) else 1.0
+            flow_sc += (f_norm * ownership_mult) + i_norm + streak_norm
+            flow_detail_txt = f"외인5D 비중 {frgn_vol_ratio_pct:+.2f}% ({frgn_buy_days}/{n_days}일) · 기관 {inst_vol_ratio_pct:+.2f}%"
+        else:
+            flow_sc += 8.0 if f_sum > 0 else (-7.0 if f_sum < 0 else 0.0)
+            flow_detail_txt = f"외인5D {f_sum:+,.0f}주 ({frgn_buy_days}/{n_days}일 순매수)"
+    else:
+        # 해외 종목: 거래량 급증 동반 상승/하락 정규화
+        vol_z = math.tanh((vol_ratio - 1.0) * 1.5) * (4.0 if chg_pct >= 0 else -4.0)
+        flow_sc += vol_z
+        flow_detail_txt = f"상대거래량 {vol_ratio:.2f}x · VIX {vix_val:.1f}"
+
+    # 2. 국내·해외 IB 컨센서스 팩터 (목표가 기대수익률 tanh 연속 정규화 + 투자의견 비율)
+    ib_sc = 58.0
+    upside_pct = None
+    buy_ratio_pct = None
+    analyst_n = 0
+
+    if fh_recs:
+        r0 = fh_recs[0]
+        sb, b = int(r0.get("strongBuy") or 0), int(r0.get("buy") or 0)
+        h = int(r0.get("hold") or 0)
+        s, ss = int(r0.get("sell") or 0), int(r0.get("strongSell") or 0)
+        analyst_n = sb + b + h + s + ss
+        if analyst_n > 0:
+            buy_ratio_pct = ((sb * 1.15 + b * 1.0 - s * 1.0 - ss * 1.15) / analyst_n) * 100.0
+            ib_sc += max(-12.0, min(14.0, (buy_ratio_pct - 40.0) * 0.22))
+    elif kr_consensus and kr_consensus.get("counts"):
+        cnts = kr_consensus["counts"]
+        sb, b = int(cnts.get("강력매수") or 0), int(cnts.get("매수") or 0)
+        h = int(cnts.get("중립/보유") or 0)
+        s = int(cnts.get("비중축소/매도") or 0)
+        analyst_n = sb + b + h + s
+        if analyst_n > 0:
+            buy_ratio_pct = ((sb * 1.15 + b * 1.0 - s * 1.1) / analyst_n) * 100.0
+            ib_sc += max(-12.0, min(14.0, (buy_ratio_pct - 40.0) * 0.22))
+
+    t_mean = (kr_consensus or {}).get("target_mean") or market_data.get("target_mean")
+    if t_mean and price > 0:
+        upside_pct = (float(t_mean) / price - 1.0) * 100.0
+        # 기대수익률 ±25% 기준 연속 스케일링 (-14 ~ +16)
+        ib_sc += math.tanh(upside_pct / 22.0) * 15.0
+
+    ib_detail_txt = (
+        f"목표가 여력 {upside_pct:+.1f}%" if upside_pct is not None else "목표가 미집계"
+    ) + (f" · 매수의견 {buy_ratio_pct:.0f}%({analyst_n}건)" if buy_ratio_pct is not None else "")
+
+    # 3. 거시(Macro) & 변동성 조정 추세 팩터
+    macro_sc = 62.0
+    y10 = float(vix_bonds["US10Y"]["val"]) if ((vix_bonds or {}).get("US10Y") and vix_bonds["US10Y"].get("val") is not None) else 4.2
+    spr_10_3 = (vix_bonds or {}).get("spread_10y_3m")
+    # 미 10년물 금리 4.1% 기준 연속 조정 (-9 ~ +9)
+    macro_sc += max(-9.0, min(9.0, (4.15 - y10) * 8.0))
+    if _is_valid_num(spr_10_3):
+        macro_sc += max(-5.0, min(5.0, float(spr_10_3) * 3.5))
+
+    # 60일 이격도를 종목 고유 변동성(ATR%)으로 나눈 정규화 추세 강도
+    g60_pct = ((price / ma60 - 1.0) * 100.0) if ma60 > 0 else 0.0
+    norm_trend_60 = g60_pct / max(atr_pct * 2.2, 2.0)
+    macro_sc += math.tanh(norm_trend_60) * 12.0
+    macro_detail_txt = f"US10Y {y10:.2f}% · ATR보정 60D추세 {norm_trend_60:+.2f}σ"
+
+    # 4. 미시(Micro) 밸류에이션 연속 정규화 팩터 (이익수익률 & PBR 할인율)
+    micro_sc = 62.0
+    micro_parts = []
+    if _is_valid_num(per_val) and float(per_val) > 0:
+        pv = float(per_val)
+        earnings_yield = 100.0 / pv  # 이익수익률 (%) -> 6.5%(PER ~15.4배) 중립 기준
+        micro_sc += math.tanh((earnings_yield - 6.5) / 5.5) * 14.0
+        micro_parts.append(f"PER {pv:.1f}x(E/P {earnings_yield:.1f}%)")
+    if _is_valid_num(pbr_val) and float(pbr_val) > 0:
+        bv = float(pbr_val)
+        # PBR 1.5배 중립 기준 로그 스케일 정규화
+        micro_sc += max(-10.0, min(12.0, -math.log(bv / 1.5) * 7.5))
+        micro_parts.append(f"PBR {bv:.2f}x")
+    micro_detail_txt = " · ".join(micro_parts) if micro_parts else "밸류에이션 중립(ETF/우선주 등)"
+
+    sc = {
+        "flow": clamp(flow_sc),
+        "ib": clamp(ib_sc),
+        "macro": clamp(macro_sc),
+        "micro": clamp(micro_sc),
+    }
+
+    w_map = {
+        "단기": (0.35, 0.20, 0.20, 0.25),
+        "중기": (0.25, 0.25, 0.25, 0.25),
+        "장기": (0.15, 0.30, 0.20, 0.35),
+    }
+    w = w_map.get(horizon[:2], (0.25, 0.25, 0.25, 0.25))
     total = clamp(sc["flow"] * w[0] + sc["ib"] * w[1] + sc["macro"] * w[2] + sc["micro"] * w[3])
-    stance = "적극 분할 매수 우위" if total >= 78 else ("분할 매수 · 눌림목 유효" if total >= 68 else ("중립 · 추세·지지 확인" if total >= 55 else "보수적 관망 · 비중 조절"))
+    stance = (
+        "적극 분할 매수 우위" if total >= 76
+        else ("분할 매수 · 눌림목 유효" if total >= 65
+        else ("중립 · 추세·지지 확인" if total >= 52
+        else "보수적 관망 · 비중 조절"))
+    )
+
+    quant_meta = {
+        "weights": w,
+        "flow_sub": flow_detail_txt,
+        "ib_sub": ib_detail_txt,
+        "macro_sub": macro_detail_txt,
+        "micro_sub": micro_detail_txt,
+        "frgn_vol_ratio_pct": frgn_vol_ratio_pct,
+        "inst_vol_ratio_pct": inst_vol_ratio_pct,
+        "atr_pct": atr_pct,
+        "vol_ratio": vol_ratio,
+        "upside_pct": upside_pct,
+    }
 
     stop_str = f"{tech['stop_ref']:,.0f}원" if market_data.get("is_kr") else f"${tech['stop_ref']:,.2f}"
     g20 = (price / ma20 - 1) * 100 if ma20 > 0 else 0.0
-    g60 = (price / ma60 - 1) * 100 if ma60 > 0 else 0.0
 
-    pos = [f"단기({g20:+.1f}%)와 중기({g60:+.1f}%) 추세선 위에 모두 올라서며 상승 흐름이 살아있습니다." if (g20 >= 0 and g60 >= 0) else (f"단기 추세선(20일선)을 {g20:.1f}% 웃돌며 최근 조정을 딛고 반등 흐름에 올라탔습니다." if g20 >= 0 else "단기 낙폭 확대로 저점 매수 매력이 커진 가격대입니다.")]
-    if sc["micro"] >= 75 and sc["ib"] >= 75:
-        pos.append("기업 실적·가치 대비 저평가 매력과 증권가 목표가 여력이 뒷받침되고 있습니다.")
-    elif sc["micro"] >= 75:
-        pos.append("기업 이익 체력과 밸류에이션 매력이 탄탄해 주가가 눌릴 때마다 반발 매수세가 유입되기 좋습니다.")
-    elif sc["flow"] >= 75:
-        pos.append("시장 공포 심리가 진정되고 수급 여건이 우호적이라 추가 반등 시도가 유리한 환경입니다.")
+    pos = [
+        f"단기({g20:+.1f}%)와 중기({g60_pct:+.1f}%) 추세선 위에 모두 올라서며 변동성 보정 추세 강도({norm_trend_60:+.2f}σ)가 양호합니다."
+        if (g20 >= 0 and g60_pct >= 0)
+        else (f"단기 추세선(20일선)을 {g20:.1f}% 웃돌며 최근 조정을 딛고 반등 흐름에 올라탔습니다." if g20 >= 0 else "단기 낙폭 확대로 평균회귀 매수 매력이 커진 가격대입니다.")
+    ]
+    if frgn_vol_ratio_pct is not None and frgn_vol_ratio_pct > 0.4:
+        pos.append(f"최근 5일 거래량 대비 외국인 순매수 비중이 {frgn_vol_ratio_pct:+.2f}%로 실질 수급 유입 강도가 뒷받침됩니다.")
+    elif sc["micro"] >= 72 and sc["ib"] >= 72:
+        pos.append("이익수익률(E/P) 기반 저평가 매력과 증권가 목표가 여력이 동시에 확보되어 있습니다.")
+    elif sc["micro"] >= 72:
+        pos.append("밸류에이션 정규화 점수가 높아 하방 경직성과 저점 반발 매수세가 유입되기 좋은 구간입니다.")
     else:
-        pos.append(f"종합 매력도 {total}점으로 '{stance}' 관점의 분할 대응이 유효합니다.")
+        pos.append(f"정규화 퀀트 종합 {total}점으로 '{stance}' 관점의 분할 대응이 유효합니다.")
 
-    neg = [f"단기 반등 속도가 빨라 과열 신호(StochRSI {srsi_val:.0f})가 켜진 만큼 단기 차익실현 매물이 나올 수 있습니다." if (srsi_val >= 80 or z_val >= 1.5) else (f"하루 만에 {chg_pct:+.1f}% 급반등한 직후라 추격 매수보다는 숨고르기 여부를 확인할 때입니다." if chg_pct >= 2.0 else ("단기 하락 압력이 강하게 누적된 상태라 바닥 확인 전까지는 변동성이 클 수 있습니다." if z_val <= -1.5 else "뚜렷한 방향성 탐색 구간으로 장중 등락 폭이 커질 수 있습니다."))]
-    neg.append(f"아직 중기 추세선(60일선 대비 {g60:.1f}%) 아래에 머물러 있어 위쪽 매물 소화 과정이 필요하며, 핵심 지지선({stop_str}) 이탈 시 보수적 대응이 필요합니다." if g60 < -5.0 else f"돌발 악재로 핵심 지지선({stop_str})이 무너지면 하락 추세로 전환될 수 있으니 유의해야 합니다.")
-    return sc, total, stance, " ".join(pos), " ".join(neg)
+    neg = [
+        f"단기 과열 신호(Z-Score {z_val:+.2f}σ, StochRSI {srsi_val:.0f})가 포착되어 단기 차익실현 매물이 출회될 수 있습니다."
+        if (srsi_val >= 80 or z_val >= 1.6)
+        else (f"일일 변동률({chg_pct:+.1f}%)이 평균 일변동폭(ATR {atr_pct:.1f}%) 대비 크게 확대되어 추격 매수보다 숨고르기 확인이 유리합니다." if abs(chg_pct) >= atr_pct * 1.4 else "뚜렷한 방향성 탐색 구간으로 장중 변동폭 확대에 유의해야 합니다.")
+    ]
+    if frgn_vol_ratio_pct is not None and frgn_vol_ratio_pct < -0.4:
+        neg.append(f"최근 5일 거래량 대비 외국인 순매도 비중({frgn_vol_ratio_pct:+.2f}%)이 출회 중이므로 수급 진정 확인 후 접근해야 합니다.")
+    else:
+        neg.append(f"돌발 악재로 핵심 지지선({stop_str})이 무너지면 하락 추세로 전환될 수 있으니 비중 관리가 필요합니다.")
+
+    return sc, total, stance, " ".join(pos), " ".join(neg), quant_meta
 
 
 @st.cache_data(ttl=1800)
@@ -1609,7 +1790,7 @@ with st.sidebar:
 kst_now_dt = now_kst()
 kst_now = kst_now_dt.strftime("%Y-%m-%d %H:%M:%S (KST)")
 
-with st.spinner("실시간 시세·수급·국내외 증권사 및 해외 IB 컨센서스 불러오는 중..."):
+with st.spinner("실시간 시세·수급 정규화·국내외 증권사 및 해외 IB 컨센서스 연산 중..."):
     vix_bonds = fetch_vix_bonds_and_fx()
     k200_fut = fetch_kospi200_futures()
     nq_d = vix_bonds.get("NQ")
@@ -1618,8 +1799,9 @@ with st.spinner("실시간 시세·수급·국내외 증권사 및 해외 IB 컨
 
     st.markdown(
         f'<div class="top-nav"><div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">'
-        f'<span class="brand-title">Skylit Stock Intelligence</span><span class="live-pill">KIS · FINNHUB · NAVER · QUANT</span>'
-        f'<span style="font-size:0.78rem; color:#94a3b8;">국내외 전 종목(우선주·ETF 포함) · 실시간 수급 · 국내외 컨센서스</span></div>'
+        f'<span class="brand-title">Skylit Stock Intelligence</span>'
+        f'<span class="quant-nav-pill">QUANT ENGINE v2.0 · 정규화 모델 적용</span>'
+        f'<span class="live-pill">KIS · FINNHUB · NAVER</span></div>'
         f'<div class="meta-group">{nq_badge}{k200_badge}<div class="meta-pill">기준: {kst_now}</div></div></div>',
         unsafe_allow_html=True,
     )
@@ -1708,9 +1890,12 @@ fwd_per_val = naver_fund.get("est_per") or market_data.get("forward_per") or per
 pbr_val = (_safe_float(kis_price.get("pbr")) if isinstance(kis_price, dict) else None) or naver_fund.get("pbr") or market_data.get("pbr")
 frgn_rate = (_safe_float(kis_price.get("hts_frgn_ehrt")) if isinstance(kis_price, dict) else None) or naver_fund.get("frgn_rate")
 
-q_scores, total_score, stance_label, core_thesis, key_risk = compute_quant_scores(
-    market_data, vix_bonds, kis_flow, fwd_per_val, pbr_val, horizon, fh_recs, kr_consensus
+q_scores, total_score, stance_label, core_thesis, key_risk, quant_meta = compute_quant_scores(
+    market_data, vix_bonds, kis_flow, fwd_per_val, pbr_val, horizon, fh_recs, kr_consensus, frgn_rate
 )
+qw = quant_meta["weights"]
+w_str = f"{int(qw[0]*100)}/{int(qw[1]*100)}/{int(qw[2]*100)}/{int(qw[3]*100)}"
+
 t_mean_active = kr_consensus.get("target_mean") if market_data["is_kr"] else market_data.get("target_mean")
 upside_str = f" (컨센서스 목표가 여력 {((t_mean_active / market_data['price'] - 1) * 100):+.1f}%)" if t_mean_active else ""
 cons_buy = f"1차({tech['buy_1']:{fmt}}{unit})·2차({tech['buy_2']:{fmt}}{unit}) 분할 매수 유리" if (tech["z_score"] <= -1.5 and total_score >= 65) else (f"추격 매수보다 20일선({market_data['ma20']:{fmt}}{unit}) 또는 1차 매수가({tech['buy_1']:{fmt}}{unit}) 부근 눌림목 분할 접근" if market_data["price"] >= market_data["ma20"] else f"반등 확인 후 20일선({market_data['ma20']:{fmt}}{unit}) 안착 또는 1차 매수가({tech['buy_1']:{fmt}}{unit}) 지지 시 소액 분할")
@@ -1721,20 +1906,28 @@ h_left, h_right = st.columns([1.05, 1.35])
 with h_left:
     st.markdown(
         f'<div class="hero-card"><div><span class="tag-chip">{mkt_tag} · {market_data["currency"]}</span>'
-        f'<span class="tag-chip tag-gray">{market_data["sector"]}</span><span class="tag-chip tag-gray">{horizon}</span>{price_session_badge}</div>'
+        f'<span class="tag-chip tag-quant">QUANT 정규화 적용</span>'
+        f'<span class="tag-chip tag-gray">{market_data["sector"]}</span>{price_session_badge}</div>'
         f'<div class="stock-name">{market_data["name"]}<span class="stock-ticker">{market_data["ticker"]}</span></div>'
         f'<div class="price-row"><div class="price-main-group"><span class="price-big">{market_data["price"]:{fmt}}{unit}</span>'
         f'<span class="{chg_cls}">{market_data["chg"]:+{fmt}}{unit} ({market_data["chg_pct"]:+.2f}%)</span></div>{right_box_html}</div></div>',
         unsafe_allow_html=True,
     )
     st.write("")
-    for col_b, lbl, sc in zip(
-        st.columns(4),
-        ["수급·변동성", "국내·IB 컨센" if market_data["is_kr"] else "해외IB 컨센", "거시(Macro)", "미시(Micro)"],
-        [q_scores["flow"], q_scores["ib"], q_scores["macro"], q_scores["micro"]],
-    ):
+    mini_items = [
+        ("수급·변동성", q_scores["flow"], f"가중 {int(qw[0]*100)}%"),
+        ("국내·IB 컨센" if market_data["is_kr"] else "해외IB 컨센", q_scores["ib"], f"가중 {int(qw[1]*100)}%"),
+        ("거시(Macro)", q_scores["macro"], f"가중 {int(qw[2]*100)}%"),
+        ("미시(Micro)", q_scores["micro"], f"가중 {int(qw[3]*100)}%"),
+    ]
+    for col_b, (lbl, sc, w_lbl) in zip(st.columns(4), mini_items):
         with col_b:
-            st.markdown(f'<div class="mini-score"><div class="mini-score-top"><span>{lbl}</span><span style="color:#4f46e5;">{sc}</span></div><div class="mini-bar-bg"><div class="mini-bar-fill" style="width:{sc}%;"></div></div></div>', unsafe_allow_html=True)
+            st.markdown(
+                f'<div class="mini-score"><div class="mini-score-top"><span>{lbl}</span><span style="color:#4f46e5;">{sc}</span></div>'
+                f'<div class="mini-score-sub">{w_lbl} · 정규화</div>'
+                f'<div class="mini-bar-bg"><div class="mini-bar-fill" style="width:{sc}%;"></div></div></div>',
+                unsafe_allow_html=True,
+            )
 
 with h_right:
     deg = int(max(0, min(100, total_score)) * 3.6)
@@ -1742,26 +1935,51 @@ with h_right:
     with r_col:
         st.markdown(
             f'<div class="hero-card" style="text-align:center; display:flex; flex-direction:column; justify-content:center;">'
-            f'<div style="font-size:0.82rem; font-weight:700; color:#475569; margin-bottom:10px;">종합 투자 매력도</div>'
+            f'<div style="font-size:0.82rem; font-weight:700; color:#475569; margin-bottom:10px;">퀀트 종합 매력도</div>'
             f'<div class="score-ring" style="background: conic-gradient(#4f46e5 {deg}deg, #e2e8f0 0deg);"><div class="score-ring-inner">'
             f'<div style="font-size:1.55rem; font-weight:800; color:#0f172a; line-height:1;">{total_score}</div><div style="font-size:0.7rem; color:#64748b; margin-top:2px;">/ 100점</div></div></div>'
-            f'<div><span class="stance-pill">{stance_label}</span></div></div>',
+            f'<div><span class="stance-pill">{stance_label}</span></div>'
+            f'<div class="quant-badge-box">4-Factor Quant v2.0<br>비중 {w_str}</div></div>',
             unsafe_allow_html=True,
         )
     with t_col:
         st.markdown(
             f'<div class="hero-card">'
-            f'<div class="thesis-pos"><div style="font-size:0.82rem; font-weight:800; color:#15803d; margin-bottom:4px;">핵심 상승 동력 (Core Thesis)</div><div style="font-size:0.86rem; color:#1e293b; line-height:1.48;">{core_thesis}</div></div>'
-            f'<div class="thesis-neg"><div style="font-size:0.82rem; font-weight:800; color:#b91c1c; margin-bottom:4px;">핵심 경계 리스크 (Key Risk)</div><div style="font-size:0.86rem; color:#1e293b; line-height:1.48;">{key_risk}</div></div>'
+            f'<div class="thesis-pos"><div style="font-size:0.82rem; font-weight:800; color:#15803d; margin-bottom:4px;">핵심 상승 동력 (Quant Core Thesis)</div><div style="font-size:0.86rem; color:#1e293b; line-height:1.48;">{core_thesis}</div></div>'
+            f'<div class="thesis-neg"><div style="font-size:0.82rem; font-weight:800; color:#b91c1c; margin-bottom:4px;">핵심 경계 리스크 (Quant Key Risk)</div><div style="font-size:0.86rem; color:#1e293b; line-height:1.48;">{key_risk}</div></div>'
             f'<div class="conservative-box"><div style="font-size:0.8rem; font-weight:800; color:#0f172a; margin-bottom:4px;">보수적 매수 · 매도 요약</div><div style="font-size:0.84rem; color:#1e293b; line-height:1.48;"><b>매수:</b> {cons_buy}<br><b>매도·방어:</b> {cons_sell}</div></div></div>',
             unsafe_allow_html=True,
         )
 
 st.write("")
+# 퀀트 분석 적용 투명성 패널 (정규화 산식 및 실시간 입력 변수 노출)
+st.markdown(
+    f'<div class="quant-audit-card">'
+    f'<div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">'
+    f'<div><span class="quant-nav-pill">QUANT METHODOLOGY APPLIED</span> '
+    f'<strong style="font-size:0.98rem; margin-left:6px;">4-Factor 연속 정규화 퀀트 분석 모델 산출 내역 ({horizon})</strong></div>'
+    f'<span style="font-size:0.76rem; color:#94a3b8; font-family:\'JetBrains Mono\', monospace;">가중치 [수급 {int(qw[0]*100)}% · 컨센 {int(qw[1]*100)}% · 거시 {int(qw[2]*100)}% · 미시 {int(qw[3]*100)}%] · ATR(14) {quant_meta["atr_pct"]:.2f}%</span></div>'
+    f'<div class="quant-audit-grid">'
+    f'<div class="quant-audit-item"><div class="quant-audit-title"><span>① 수급·변동성 (tanh 정규화)</span><span>{q_scores["flow"]}점</span></div>'
+    f'<div class="quant-audit-metric">{quant_meta["flow_sub"]}</div>'
+    f'<div class="quant-audit-desc">5일 거래량 대비 외인·기관 순매수 비율(%), 연속 매수일수, Z-Score({tech["z_score"]:+.2f}σ) 및 VIX 결합 정규화</div></div>'
+    f'<div class="quant-audit-item"><div class="quant-audit-title"><span>② 컨센서스 (기대수익률 스케일)</span><span>{q_scores["ib"]}점</span></div>'
+    f'<div class="quant-audit-metric">{quant_meta["ib_sub"]}</div>'
+    f'<div class="quant-audit-desc">목표가 괴리율(±22% 기준 tanh 연속 함수) 및 애널리스트 매수·강력매수 비중 가중 결합</div></div>'
+    f'<div class="quant-audit-item"><div class="quant-audit-title"><span>③ 거시·ATR 보정 추세</span><span>{q_scores["macro"]}점</span></div>'
+    f'<div class="quant-audit-metric">{quant_meta["macro_sub"]}</div>'
+    f'<div class="quant-audit-desc">미 10년물 국채금리 편차, 10Y-3M 스프레드, 60일 이격도를 종목 고유 변동성(ATR)으로 표준화</div></div>'
+    f'<div class="quant-audit-item"><div class="quant-audit-title"><span>④ 미시 밸류 (이익수익률·로그PBR)</span><span>{q_scores["micro"]}점</span></div>'
+    f'<div class="quant-audit-metric">{quant_meta["micro_sub"]}</div>'
+    f'<div class="quant-audit-desc">PER 역수(이익수익률 E/P) 및 PBR 로그 스케일 정규화로 극단치 왜곡 방지</div></div>'
+    f'</div></div>',
+    unsafe_allow_html=True,
+)
+
 st.markdown(
     f'<div class="sub-card" style="padding:16px 20px; margin-bottom:10px;"><div style="display:flex; justify-content:space-between; align-items:flex-start; flex-wrap:wrap; gap:8px;">'
     f'<div><span class="tag-chip">DAILY CHART &amp; INDICATORS</span><div class="tab-banner-title">{market_data["name"]} ({market_data["ticker"]}) 일간 차트 · 이평선·볼린저·타점</div></div>'
-    f'<span class="tag-gray tag-chip">20일선 {market_data["ma20"]:{fmt}}{unit} · 60일선 {market_data["ma60"]:{fmt}}{unit} · Z-Score {tech["z_score"]:+.2f}σ · StochRSI {tech["stoch_rsi"]:.1f}</span></div></div>',
+    f'<span class="tag-gray tag-chip">20일선 {market_data["ma20"]:{fmt}}{unit} · 60일선 {market_data["ma60"]:{fmt}}{unit} · Z-Score {tech["z_score"]:+.2f}σ · StochRSI {tech["stoch_rsi"]:.1f} · ATR {tech["atr_pct"]:.2f}%</span></div></div>',
     unsafe_allow_html=True,
 )
 _render_plotly(build_price_chart(market_data, chart_height=350, show_trade_lines=True), config=TOUCH_CHART_CONFIG, key="top_daily_chart")
@@ -1796,7 +2014,7 @@ with tab1:
         _render_df(df_global, hide_index=True)
 
 with tab2:
-    st.markdown('<div class="sub-card"><span class="tag-chip">FLOW · FOREIGN & INSTITUTION</span><div class="tab-banner-title">종목 수급 (외국인 · 기관 · 개인)</div></div>', unsafe_allow_html=True)
+    st.markdown('<div class="sub-card"><span class="tag-chip">FLOW · FOREIGN & INSTITUTION</span><div class="tab-banner-title">종목 수급 (외국인 · 기관 · 개인 및 거래량 대비 비중)</div></div>', unsafe_allow_html=True)
     c_l, c_r = st.columns([1.15, 1.25])
     nt = naver_fund.get("naver_deal_trends") or []
     with c_l:
@@ -1820,17 +2038,23 @@ with tab2:
         else:
             st.info(f"**외인 소진율:** {f'{frgn_rate:.2f}%' if frgn_rate else '집계 미제공'}")
     with c_r:
+        f_ratio = quant_meta.get("frgn_vol_ratio_pct")
+        i_ratio = quant_meta.get("inst_vol_ratio_pct")
+        ratio_line = (
+            f"<br><b>퀀트 정규화 수급강도(5일 총거래량 대비):</b> 외국인 <b>{f_ratio:+.2f}%</b> · 기관 <b>{i_ratio:+.2f}%</b>"
+            if (f_ratio is not None and i_ratio is not None) else ""
+        )
         if kis_flow:
             f5 = sum(float(str(r.get("frgn_ntby_qty", "0")).replace(",", "") or 0) for r in kis_flow[:5] if isinstance(r, dict))
             o5 = sum(float(str(r.get("orgn_ntby_qty", "0")).replace(",", "") or 0) for r in kis_flow[:5] if isinstance(r, dict))
-            ftxt = f"최근 5일 누적 <b>외국인 {f5:+,.0f}주</b>, <b>기관 {o5:+,.0f}주</b> 순매수 흐름입니다 (KIS 기준)."
+            ftxt = f"최근 5일 누적 <b>외국인 {f5:+,.0f}주</b>, <b>기관 {o5:+,.0f}주</b> 순매수 흐름입니다 (KIS 기준).{ratio_line}"
         elif nt:
             f5 = sum(_safe_signed_float(r.get("foreignerPureBuyQuant") or r.get("frgnPureBuyQuant")) or 0.0 for r in nt[:5] if isinstance(r, dict))
             o5 = sum(_safe_signed_float(r.get("organPureBuyQuant") or r.get("orgnPureBuyQuant")) or 0.0 for r in nt[:5] if isinstance(r, dict))
-            ftxt = f"최근 5거래일 누적 <b>외국인 {f5:+,.0f}주</b>, <b>기관 {o5:+,.0f}주</b> 순매수 흐름입니다 (NAVER 기준).{f'<br>현재 외국인 보유(소진)율: <b>{frgn_rate:.2f}%</b>' if frgn_rate else ''}"
+            ftxt = f"최근 5거래일 누적 <b>외국인 {f5:+,.0f}주</b>, <b>기관 {o5:+,.0f}주</b> 순매수 흐름입니다 (NAVER 기준).{ratio_line}{f'<br>현재 외국인 보유(소진)율: <b>{frgn_rate:.2f}%</b>' if frgn_rate else ''}"
         else:
-            ftxt = "일별 수급 표가 제공되지 않는 종목입니다."
-        st.markdown(f"<div class='stat-tile'><div class='stat-tile-lbl'>수급 요약</div><div style='font-size:0.9rem; line-height:1.65; color:#1e293b; margin-top:8px;'>{ftxt}</div></div>", unsafe_allow_html=True)
+            ftxt = f"일별 수급 표가 제공되지 않는 종목입니다. (최근 거래량 비율: 20일 평균 대비 <b>{quant_meta['vol_ratio']:.2f}배</b>)"
+        st.markdown(f"<div class='stat-tile'><div class='stat-tile-lbl'>수급 요약 및 정규화 강도</div><div style='font-size:0.9rem; line-height:1.65; color:#1e293b; margin-top:8px;'>{ftxt}</div></div>", unsafe_allow_html=True)
 
 with tab3:
     gib_list = []
@@ -1931,10 +2155,10 @@ with tab4:
                 unsafe_allow_html=True,
             )
     for col_m, (lbl, vs, ss) in zip(st.columns(4), [
-        ("12M 선행 PER", f"{fwd_per_val:.2f}배" if fwd_per_val else "-", "컨센서스 추정 기준"),
+        ("12M 선행 PER", f"{fwd_per_val:.2f}배" if fwd_per_val else "-", f"이익수익률 {100.0/fwd_per_val:.1f}%" if fwd_per_val and fwd_per_val > 0 else "컨센서스 추정 기준"),
         ("PBR", f"{pbr_val:.2f}배" if pbr_val else "-", "순자산 대비 주가 배수"),
-        ("Z-Score (20일)", f"{tech['z_score']:+.2f}σ", "20일 평균 대비 표준편차"),
-        ("StochRSI", f"{tech['stoch_rsi']:.1f}", "0~100 과열/침체 지표"),
+        ("Z-Score (20일)", f"{tech['z_score']:+.2f}σ", f"일평균변동폭(ATR) {tech['atr_pct']:.2f}%"),
+        ("StochRSI", f"{tech['stoch_rsi']:.1f}", f"상대거래량 {tech['vol_ratio']:.2f}배"),
     ]):
         with col_m:
             st.markdown(_stat_tile_html(lbl, vs, ss), unsafe_allow_html=True)
@@ -1968,7 +2192,7 @@ with tab6:
     st.markdown(
         f'<div class="sub-card"><div style="display:flex; justify-content:space-between; align-items:flex-start; flex-wrap:wrap; gap:8px; margin-bottom:8px;">'
         f'<div><span class="tag-chip">TECHNICAL LEVELS &amp; SCENARIOS</span><div class="tab-banner-title">기술적 매수 · 매도 타점 및 시나리오 ({tech["signal_title"]})</div></div>'
-        f'<span class="tag-chip tag-gray">Z-Score {tech["z_score"]:+.2f} · StochRSI {tech["stoch_rsi"]:.1f}</span></div><div style="font-size:0.88rem; color:#475569; margin-top:6px;">{tech["signal_desc"]}</div></div>',
+        f'<span class="tag-chip tag-gray">Z-Score {tech["z_score"]:+.2f} · StochRSI {tech["stoch_rsi"]:.1f} · ATR {tech["atr_pct"]:.2f}%</span></div><div style="font-size:0.88rem; color:#475569; margin-top:6px;">{tech["signal_desc"]}</div></div>',
         unsafe_allow_html=True,
     )
     for col_t, (lbl, v_txt, sub_t, cls_t) in zip(st.columns(6), [
