@@ -1,3 +1,4 @@
+from concurrent.futures import ThreadPoolExecutor, as_completed
 import hashlib
 import html
 import inspect
@@ -21,7 +22,7 @@ import streamlit as st
 import yfinance as yf
 
 st.set_page_config(
-    page_title="Skylit Stock Intelligence · Quant v3.3",
+    page_title="Skylit Stock Intelligence · Quant v3.4",
     layout="wide",
     initial_sidebar_state="collapsed",
 )
@@ -47,6 +48,8 @@ def _render_plotly(fig: go.Figure, config: dict, key: str):
 
 
 def _render_df(df: pd.DataFrame, hide_index: bool = True):
+    if df is None or df.empty:
+        return
     if _HAS_DF_WIDTH:
         st.dataframe(df, width="stretch", hide_index=hide_index)
     else:
@@ -206,7 +209,7 @@ button[data-baseweb="tab"][aria-selected="true"] { background-color: #4f46e5 !im
 .rec-card { background: #ffffff; border: 1px solid #e2e8f0; border-radius: 14px; padding: 14px 16px; margin-bottom: 10px; box-shadow: 0 3px 10px rgba(15, 23, 42, 0.03); }
 .rec-card-long { border-left: 5px solid #4f46e5; }
 .rec-card-mid { border-left: 5px solid #0284c7; }
-.rec-card-short { border-left: 5px solid #059669; }
+.rec-card-blend { border-left: 5px solid #0f766e; }
 .rec-rank-pill { background: #0f172a; color: #ffffff; font-family: 'JetBrains Mono', monospace; font-size: 0.72rem; font-weight: 800; padding: 2px 8px; border-radius: 6px; margin-right: 6px; }
 .rec-score-pill { background: #eef2ff; color: #4338ca; font-family: 'JetBrains Mono', monospace; font-size: 0.75rem; font-weight: 800; padding: 2px 9px; border-radius: 999px; }
 .rec-metrics { font-size: 0.76rem; color: #475569; font-family: 'JetBrains Mono', monospace; margin: 6px 0; }
@@ -339,6 +342,17 @@ def get_secret_or_env(key_name: str) -> str:
     except Exception:
         pass
     return str(os.getenv(key_name, "")).strip()
+
+
+def _get_query_param_admin() -> str:
+    try:
+        qp = st.query_params
+        val = qp.get("admin", "")
+        if isinstance(val, list):
+            return str(val[0] if val else "").strip()
+        return str(val or "").strip()
+    except Exception:
+        return ""
 
 
 def _http_get(url: str, headers: dict | None = None, params: dict | None = None, timeout: float = 3.5):
@@ -512,7 +526,7 @@ def fetch_naver_kr_history(code: str, count: int = 160) -> pd.DataFrame:
     resp = _http_get(
         f"https://fchart.stock.naver.com/sise.nhn?symbol={code}&timeframe=day&count={count}&requestType=0",
         headers={"User-Agent": "Mozilla/5.0"},
-        timeout=4.0,
+        timeout=3.5,
     )
     if not resp or resp.status_code != 200 or not resp.content:
         return pd.DataFrame()
@@ -545,7 +559,7 @@ def fetch_kospi200_futures() -> dict | None:
         "https://m.stock.naver.com/api/index/K200F/basic",
         "https://m.stock.naver.com/api/futures/kospi200/basic",
     ):
-        d = _safe_json(_http_get(url, headers=hdrs, timeout=3.0))
+        d = _safe_json(_http_get(url, headers=hdrs, timeout=2.5))
         if isinstance(d, dict):
             val = _safe_float(d.get("closePrice") or d.get("nowVal") or d.get("currentPrice"))
             if val is not None:
@@ -603,7 +617,7 @@ def _parse_naver_pc_fundamentals_and_consensus(code: str) -> dict:
         _http_get(
             f"https://finance.naver.com/item/main.naver?code={code}",
             headers={"User-Agent": UA_DESKTOP, "Referer": f"https://finance.naver.com/item/main.naver?code={code}"},
-            timeout=4.0,
+            timeout=3.5,
         )
     )
     if not html_txt:
@@ -655,7 +669,7 @@ def _fetch_naver_frgn_daily_rows(code: str) -> tuple[list[dict], str]:
         _http_get(
             f"https://finance.naver.com/item/frgn.naver?code={code}",
             headers={"User-Agent": UA_DESKTOP, "Referer": f"https://finance.naver.com/item/main.naver?code={code}"},
-            timeout=3.5,
+            timeout=3.0,
         )
     )
     if not html_txt:
@@ -688,7 +702,7 @@ def _fetch_naver_frgn_daily_rows(code: str) -> tuple[list[dict], str]:
 def _fetch_naver_research_reports(code: str) -> list[dict]:
     base_url = "https://finance.naver.com/research/"
     hdrs = {"User-Agent": UA_MOBILE, "Referer": f"https://finance.naver.com/item/main.naver?code={code}"}
-    html_txt = _decode_kr_html(_http_get(f"{base_url}company_list.naver?searchType=itemCode&itemCode={code}&page=1", headers=hdrs, timeout=4.0))
+    html_txt = _decode_kr_html(_http_get(f"{base_url}company_list.naver?searchType=itemCode&itemCode={code}&page=1", headers=hdrs, timeout=3.5))
     if not html_txt:
         return []
     entries = []
@@ -713,12 +727,11 @@ def _fetch_naver_research_reports(code: str) -> list[dict]:
         if len(entries) >= 12:
             break
 
-    reports = []
-    for idx, e in enumerate(entries):
+    def _parse_detail(idx: int, e: dict) -> dict:
         tgt = _extract_target_price_from_text(e["리포트 제목"])
         opn = _infer_opinion_from_text(e["리포트 제목"])
         if idx < 6 and e.get("detail_url"):
-            d_text = re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", _decode_kr_html(_http_get(e["detail_url"], headers=hdrs, timeout=2.5))))
+            d_text = re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", _decode_kr_html(_http_get(e["detail_url"], headers=hdrs, timeout=2.2))))
             if d_text:
                 if tgt is None:
                     m_tp = re.search(r"목표가\s*[:\s]*([1-9][0-9]{1,2}(?:,[0-9]{3})+)", d_text)
@@ -732,8 +745,21 @@ def _fetch_naver_research_reports(code: str) -> list[dict]:
                 m_op = re.search(r"투자의견\s*[:\s]*([가-힣A-Za-z/]+(?:\s*[가-힣A-Za-z/]+)?)", d_text)
                 if m_op:
                     opn = _infer_opinion_from_text(m_op.group(1))
-        reports.append({"증권사": e["증권사"], "투자의견": opn, "목표주가": tgt, "리포트 제목": e["리포트 제목"], "발행일": e["발행일"]})
-    return reports
+        return {"증권사": e["증권사"], "투자의견": opn, "목표주가": tgt, "리포트 제목": e["리포트 제목"], "발행일": e["발행일"]}
+
+    if not entries:
+        return []
+    reports = [None] * len(entries)
+    with ThreadPoolExecutor(max_workers=6) as ex:
+        futs = {ex.submit(_parse_detail, idx, e): idx for idx, e in enumerate(entries)}
+        for fut in as_completed(futs):
+            idx = futs[fut]
+            try:
+                reports[idx] = fut.result()
+            except Exception:
+                e = entries[idx]
+                reports[idx] = {"증권사": e["증권사"], "투자의견": "매수", "목표주가": None, "리포트 제목": e["리포트 제목"], "발행일": e["발행일"]}
+    return [r for r in reports if r is not None]
 
 
 @st.cache_data(ttl=25)
@@ -741,7 +767,15 @@ def fetch_naver_kr_fundamentals(code: str) -> dict:
     out = {}
     hdrs = {"User-Agent": UA_MOBILE, "Referer": f"https://m.stock.naver.com/domestic/stock/{code}/total"}
 
-    jb = _safe_json(_http_get(f"https://m.stock.naver.com/api/stock/{code}/basic", headers=hdrs, timeout=3.5))
+    with ThreadPoolExecutor(max_workers=5) as ex:
+        f_basic = ex.submit(lambda: _safe_json(_http_get(f"https://m.stock.naver.com/api/stock/{code}/basic", headers=hdrs, timeout=3.0)))
+        f_integ = ex.submit(lambda: _safe_json(_http_get(f"https://m.stock.naver.com/api/stock/{code}/integration", headers=hdrs, timeout=3.0)))
+        f_trend = ex.submit(lambda: _safe_json(_http_get(f"https://m.stock.naver.com/api/stock/{code}/trend?pageSize=10&page=1", headers=hdrs, timeout=3.0)))
+        f_frgn = ex.submit(_fetch_naver_frgn_daily_rows, code)
+        f_pc = ex.submit(_parse_naver_pc_fundamentals_and_consensus, code)
+        f_reps = ex.submit(_fetch_naver_research_reports, code)
+
+    jb = f_basic.result()
     if isinstance(jb, dict):
         out.update({
             "name": jb.get("stockName"),
@@ -752,7 +786,7 @@ def fetch_naver_kr_fundamentals(code: str) -> dict:
         })
 
     integ_trends = []
-    ji = _safe_json(_http_get(f"https://m.stock.naver.com/api/stock/{code}/integration", headers=hdrs, timeout=3.5))
+    ji = f_integ.result()
     if isinstance(ji, dict):
         kv = {}
         for item in (ji.get("totalInfos") or []):
@@ -784,15 +818,12 @@ def fetch_naver_kr_fundamentals(code: str) -> dict:
                 out["kr_analyst_cnt"] = int(cnt_num)
 
     mobile_trends = []
-    for t_url in (f"https://m.stock.naver.com/api/stock/{code}/trend?pageSize=10&page=1", f"https://m.stock.naver.com/api/stock/{code}/trend"):
-        p = _safe_json(_http_get(t_url, headers=hdrs, timeout=3.5))
-        if p is not None:
-            raw = p if isinstance(p, list) else (p.get("dealTrendInfos") or p.get("trends") or p.get("result") or []) if isinstance(p, dict) else []
-            mobile_trends = _normalize_trend_list(raw)
-            if mobile_trends:
-                break
+    p = f_trend.result()
+    if p is not None:
+        raw = p if isinstance(p, list) else (p.get("dealTrendInfos") or p.get("trends") or p.get("result") or []) if isinstance(p, dict) else []
+        mobile_trends = _normalize_trend_list(raw)
 
-    html_rows, html_time = _fetch_naver_frgn_daily_rows(code)
+    html_rows, html_time = f_frgn.result()
     cands = [lst for lst in (mobile_trends, html_rows, integ_trends) if lst]
     if cands:
         best = max(cands, key=lambda lst: (lst[0]["bizdate"], 1 if lst[0].get("indiPureBuyQuant") is not None else 0, len(lst)))
@@ -803,11 +834,12 @@ def fetch_naver_kr_fundamentals(code: str) -> dict:
     if html_time:
         out["naver_frgn_time"] = html_time
 
-    pc = _parse_naver_pc_fundamentals_and_consensus(code)
+    pc = f_pc.result()
     for k, v in pc.items():
         if out.get(k) is None and v is not None:
             out[k] = v
-    reps = _fetch_naver_research_reports(code)
+
+    reps = f_reps.result()
     if reps:
         out["kr_reports"] = reps
         out["kr_analyst_cnt"] = out.get("kr_analyst_cnt") or len(reps)
@@ -816,7 +848,10 @@ def fetch_naver_kr_fundamentals(code: str) -> dict:
 
 # ---------------- KIS API (영구 로컬 캐시 + 당일 중복 발급 억제) ----------------
 def _kis_token_cache_path(app_key: str) -> str:
-    base_dir = os.path.dirname(os.path.abspath(__file__))
+    try:
+        base_dir = os.path.dirname(os.path.abspath(__file__))
+    except Exception:
+        base_dir = os.getcwd()
     cache_dir = os.path.join(base_dir, ".cache")
     os.makedirs(cache_dir, exist_ok=True)
     return os.path.join(cache_dir, f"kis_token_{hashlib.sha256(app_key.encode()).hexdigest()[:12]}.json")
@@ -894,18 +929,20 @@ def _request_kis_quotations(code: str, token: str, app_key: str, app_secret: str
     base = "https://openapi.koreainvestment.com:9443"
     hdrs = {"content-type": "application/json; charset=utf-8", "authorization": f"Bearer {token}", "appkey": app_key, "appsecret": app_secret}
     p = {"FID_COND_MRKT_DIV_CODE": "J", "FID_INPUT_ISCD": code}
-    r_inv = _kis_get_json(f"{base}/uapi/domestic-stock/v1/quotations/inquire-investor", {**hdrs, "tr_id": "FHKST01010900"}, p)
-    r_prc = _kis_get_json(f"{base}/uapi/domestic-stock/v1/quotations/inquire-price", {**hdrs, "tr_id": "FHKST01010100"}, p)
-    r_opn = _kis_get_json(
-        f"{base}/uapi/domestic-stock/v1/quotations/invest-opinion",
-        {**hdrs, "tr_id": "FHKST663300C0", "custtype": "P"},
-        {
-            "FID_COND_MRKT_DIV_CODE": "J", "FID_COND_SCR_DIV_CODE": "16633", "FID_INPUT_ISCD": code,
-            "FID_INPUT_DATE_1": (now_kst() - timedelta(days=180)).strftime("%Y%m%d"),
-            "FID_INPUT_DATE_2": now_kst().strftime("%Y%m%d"),
-        },
-    )
-    return r_inv, r_prc, r_opn
+    with ThreadPoolExecutor(max_workers=3) as ex:
+        f_inv = ex.submit(_kis_get_json, f"{base}/uapi/domestic-stock/v1/quotations/inquire-investor", {**hdrs, "tr_id": "FHKST01010900"}, p)
+        f_prc = ex.submit(_kis_get_json, f"{base}/uapi/domestic-stock/v1/quotations/inquire-price", {**hdrs, "tr_id": "FHKST01010100"}, p)
+        f_opn = ex.submit(
+            _kis_get_json,
+            f"{base}/uapi/domestic-stock/v1/quotations/invest-opinion",
+            {**hdrs, "tr_id": "FHKST663300C0", "custtype": "P"},
+            {
+                "FID_COND_MRKT_DIV_CODE": "J", "FID_COND_SCR_DIV_CODE": "16633", "FID_INPUT_ISCD": code,
+                "FID_INPUT_DATE_1": (now_kst() - timedelta(days=180)).strftime("%Y%m%d"),
+                "FID_INPUT_DATE_2": now_kst().strftime("%Y%m%d"),
+            },
+        )
+    return f_inv.result(), f_prc.result(), f_opn.result()
 
 
 @st.cache_data(ttl=25, show_spinner=False)
@@ -952,8 +989,11 @@ def fetch_vix_bonds_and_fx():
         cl = pd.Series(dtype=float)
         if raw is not None and not raw.empty:
             try:
-                if isinstance(raw.columns, pd.MultiIndex) and ("Close", sym) in raw.columns:
-                    cl = raw[("Close", sym)].dropna()
+                if isinstance(raw.columns, pd.MultiIndex):
+                    if ("Close", sym) in raw.columns:
+                        cl = raw[("Close", sym)].dropna()
+                    elif (sym, "Close") in raw.columns:
+                        cl = raw[(sym, "Close")].dropna()
                 elif "Close" in raw.columns:
                     cl = raw["Close"].dropna()
             except Exception:
@@ -1009,7 +1049,7 @@ def fetch_cnn_fear_and_greed(vix_val: float | None = None, vix_series: pd.Series
         f"https://production.dataviz.cnn.io/index/fearandgreed/graphdata/{today_ny}",
         "https://production.dataviz.cnn.io/index/fearandgreed/graphdata",
     ):
-        data = _safe_json(_http_get(url, headers=hdrs, timeout=4.5))
+        data = _safe_json(_http_get(url, headers=hdrs, timeout=4.0))
         if isinstance(data, dict):
             fg = data.get("fear_and_greed") or {}
             if isinstance(fg, dict) and fg.get("score") is not None:
@@ -1088,11 +1128,11 @@ def build_technical_signals(close: pd.Series, ma20: float, ma60: float, low_52w:
     stop_ref = min(min(ma60 * 0.95, buy_3 * 0.96), curr * 0.93)
 
     if z_score <= -1.6 or stoch_rsi <= 22:
-        sig_t, sig_d = ("과매도 눌림목 · 분할 매수 우위", "볼린저 하단 및 오실레이터 과매도권 근접 구간입니다. 1~2차 분할 매수로 접근하고 반등 시 20일선·볼린저 중심선을 1차 목표로 대응합니다.")
+        sig_t, sig_d = ("과매도 눌림목 · 분할 매집 우위", "볼린저 하단 및 오실레이터 과매도권 근접 구간입니다. 중장기 관점의 1~2차 분할 매수로 접근하기 유리합니다.")
     elif z_score >= 1.8 or stoch_rsi >= 82:
-        sig_t, sig_d = ("단기 과열 · 분할 익절 검토", "볼린저 상단 접근 및 단기 과열 신호 구간입니다. 추격 매수보다 보유 물량 일부 차익실현과 지지선 상향 점검이 유리합니다.")
+        sig_t, sig_d = ("단기 과열 · 추격 자제 및 비중 조절", "볼린저 상단 접근 및 단기 과열 신호 구간입니다. 추격 매수보다 눌림목 대기 또는 일부 차익실현이 유리합니다.")
     else:
-        sig_t, sig_d = ("추세·이평선 대응 구간", "20일선·60일선 지지와 저항을 확인하는 구간입니다. 지지선 안착 시 분할 매수, 상단 밴드 접근 시 단계적 이익 실현을 고려합니다.")
+        sig_t, sig_d = ("중장기 추세·지지 확인 구간", "20일선·60일선 지지와 펀더멘털을 점검하는 구간입니다. 지지선 안착 시 분할 매집, 상단 밴드 접근 시 단계적 대응을 권고합니다.")
 
     return {
         "bb_upper": bb_mid + 2.0 * bb_std, "bb_mid": bb_mid, "bb_lower": max(bb_mid - 2.0 * bb_std, 0.0),
@@ -1110,7 +1150,7 @@ def fetch_finnhub_recommendations(ticker: str, finnhub_key: str) -> list[dict]:
     k = (finnhub_key or "").strip()
     if not k or ticker.endswith((".KS", ".KQ")):
         return []
-    data = _safe_json(_http_get(f"https://finnhub.io/api/v1/stock/recommendation?symbol={quote(ticker)}&token={quote(k)}", timeout=4.0))
+    data = _safe_json(_http_get(f"https://finnhub.io/api/v1/stock/recommendation?symbol={quote(ticker)}&token={quote(k)}", timeout=3.5))
     return [x for x in data[:6] if isinstance(x, dict)] if isinstance(data, list) else []
 
 
@@ -1119,7 +1159,7 @@ def fetch_finnhub_price_target(ticker: str, finnhub_key: str) -> dict:
     k = (finnhub_key or "").strip()
     if not k or ticker.endswith((".KS", ".KQ")):
         return {}
-    data = _safe_json(_http_get(f"https://finnhub.io/api/v1/stock/price-target?symbol={quote(ticker)}&token={quote(k)}", timeout=4.0))
+    data = _safe_json(_http_get(f"https://finnhub.io/api/v1/stock/price-target?symbol={quote(ticker)}&token={quote(k)}", timeout=3.5))
     return data if isinstance(data, dict) else {}
 
 
@@ -1132,7 +1172,7 @@ def translate_en_to_ko(text: str) -> str:
         _http_get(
             f"https://translate.googleapis.com/translate_a/single?client=gtx&sl=auto&tl=ko&dt=t&q={quote(clean)}",
             headers={"User-Agent": "Mozilla/5.0"},
-            timeout=3.0,
+            timeout=2.5,
         )
     )
     if isinstance(data, list) and data and isinstance(data[0], list):
@@ -1162,7 +1202,7 @@ def fetch_google_news_rss_items(query: str, lang: str = "ko", limit: int = 16, m
         if lang == "ko"
         else f"https://news.google.com/rss/search?q={quote(q_full)}&hl=en-US&gl=US&ceid=US:en"
     )
-    resp = _http_get(url, headers={"User-Agent": "Mozilla/5.0"}, timeout=3.5)
+    resp = _http_get(url, headers={"User-Agent": "Mozilla/5.0"}, timeout=3.0)
     if not resp or resp.status_code != 200 or not resp.content:
         return []
     try:
@@ -1208,7 +1248,7 @@ def fetch_finnhub_news_items(ticker: str, finnhub_key: str, limit: int = 24, max
             f"https://finnhub.io/api/v1/company-news?symbol={quote(ticker)}"
             f"&from={(ref_dt - timedelta(days=max_age_days + 1)).strftime('%Y-%m-%d')}"
             f"&to={ref_dt.strftime('%Y-%m-%d')}&token={quote(k)}",
-            timeout=4.0,
+            timeout=3.5,
         )
     )
     if not isinstance(data, list):
@@ -1246,17 +1286,24 @@ def collect_and_analyze_news(ticker: str, is_kr: bool, display_name: str, finnhu
     neg_kw = ["하락", "급락", "악재", "이탈", "신저가", "적자", "실적 부진", "감소", "축소", "리콜", "소송", "관세", "우려", "매도", "목표가 하향", "약세", "둔화", "리스크", "규제", "경고", "충격", "부담", "drop", "plunge", "fall", "miss", "downgrade", "bearish", "loss", "cut", "lawsuit", "tariff", "risk", "warn", "weak", "decline", "slump", "investigation", "probe", "delay", "sell", "pressure"]
 
     def _gather(days: int) -> list[dict]:
-        items = []
-        if is_kr:
-            qb = (display_name or ticker.split(".")[0]).strip()
-            for q_txt, lg, lim in [(f"{qb} 주가", "ko", 16), (f"{qb} 호재 실적 상승 수주", "ko", 14), (f"{qb} 악재 하락 우려 리스크", "ko", 14), (f"{qb} stock", "en", 8)]:
-                items.extend(fetch_google_news_rss_items(q_txt, lang=lg, limit=lim, max_age_days=days))
-        else:
-            items.extend(fetch_finnhub_news_items(ticker, finnhub_key, limit=24, max_age_days=days))
-            for q_txt, lg, lim in [(f"{ticker} stock", "en", 16), (f"{ticker} stock surge growth upgrade", "en", 12), (f"{ticker} stock drop risk warning downgrade", "en", 12)]:
-                items.extend(fetch_google_news_rss_items(q_txt, lang=lg, limit=lim, max_age_days=days))
-            if display_name and re.search(r"[가-힣]", display_name):
-                items.extend(fetch_google_news_rss_items(f"{display_name} 주가", lang="ko", limit=10, max_age_days=days))
+        tasks = []
+        with ThreadPoolExecutor(max_workers=5) as ex:
+            if is_kr:
+                qb = (display_name or ticker.split(".")[0]).strip()
+                for q_txt, lg, lim in [(f"{qb} 주가", "ko", 16), (f"{qb} 호재 실적 상승 수주", "ko", 14), (f"{qb} 악재 하락 우려 리스크", "ko", 14), (f"{qb} stock", "en", 8)]:
+                    tasks.append(ex.submit(fetch_google_news_rss_items, q_txt, lg, lim, days))
+            else:
+                tasks.append(ex.submit(fetch_finnhub_news_items, ticker, finnhub_key, 24, days))
+                for q_txt, lg, lim in [(f"{ticker} stock", "en", 16), (f"{ticker} stock surge growth upgrade", "en", 12), (f"{ticker} stock drop risk warning downgrade", "en", 12)]:
+                    tasks.append(ex.submit(fetch_google_news_rss_items, q_txt, lg, lim, days))
+                if display_name and re.search(r"[가-힣]", display_name):
+                    tasks.append(ex.submit(fetch_google_news_rss_items, f"{display_name} 주가", "ko", 10, days))
+            items = []
+            for t in as_completed(tasks):
+                try:
+                    items.extend(t.result() or [])
+                except Exception:
+                    pass
         return items
 
     win = 3
@@ -1296,9 +1343,20 @@ def collect_and_analyze_news(ticker: str, is_kr: bool, display_name: str, finnhu
         neg_b.append({**neu_b.pop(0), "fallback_tag": "체크 변수"})
 
     pos_f, neg_f = pos_b[:10], neg_b[:10]
-    for b in (pos_f, neg_f):
-        for it in b:
-            it["ko_title"] = translate_en_to_ko(it["title"]) if (it.get("is_foreign") and not re.search(r"[가-힣]", it["title"])) else it["title"]
+    with ThreadPoolExecutor(max_workers=6) as ex:
+        tr_map = {}
+        for it in pos_f + neg_f:
+            if it.get("is_foreign") and not re.search(r"[가-힣]", it["title"]):
+                tr_map[id(it)] = ex.submit(translate_en_to_ko, it["title"])
+        for it in pos_f + neg_f:
+            fut = tr_map.get(id(it))
+            if fut:
+                try:
+                    it["ko_title"] = fut.result()
+                except Exception:
+                    it["ko_title"] = it["title"]
+            else:
+                it["ko_title"] = it["title"]
 
     pc_n = sum(1 for x in pos_f if x.get("p_hits", 0) > 0)
     nc_n = sum(1 for x in neg_f if x.get("n_hits", 0) > 0)
@@ -1359,8 +1417,11 @@ def fetch_real_market_data(ticker: str, display_query: str, finnhub_key: str = "
     naver_fund = {}
 
     if is_kr and len(code) == 6 and code[0].isdigit():
-        hist = fetch_naver_kr_history(code, count=160)
-        naver_fund = fetch_naver_kr_fundamentals(code)
+        with ThreadPoolExecutor(max_workers=2) as ex:
+            fh = ex.submit(fetch_naver_kr_history, code, 160)
+            ff = ex.submit(fetch_naver_kr_fundamentals, code)
+            hist = fh.result()
+            naver_fund = ff.result()
 
     if hist.empty:
         try:
@@ -1448,6 +1509,12 @@ def fetch_real_market_data(ticker: str, display_query: str, finnhub_key: str = "
     resolved_name = (naver_fund.get("name") or display_query) if is_kr else (info.get("shortName") or info.get("longName") or ticker)
     q_name = naver_fund.get("name") or display_query or resolved_name
 
+    with ThreadPoolExecutor(max_workers=2) as ex:
+        f_news = ex.submit(collect_and_analyze_news, ticker, is_kr, q_name, finnhub_key)
+        f_gib = ex.submit(fetch_global_ib_reports, ticker, q_name, is_kr)
+        news_bundle = f_news.result()
+        global_ib_reports = f_gib.result()
+
     return {
         "ticker": ticker, "is_kr": is_kr, "name": resolved_name,
         "sector": info.get("sector") or ("국내 주식 · KRX" if is_kr else "Global Equity"),
@@ -1461,8 +1528,8 @@ def fetch_real_market_data(ticker: str, display_query: str, finnhub_key: str = "
         "pbr": naver_fund.get("pbr") if is_kr and naver_fund.get("pbr") is not None else info.get("priceToBook"),
         "target_mean": info.get("targetMeanPrice"),
         "hist": hist,
-        "news_bundle": collect_and_analyze_news(ticker, is_kr, q_name, finnhub_key),
-        "global_ib_reports": fetch_global_ib_reports(ticker, q_name, is_kr),
+        "news_bundle": news_bundle,
+        "global_ib_reports": global_ib_reports,
         "tech": build_technical_signals(close, ma20, ma60, low_52w, hist),
     }
 
@@ -1514,7 +1581,7 @@ def _sync_kr_market_price(market_data: dict, kis_price: dict | None, naver_fund:
     return f'<span class="closed-badge">장마감 종가{dt_lbl}</span>'
 
 
-# ---------------- Quant v3.3: 정규화 스코어링 & 기여도 분해 엔진 ----------------
+# ---------------- Quant v3.4: 정규화 스코어링 & 기여도 분해 엔진 (3개월+ 중장기 특화) ----------------
 def compute_quant_scores(
     market_data: dict,
     vix_bonds: dict,
@@ -1666,11 +1733,10 @@ def compute_quant_scores(
     }
 
     w_map = {
-        "단기": (0.35, 0.20, 0.20, 0.25),
         "중기": (0.25, 0.25, 0.25, 0.25),
         "장기": (0.15, 0.30, 0.20, 0.35),
     }
-    w = w_map.get(horizon[:2], (0.25, 0.25, 0.25, 0.25))
+    w = w_map.get(horizon[:2], (0.15, 0.30, 0.20, 0.35))
 
     keys_order = ("flow", "ib", "macro", "micro")
     labels_order = ("수급·변동성", "컨센서스", "거시·추세", "미시 밸류")
@@ -1689,8 +1755,8 @@ def compute_quant_scores(
     weak_driver = ranked_factors[-1]
 
     stance = (
-        "적극 분할 매수 우위" if total >= 76
-        else ("분할 매수 · 눌림목 유효" if total >= 65
+        "중장기 적극 매집 우위" if total >= 76
+        else ("중장기 분할 매수 · 눌림목 유효" if total >= 65
         else ("중립 · 추세·지지 확인" if total >= 52
         else "보수적 관망 · 비중 조절"))
     )
@@ -1723,7 +1789,7 @@ def compute_quant_scores(
     pos = [
         f"단기({g20:+.1f}%)와 중기({g60_pct:+.1f}%) 추세선 위에 모두 올라서며 변동성 보정 추세 강도({norm_trend_60:+.2f}σ)가 양호합니다."
         if (g20 >= 0 and g60_pct >= 0)
-        else (f"단기 추세선(20일선)을 {g20:.1f}% 웃돌며 최근 조정을 딛고 반등 흐름에 올라탔습니다." if g20 >= 0 else "단기 낙폭 확대로 평균회귀 매수 매력이 커진 가격대입니다.")
+        else (f"단기 추세선(20일선)을 {g20:.1f}% 웃돌며 최근 조정을 딛고 반등 흐름에 올라탔습니다." if g20 >= 0 else "단기 낙폭 확대로 중장기 분할 매집 매력이 커진 가격대입니다.")
     ]
     if frgn_vol_ratio_pct is not None and frgn_vol_ratio_pct > 0.4:
         pos.append(f"최근 5일 거래량 대비 외국인 순매수 비중이 {frgn_vol_ratio_pct:+.2f}%로 실질 수급 유입 강도가 뒷받침됩니다.")
@@ -1732,17 +1798,17 @@ def compute_quant_scores(
     elif sc["micro"] >= 72:
         pos.append("밸류에이션 정규화 점수가 높아 하방 경직성과 저점 반발 매수세가 유입되기 좋은 구간입니다.")
     else:
-        pos.append(f"Quant v3.3 종합 {total}점(최대 견인: {top_driver[0]} {top_driver[4]:+.1f}pt)으로 '{stance}' 관점의 분할 대응이 유효합니다.")
+        pos.append(f"Quant v3.4 종합 {total}점(최대 견인: {top_driver[0]} {top_driver[4]:+.1f}pt)으로 '{stance}' 관점의 분할 대응이 유효합니다.")
 
     neg = [
-        f"단기 과열 신호(Z-Score {z_val:+.2f}σ, StochRSI {srsi_val:.0f})가 포착되어 단기 차익실현 매물이 출회될 수 있습니다."
+        f"단기 과열 신호(Z-Score {z_val:+.2f}σ, StochRSI {srsi_val:.0f})가 포착되어 일시적 숨고르기 매물이 출회될 수 있습니다."
         if (srsi_val >= 80 or z_val >= 1.6)
-        else (f"일일 변동률({chg_pct:+.1f}%)이 평균 일변동폭(ATR {atr_pct:.1f}%) 대비 크게 확대되어 추격 매수보다 숨고르기 확인이 유리합니다." if abs(chg_pct) >= atr_pct * 1.4 else "뚜렷한 방향성 탐색 구간으로 장중 변동폭 확대에 유의해야 합니다.")
+        else (f"일일 변동률({chg_pct:+.1f}%)이 평균 일변동폭(ATR {atr_pct:.1f}%) 대비 크게 확대되어 추격 매수보다 눌림목 확인이 유리합니다." if abs(chg_pct) >= atr_pct * 1.4 else "뚜렷한 방향성 탐색 구간으로 장중 변동폭 확대에 유의해야 합니다.")
     ]
     if frgn_vol_ratio_pct is not None and frgn_vol_ratio_pct < -0.4:
         neg.append(f"최근 5일 거래량 대비 외국인 순매도 비중({frgn_vol_ratio_pct:+.2f}%)이 출회 중이므로 수급 진정 확인 후 접근해야 합니다.")
     else:
-        neg.append(f"돌발 악재로 핵심 지지선({stop_str})이 무너지면 하락 추세로 전환될 수 있으니 비중 관리가 필요합니다.")
+        neg.append(f"돌발 악재로 핵심 지지선({stop_str})이 무너지면 추세 전환 위험이 커지므로 비중 관리가 필요합니다.")
 
     return sc, total, stance, " ".join(pos), " ".join(neg), quant_meta
 
@@ -1797,8 +1863,8 @@ def build_mid_long_term_view(
     buy2_str = f"{tech['buy_2']:{fmt}}{unit}"
     stop_str = f"{tech['stop_ref']:{fmt}}{unit}"
     plan_desc = (
-        f"• <b>1~6개월(중기):</b> 60일선(<b>{m60_str}</b>) 지지 여부와 2차 매수가(<b>{buy2_str}</b>) 부근 분할 매수를 병행하고, "
-        f"단기 급등 시 일부 차익실현으로 현금·비중을 탄력 운용하세요.<br>"
+        f"• <b>3~6개월(중기):</b> 60일선(<b>{m60_str}</b>) 지지 여부와 2차 매수가(<b>{buy2_str}</b>) 부근 분할 매수를 병행하고, "
+        f"과열 구간 도달 시 일부 차익실현으로 현금·비중을 탄력 운용하세요.<br>"
         f"• <b>1년 이상(장기):</b> 밸류에이션·실적 훼손이 없는 한 단기 노이즈에 일희일비하기보다 분할 적립 관점을 유지하되, "
         f"핵심 방어선(<b>{stop_str}</b>) 이탈 시에는 리스크 관리 규칙을 우선 적용하세요."
     )
@@ -1820,7 +1886,7 @@ def build_mid_long_term_view(
     }
 
 
-# ---------------- Quant v3.3: 시계별(단기·중기·장기) 유니버스 퀀트 스크리너 ----------------
+# ---------------- Quant v3.4: 3개월+ 중장기 유니버스 병렬 퀀트 스크리너 ----------------
 @st.cache_data(ttl=3600, show_spinner=False)
 def _fetch_screener_ticker_meta(ticker: str) -> dict:
     is_kr = ticker.endswith((".KS", ".KQ"))
@@ -1831,8 +1897,14 @@ def _fetch_screener_ticker_meta(ticker: str) -> dict:
     }
     if is_kr:
         code = ticker.split(".")[0]
-        hdrs = {"User-Agent": UA_MOBILE, "Referer": f"https://m.stock.naver.com/domestic/stock/{code}/total"}
-        ji = _safe_json(_http_get(f"https://m.stock.naver.com/api/stock/{code}/integration", headers=hdrs, timeout=3.0))
+        hdrs_m = {"User-Agent": UA_MOBILE, "Referer": f"https://m.stock.naver.com/domestic/stock/{code}/total"}
+        hdrs_d = {"User-Agent": UA_DESKTOP, "Referer": f"https://finance.naver.com/item/main.naver?code={code}"}
+        with ThreadPoolExecutor(max_workers=2) as ex:
+            f_ji = ex.submit(lambda: _safe_json(_http_get(f"https://m.stock.naver.com/api/stock/{code}/integration", headers=hdrs_m, timeout=2.8)))
+            f_ht = ex.submit(lambda: _decode_kr_html(_http_get(f"https://finance.naver.com/item/main.naver?code={code}", headers=hdrs_d, timeout=3.0)))
+            ji = f_ji.result()
+            html_txt = f_ht.result()
+
         if isinstance(ji, dict):
             kv = {}
             for item in (ji.get("totalInfos") or []):
@@ -1847,13 +1919,6 @@ def _fetch_screener_ticker_meta(ticker: str) -> dict:
             if isinstance(cons, dict):
                 meta["target_mean"] = _safe_float(cons.get("priceTargetMean"))
 
-        html_txt = _decode_kr_html(
-            _http_get(
-                f"https://finance.naver.com/item/main.naver?code={code}",
-                headers={"User-Agent": UA_DESKTOP, "Referer": f"https://finance.naver.com/item/main.naver?code={code}"},
-                timeout=3.5,
-            )
-        )
         if html_txt:
             m_tp = re.search(r"목표주가\s*<[^>]*>.*?<em[^>]*>([0-9,]+)</em>", html_txt, re.S | re.I)
             if m_tp and meta["target_mean"] is None:
@@ -1897,33 +1962,61 @@ def run_quant_screener(market_group: str = "KR") -> list[dict]:
     except Exception:
         raw = None
 
-    clamp = lambda x: int(max(20, min(96, round(x))))
-    results = []
-
-    for sym, disp_name, sector_lbl in universe:
+    def _extract_series(sym: str) -> tuple[pd.Series, pd.Series]:
         cl = pd.Series(dtype=float)
         vol = pd.Series(dtype=float)
         if raw is not None and not raw.empty:
             try:
-                if isinstance(raw.columns, pd.MultiIndex) and ("Close", sym) in raw.columns:
-                    cl = raw[("Close", sym)].dropna()
+                if isinstance(raw.columns, pd.MultiIndex):
+                    if ("Close", sym) in raw.columns:
+                        cl = raw[("Close", sym)].dropna()
+                    elif (sym, "Close") in raw.columns:
+                        cl = raw[(sym, "Close")].dropna()
                     if ("Volume", sym) in raw.columns:
                         vol = raw[("Volume", sym)].dropna()
+                    elif (sym, "Volume") in raw.columns:
+                        vol = raw[(sym, "Volume")].dropna()
                 elif "Close" in raw.columns:
                     cl = raw["Close"].dropna()
             except Exception:
                 cl = pd.Series(dtype=float)
-
         if len(cl) < 25 and sym.endswith((".KS", ".KQ")):
             nh = fetch_naver_kr_history(sym.split(".")[0], count=160)
             if not nh.empty:
                 cl = nh["Close"].dropna()
                 vol = nh["Volume"].dropna()
+        return cl, vol
 
+    # 메타 데이터 + 가격 시리즈 병렬 수집
+    price_map: dict[str, tuple[pd.Series, pd.Series]] = {}
+    meta_map: dict[str, dict] = {}
+    with ThreadPoolExecutor(max_workers=8) as ex:
+        f_prices = {ex.submit(_extract_series, sym): sym for sym in symbols}
+        f_metas = {ex.submit(_fetch_screener_ticker_meta, sym): sym for sym in symbols}
+        for fut in as_completed(f_prices):
+            sym = f_prices[fut]
+            try:
+                price_map[sym] = fut.result()
+            except Exception:
+                price_map[sym] = (pd.Series(dtype=float), pd.Series(dtype=float))
+        for fut in as_completed(f_metas):
+            sym = f_metas[fut]
+            try:
+                meta_map[sym] = fut.result() or {}
+            except Exception:
+                meta_map[sym] = {}
+
+    clamp = lambda x: int(max(20, min(96, round(x))))
+    results = []
+
+    for sym, disp_name, sector_lbl in universe:
+        cl, vol = price_map.get(sym, (pd.Series(dtype=float), pd.Series(dtype=float)))
         if len(cl) < 25:
             continue
 
         price = float(cl.iloc[-1])
+        if price <= 0 or not math.isfinite(price):
+            continue
         prev_p = float(cl.iloc[-2]) if len(cl) >= 2 else price
         chg_pct = ((price / prev_p - 1.0) * 100.0) if prev_p > 0 else 0.0
         ma20 = float(cl.tail(20).mean())
@@ -1937,13 +2030,7 @@ def run_quant_screener(market_group: str = "KR") -> list[dict]:
         g60 = (price / ma60 - 1.0) * 100.0 if ma60 > 0 else 0.0
         g120 = (price / ma120 - 1.0) * 100.0 if ma120 > 0 else 0.0
 
-        vol_ratio = 1.0
-        if not vol.empty and len(vol) >= 20:
-            v20 = float(vol.tail(20).mean())
-            if v20 > 0:
-                vol_ratio = float(vol.iloc[-1]) / v20
-
-        meta = _fetch_screener_ticker_meta(sym)
+        meta = meta_map.get(sym) or {}
         per = meta.get("per")
         pbr = meta.get("pbr")
         roe = meta.get("roe")
@@ -1953,7 +2040,7 @@ def run_quant_screener(market_group: str = "KR") -> list[dict]:
         t_mean = meta.get("target_mean")
         upside = ((t_mean / price - 1.0) * 100.0) if (t_mean and price > 0) else None
 
-        # 1) Quality & Value 정규화 점수 (장기 핵심)
+        # 1) Quality & Value 정규화 점수
         qual_sc = 58.0
         if _is_valid_num(roe):
             qual_sc += math.tanh((float(roe) - 10.0) / 10.0) * 18.0
@@ -1975,17 +2062,8 @@ def run_quant_screener(market_group: str = "KR") -> list[dict]:
         if upside is not None:
             ib_sc += math.tanh(upside / 22.0) * 20.0
 
-        # 2) 시계별 스코어 산출
-        # [단기] 과매도 눌림목 반등 + 단기 추세 + 거래량
-        short_raw = (
-            58.0
-            + max(-14.0, min(16.0, -z_score * 7.5))
-            + max(-10.0, min(12.0, (50.0 - srsi) * 0.25))
-            + math.tanh(g60 / 10.0) * 8.0
-            + math.tanh((vol_ratio - 1.0) * 1.2) * (5.0 if chg_pct >= 0 else -3.0)
-            + (ib_sc - 58.0) * 0.25
-        )
-        # [중기] 60일 추세 강도 + 목표가 상방 여력 + 밸류·퀄리티 균형
+        # 2) 3개월 이상 시계별 스코어 산출 (단기 제외)
+        # [중기 3~6개월] 60일 추세 강도 + 목표가 상방 여력 + 밸류·퀄리티 균형
         mid_raw = (
             56.0
             + math.tanh(g60 / 9.0) * 14.0
@@ -1993,7 +2071,7 @@ def run_quant_screener(market_group: str = "KR") -> list[dict]:
             + (qual_sc - 58.0) * 0.35
             + (val_sc - 58.0) * 0.30
         )
-        # [장기] Quality(ROE·영업이익률) + Value(E/P·PBR·배당) + 컨센서스 상방여력 + 120일 장기추세
+        # [장기 1년+] Quality(ROE·영업이익률) + Value(E/P·PBR·배당) + 컨센서스 상방여력 + 120일 장기추세
         long_raw = (
             qual_sc * 0.35
             + val_sc * 0.30
@@ -2001,11 +2079,10 @@ def run_quant_screener(market_group: str = "KR") -> list[dict]:
             + (58.0 + math.tanh(g120 / 15.0) * 16.0) * 0.10
         )
 
-        sc_short = clamp(short_raw)
         sc_mid = clamp(mid_raw)
         sc_long = clamp(long_raw)
+        sc_blend = clamp(sc_long * 0.60 + sc_mid * 0.40)
 
-        # 추천 사유 자동 생성
         reasons_long = []
         if _is_valid_num(roe) and float(roe) >= 12.0:
             reasons_long.append(f"고ROE({float(roe):.1f}%) 자본효율 우수")
@@ -2032,15 +2109,15 @@ def run_quant_screener(market_group: str = "KR") -> list[dict]:
         if not reasons_mid:
             reasons_mid.append(f"중기 추세({g60:+.1f}%) 및 수급 안정 구간")
 
-        reasons_short = []
-        if z_score <= -1.0 or srsi <= 30:
-            reasons_short.append(f"단기 과매도(Z {z_score:+.2f}σ · StochRSI {srsi:.0f}) 기술적 반등 구간")
-        elif g20 >= 0 and vol_ratio >= 1.1:
-            reasons_short.append(f"20일선 돌파(+{g20:.1f}%) 및 거래량({vol_ratio:.1f}배) 유입")
-        if upside is not None and upside >= 15.0:
-            reasons_short.append(f"목표가 여력({upside:+.1f}%) 뒷받침")
-        if not reasons_short:
-            reasons_short.append(f"20일선({g20:+.1f}%) 지지 기반 단기 스윙 유효")
+        reasons_blend = []
+        if upside is not None and upside >= 10.0:
+            reasons_blend.append(f"목표가 여력 {upside:+.1f}%")
+        if _is_valid_num(roe) and float(roe) >= 10.0:
+            reasons_blend.append(f"ROE {float(roe):.1f}%")
+        if g60 >= 0 or g120 >= 0:
+            reasons_blend.append(f"60D {g60:+.1f}% · 120D {g120:+.1f}%")
+        if not reasons_blend:
+            reasons_blend.append("장기 퀄리티와 중기 추세 균형 상위")
 
         results.append({
             "ticker": sym,
@@ -2060,12 +2137,12 @@ def run_quant_screener(market_group: str = "KR") -> list[dict]:
             "g120": g120,
             "z_score": z_score,
             "srsi": srsi,
-            "score_short": sc_short,
             "score_mid": sc_mid,
             "score_long": sc_long,
-            "reason_short": " · ".join(reasons_short[:3]),
+            "score_blend": sc_blend,
             "reason_mid": " · ".join(reasons_mid[:3]),
             "reason_long": " · ".join(reasons_long[:3]),
+            "reason_blend": " · ".join(reasons_blend[:3]),
         })
 
     return results
@@ -2083,8 +2160,11 @@ def fetch_global_flows():
         cl = pd.Series(dtype=float)
         if raw is not None and not raw.empty:
             try:
-                if isinstance(raw.columns, pd.MultiIndex) and ("Close", sym) in raw.columns:
-                    cl = raw[("Close", sym)].dropna()
+                if isinstance(raw.columns, pd.MultiIndex):
+                    if ("Close", sym) in raw.columns:
+                        cl = raw[("Close", sym)].dropna()
+                    elif (sym, "Close") in raw.columns:
+                        cl = raw[(sym, "Close")].dropna()
                 elif "Close" in raw.columns:
                     cl = raw["Close"].dropna()
             except Exception:
@@ -2101,7 +2181,9 @@ def fetch_global_flows():
         lp, m1 = float(cl.iloc[-1]), float(cl.iloc[-21])
         m3 = float(cl.iloc[-63]) if len(cl) >= 63 else float(cl.iloc[0])
         ma20 = float(cl.tail(20).mean())
-        r1, r3, gap = (lp / m1 - 1) * 100, (lp / m3 - 1) * 100, (lp / ma20 - 1) * 100
+        r1 = ((lp / m1 - 1) * 100) if m1 > 0 else 0.0
+        r3 = ((lp / m3 - 1) * 100) if m3 > 0 else 0.0
+        gap = ((lp / ma20 - 1) * 100) if ma20 > 0 else 0.0
         status = "자금 유입 우위" if (r1 >= 2.0 and gap >= 0) else ("자금 유출·조정" if (r1 <= -2.0 and gap < 0) else "중립·순환 관망")
         rows.append({"구분": "업종(Sector)" if sym in SECTOR_ETFS else "지역(Region)", "ETF": lbl, "1개월 수익": f"{r1:+.2f}%", "3개월 수익": f"{r3:+.2f}%", "20일선 괴리": f"{gap:+.2f}%", "동향 판단": status, "_s": r1})
     return pd.DataFrame(rows).sort_values("_s", ascending=False).drop(columns=["_s"]) if rows else pd.DataFrame()
@@ -2232,7 +2314,7 @@ finnhub_key = st.session_state.get("_override_finnhub", secret_finnhub)
 kis_key = st.session_state.get("_override_kis_key", secret_kis_key)
 kis_secret = st.session_state.get("_override_kis_secret", secret_kis_secret)
 
-qp_admin = str(st.query_params.get("admin") or "").strip()
+qp_admin = _get_query_param_admin()
 is_admin_by_url = bool(admin_pin_expected and qp_admin == admin_pin_expected)
 
 if is_admin_by_url:
@@ -2249,8 +2331,12 @@ if is_admin_by_url:
 kst_now_dt = now_kst()
 kst_now = kst_now_dt.strftime("%Y-%m-%d %H:%M:%S (KST)")
 
-vix_bonds = fetch_vix_bonds_and_fx()
-k200_fut = fetch_kospi200_futures()
+with ThreadPoolExecutor(max_workers=2) as ex:
+    f_vb = ex.submit(fetch_vix_bonds_and_fx)
+    f_k2 = ex.submit(fetch_kospi200_futures)
+    vix_bonds = f_vb.result()
+    k200_fut = f_k2.result()
+
 nq_d = vix_bonds.get("NQ")
 nq_badge = f'<span class="{"nq-pill-pos" if nq_d["chg"] >= 0 else "nq-pill-neg"}">NQ=F {nq_d["val"]:,.2f} ({nq_d["pct"]:+.2f}%)</span>' if nq_d else '<span class="meta-pill">NQ=F -</span>'
 k200_badge = f'<span class="{"nq-pill-pos" if k200_fut["chg"] >= 0 else "nq-pill-neg"}">K200선물 {k200_fut["val"]:,.2f} ({k200_fut["pct"]:+.2f}%)</span>' if k200_fut else '<span class="meta-pill">K200선물 -</span>'
@@ -2258,7 +2344,7 @@ k200_badge = f'<span class="{"nq-pill-pos" if k200_fut["chg"] >= 0 else "nq-pill
 st.markdown(
     f'<div class="top-nav"><div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">'
     f'<span class="brand-title">Skylit Stock Intelligence</span>'
-    f'<span class="quant-nav-pill">QUANT ENGINE v3.3</span>'
+    f'<span class="quant-nav-pill">QUANT ENGINE v3.4 · 3M+ MID/LONG</span>'
     f'<span class="live-pill">KIS · FINNHUB · NAVER</span></div>'
     f'<div class="meta-group">{nq_badge}{k200_badge}<div class="meta-pill">기준: {kst_now}</div></div></div>',
     unsafe_allow_html=True,
@@ -2271,7 +2357,7 @@ s1, s2, s3 = st.columns([3.4, 1.3, 1.2])
 with s1:
     user_query = st.text_input("종목 검색", key="selected_query", label_visibility="collapsed", placeholder="한글 종목명·우선주·ETF 또는 티커 입력 (예: 삼성전자, 현대차2우B, 한미반도체, NVDA, SCHD)")
 with s2:
-    horizon = st.selectbox("투자 시계", ["단기 (1~4주)", "중기 (1~6개월)", "장기 (1년+)"], index=2, label_visibility="collapsed")
+    horizon = st.selectbox("투자 시계 (3개월 이상)", ["중기 (3~6개월)", "장기 (1년+)"], index=1, label_visibility="collapsed")
 with s3:
     quick_btn = _render_primary_button("빠른 시세 조회", key="quick_lookup_btn")
 
@@ -2279,7 +2365,7 @@ if quick_btn:
     st.cache_data.clear()
 
 ticker = resolve_ticker(user_query)
-with st.spinner("실시간 시세·수급 정규화·팩터 기여도 분석 중..."):
+with st.spinner("실시간 시세·수급 정규화·중장기 팩터 기여도 분석 중..."):
     market_data = fetch_real_market_data(ticker, user_query.strip(), finnhub_key)
 
 if not market_data:
@@ -2353,9 +2439,9 @@ top_drv = quant_meta["top_driver"]
 ml_view = build_mid_long_term_view(market_data, q_scores, total_score, quant_meta, fmt, unit)
 
 t_mean_active = kr_consensus.get("target_mean") if market_data["is_kr"] else market_data.get("target_mean")
-upside_str = f" (컨센서스 목표가 여력 {((t_mean_active / market_data['price'] - 1) * 100):+.1f}%)" if t_mean_active else ""
-cons_buy = f"1차({tech['buy_1']:{fmt}}{unit})·2차({tech['buy_2']:{fmt}}{unit}) 분할 매수 유리" if (tech["z_score"] <= -1.5 and total_score >= 65) else (f"추격 매수보다 20일선({market_data['ma20']:{fmt}}{unit}) 또는 1차 매수가({tech['buy_1']:{fmt}}{unit}) 부근 눌림목 분할 접근" if market_data["price"] >= market_data["ma20"] else f"반등 확인 후 20일선({market_data['ma20']:{fmt}}{unit}) 안착 또는 1차 매수가({tech['buy_1']:{fmt}}{unit}) 지지 시 소액 분할")
-cons_sell = f"1차 익절 {tech['sell_1']:{fmt}}{unit}·2차 {tech['sell_2']:{fmt}}{unit} 단계적 차익실현, 손절·관망 기준 {tech['stop_ref']:{fmt}}{unit} 이탈 시 비중 축소{upside_str}"
+upside_str = f" (컨센서스 목표가 여력 {((t_mean_active / market_data['price'] - 1) * 100):+.1f}%)" if (t_mean_active and market_data["price"] > 0) else ""
+cons_buy = f"1차({tech['buy_1']:{fmt}}{unit})·2차({tech['buy_2']:{fmt}}{unit}) 분할 매집 유리" if (tech["z_score"] <= -1.5 and total_score >= 65) else (f"추격 매수보다 20일선({market_data['ma20']:{fmt}}{unit}) 또는 1차 매수가({tech['buy_1']:{fmt}}{unit}) 부근 눌림목 분할 접근" if market_data["price"] >= market_data["ma20"] else f"반등 확인 후 20일선({market_data['ma20']:{fmt}}{unit}) 안착 또는 1차 매수가({tech['buy_1']:{fmt}}{unit}) 지지 시 분할 매집")
+cons_sell = f"1차 익절 {tech['sell_1']:{fmt}}{unit}·2차 {tech['sell_2']:{fmt}}{unit} 단계적 비중 조절, 손절·관망 기준 {tech['stop_ref']:{fmt}}{unit} 이탈 시 리스크 관리{upside_str}"
 
 mkt_tag = market_data["ticker"].split(".")[-1] if "." in market_data["ticker"] else "US"
 h_left, h_right = st.columns([1.05, 1.35])
@@ -2363,7 +2449,7 @@ with h_left:
     st.markdown(
         f'<div class="hero-card"><div style="display:flex; align-items:center; flex-wrap:wrap; gap:4px;">'
         f'<span class="tag-chip" style="margin:0;">{mkt_tag} · {market_data["currency"]}</span>'
-        f'<span class="tag-chip tag-quant" style="margin:0;">QUANT v3.3</span>'
+        f'<span class="tag-chip tag-quant" style="margin:0;">QUANT v3.4</span>'
         f'<span class="tag-chip tag-gray" style="margin:0;">{market_data["sector"]}</span>'
         f'{price_session_badge}</div>'
         f'<div class="stock-name">{market_data["name"]}<span class="stock-ticker">{market_data["ticker"]}</span></div>'
@@ -2400,7 +2486,7 @@ with h_right:
             f'<div class="score-ring" style="background: conic-gradient(#4f46e5 {deg}deg, #e2e8f0 0deg);"><div class="score-ring-inner">'
             f'<div style="font-size:1.55rem; font-weight:800; color:#0f172a; line-height:1;">{total_score}</div><div style="font-size:0.7rem; color:#64748b; margin-top:2px;">/ 100점</div></div></div>'
             f'<div><span class="stance-pill">{stance_label}</span></div>'
-            f'<div class="quant-badge-box">Quant v3.3 · 비중 {w_str}<br>최대견인: {top_drv[0]} ({top_drv[4]:+.1f}pt)</div></div>',
+            f'<div class="quant-badge-box">Quant v3.4 · 비중 {w_str}<br>최대견인: {top_drv[0]} ({top_drv[4]:+.1f}pt)</div></div>',
             unsafe_allow_html=True,
         )
     with t_col:
@@ -2416,7 +2502,7 @@ st.write("")
 st.markdown(
     f'<div class="quant-audit-card">'
     f'<div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">'
-    f'<div><span class="quant-nav-pill">QUANT v3.3 · FACTOR CONTRIBUTION</span> '
+    f'<div><span class="quant-nav-pill">QUANT v3.4 · FACTOR CONTRIBUTION</span> '
     f'<strong style="font-size:0.98rem; margin-left:6px;">4-Factor 퀀트 산출 및 팩터별 점수 기여도 ({horizon})</strong></div>'
     f'<span style="font-size:0.76rem; color:#cbd5e1; font-family:\'JetBrains Mono\', monospace;">기준(50점) + 순기여({quant_meta["total_net_from_50"]:+.1f}pt) = <b>{total_score}점</b> · ATR(14) {quant_meta["atr_pct"]:.2f}%</span></div>'
     f'<div class="quant-audit-grid">'
@@ -2444,7 +2530,7 @@ st.markdown(
     f'<div class="mid-long-card">'
     f'<div class="mid-long-header">'
     f'<div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">'
-    f'<span class="mid-long-badge">중장기 관점 의견 (1~6개월 · 1년+)</span>'
+    f'<span class="mid-long-badge">중장기 관점 의견 (3~6개월 · 1년+)</span>'
     f'<strong style="font-size:0.98rem; color:#0f172a;">{market_data["name"]} 퀀트 분석 기반 중장기 전략</strong></div>'
     f'<div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">'
     f'<span class="mid-long-tag">중장기 지수 {ml_view["long_score"]}점</span>'
@@ -2453,7 +2539,7 @@ st.markdown(
     f'<div class="mid-long-grid">'
     f'<div class="mid-long-box"><div class="mid-long-box-title">중기 추세 · 목표가·밸류 여력</div><div class="mid-long-box-body">{ml_view["trend_desc"]}</div></div>'
     f'<div class="mid-long-box"><div class="mid-long-box-title">수급 지속성 · 금리·변동성 환경</div><div class="mid-long-box-body">{ml_view["macro_desc"]}</div></div>'
-    f'<div class="mid-long-box"><div class="mid-long-box-title">중장기(1~6M / 1Y+) 대응 방향</div><div class="mid-long-box-body">{ml_view["plan_desc"]}</div></div>'
+    f'<div class="mid-long-box"><div class="mid-long-box-title">중장기(3~6M / 1Y+) 대응 방향</div><div class="mid-long-box-body">{ml_view["plan_desc"]}</div></div>'
     f'</div></div>',
     unsafe_allow_html=True,
 )
@@ -2476,7 +2562,7 @@ tab1, tab2, tab3, tab4, tab5, tab6, tab7 = st.tabs([
     "4. 거시·미시 지표",
     "5. 최근 뉴스 (호재 vs 악재)",
     "6. 기술적 매수·매도 & 시나리오",
-    "7. 퀀트 추천 종목 (단기·중기·장기)",
+    "7. 퀀트 추천 종목 (3개월+ 중장기)",
 ])
 
 with tab1:
@@ -2513,11 +2599,17 @@ with tab2:
     nt = naver_fund.get("naver_deal_trends") or []
     with c_l:
         if kis_flow:
-            df_f = pd.DataFrame([x for x in kis_flow if isinstance(x, dict)])[["stck_bsop_date", "frgn_ntby_qty", "orgn_ntby_qty", "prsn_ntby_qty"]]
-            df_f.columns = ["일자", "외국인 순매수", "기관 순매수", "개인 순매수"]
-            for c in ["외국인 순매수", "기관 순매수", "개인 순매수"]:
-                df_f[c] = pd.to_numeric(df_f[c], errors="coerce").map(lambda x: f"{x:+,.0f}" if pd.notna(x) else "-")
-            _render_df(df_f, hide_index=True)
+            valid_rows = [x for x in kis_flow if isinstance(x, dict)]
+            if valid_rows:
+                df_f = pd.DataFrame(valid_rows)
+                for col_k in ["stck_bsop_date", "frgn_ntby_qty", "orgn_ntby_qty", "prsn_ntby_qty"]:
+                    if col_k not in df_f.columns:
+                        df_f[col_k] = None
+                df_f = df_f[["stck_bsop_date", "frgn_ntby_qty", "orgn_ntby_qty", "prsn_ntby_qty"]]
+                df_f.columns = ["일자", "외국인 순매수", "기관 순매수", "개인 순매수"]
+                for c in ["외국인 순매수", "기관 순매수", "개인 순매수"]:
+                    df_f[c] = pd.to_numeric(df_f[c], errors="coerce").map(lambda x: f"{x:+,.0f}" if pd.notna(x) else "-")
+                _render_df(df_f, hide_index=True)
         elif nt:
             nrows = []
             for r in nt[:7]:
@@ -2539,8 +2631,8 @@ with tab2:
             if (f_ratio is not None and i_ratio is not None) else ""
         )
         if kis_flow:
-            f5 = sum(float(str(r.get("frgn_ntby_qty", "0")).replace(",", "") or 0) for r in kis_flow[:5] if isinstance(r, dict))
-            o5 = sum(float(str(r.get("orgn_ntby_qty", "0")).replace(",", "") or 0) for r in kis_flow[:5] if isinstance(r, dict))
+            f5 = sum(_safe_signed_float(r.get("frgn_ntby_qty")) or 0.0 for r in kis_flow[:5] if isinstance(r, dict))
+            o5 = sum(_safe_signed_float(r.get("orgn_ntby_qty")) or 0.0 for r in kis_flow[:5] if isinstance(r, dict))
             ftxt = f"최근 5일 누적 <b>외국인 {f5:+,.0f}주</b>, <b>기관 {o5:+,.0f}주</b> 순매수 흐름입니다 (KIS 기준).{ratio_line}"
         elif nt:
             f5 = sum(_safe_signed_float(r.get("foreignerPureBuyQuant") or r.get("frgnPureBuyQuant")) or 0.0 for r in nt[:5] if isinstance(r, dict))
@@ -2573,7 +2665,7 @@ with tab3:
         st.markdown('<div class="sub-card"><span class="tag-chip">CONSENSUS · BROKER & GLOBAL IB</span><div class="tab-banner-title">국내 증권사 컨센서스 · 투자의견 및 리포트</div></div>', unsafe_allow_html=True)
         ktm = kr_consensus.get("target_mean")
         for col_k, (lbl, vs, ss) in zip(st.columns(3), [
-            ("국내 증권사 평균 목표주가", f"{ktm:,.0f}원" if ktm else "집계 대기 (우선주 등)", f"현재가 대비 {(ktm / market_data['price'] - 1) * 100:+.1f}%" if ktm else "우선주는 본주 리포트 참고"),
+            ("국내 증권사 평균 목표주가", f"{ktm:,.0f}원" if ktm else "집계 대기 (우선주 등)", f"현재가 대비 {(ktm / market_data['price'] - 1) * 100:+.1f}%" if (ktm and market_data["price"] > 0) else "우선주는 본주 리포트 참고"),
             ("국내 컨센서스 투자의견", kr_consensus.get("recomm_label") or "매수 우위", f"참여 {kr_consensus.get('analyst_cnt') or 0}건"),
             ("국내 목표주가 상단 / 하단", f"{kr_consensus['target_high']:,.0f}원" if kr_consensus.get("target_high") else "-", f"하단 {kr_consensus['target_low']:,.0f}원" if kr_consensus.get("target_low") else "-"),
         ]):
@@ -2716,11 +2808,11 @@ with tab6:
 with tab7:
     st.markdown(
         '<div class="sub-card">'
-        '<span class="tag-chip tag-quant">QUANT SCREENER · SHORT / MID / LONG</span>'
-        '<div class="tab-banner-title">시계별 퀀트 추천 종목 TOP 5 (장기 Quality·Value 모델 및 단·중기 모멘텀 스크리너)</div>'
+        '<span class="tag-chip tag-quant">QUANT SCREENER · 3M+ MID / LONG</span>'
+        '<div class="tab-banner-title">3개월 이상 중장기 퀀트 추천 종목 TOP 5 (Quality·Value 및 60·120일 추세 스크리너)</div>'
         '<div style="font-size:0.84rem; color:#475569; margin-top:6px; line-height:1.55;">'
-        '• <b>장기(1년+):</b> ROE·영업이익률(Quality 35%) + 이익수익률·PBR·배당(Value 30%) + 컨센서스 상방여력(25%) + 120일 장기추세(10%)를 결합해 가치 함정을 제외한 우량 복리 후보를 선별합니다.<br>'
-        '• <b>중기(1~6개월):</b> 60일 추세 강도, 목표가 괴리율, 밸류 균형 상위 종목 · <b>단기(1~4주):</b> 볼린저/StochRSI 눌림목 및 거래량 모멘텀 상위 종목입니다.</div></div>',
+        '• <b>장기(1년+):</b> ROE·영업이익률(Quality 35%) + 이익수익률·PBR·배당(Value 30%) + 컨센서스 상방여력(25%) + 120일 장기추세(10%)를 결합해 우량 복리 후보를 선별합니다.<br>'
+        '• <b>중기(3~6개월):</b> 60일 추세 강도, 목표가 괴리율, 밸류 균형 상위 종목 · <b>3개월+ 통합 TOP 5:</b> 장기(60%)와 중기(40%) 점수를 결합한 핵심 후보입니다.</div></div>',
         unsafe_allow_html=True,
     )
 
@@ -2738,7 +2830,7 @@ with tab7:
             _fetch_screener_ticker_meta.clear()
 
     m_code = "KR" if market_choice.startswith("한국") else "US"
-    with st.spinner("유니버스 20개 종목 재무(ROE·PER·PBR·배당) 및 시계별 퀀트 팩터 스캔 중..."):
+    with st.spinner("유니버스 20개 종목 재무(ROE·PER·PBR·배당) 및 중장기 퀀트 팩터 병렬 스캔 중..."):
         scr_rows = run_quant_screener(m_code)
 
     if not scr_rows:
@@ -2746,7 +2838,7 @@ with tab7:
     else:
         top_long = sorted(scr_rows, key=lambda x: x["score_long"], reverse=True)[:5]
         top_mid = sorted(scr_rows, key=lambda x: x["score_mid"], reverse=True)[:5]
-        top_short = sorted(scr_rows, key=lambda x: x["score_short"], reverse=True)[:5]
+        top_blend = sorted(scr_rows, key=lambda x: x["score_blend"], reverse=True)[:5]
 
         def _render_rec_column(col_container, title_txt: str, sub_txt: str, items: list[dict], score_key: str, reason_key: str, card_cls: str, prefix_id: str):
             with col_container:
@@ -2772,7 +2864,7 @@ with tab7:
                         st.session_state["selected_query"] = item["ticker"] if not item["is_kr"] else item["name"]
                         st.rerun()
 
-        c_long, c_mid, c_short = st.columns(3)
+        c_long, c_mid, c_blend = st.columns(3)
         _render_rec_column(
             c_long,
             "장기 투자 추천 TOP 5 (1년+)",
@@ -2785,7 +2877,7 @@ with tab7:
         )
         _render_rec_column(
             c_mid,
-            "중기 투자 추천 TOP 5 (1~6개월)",
+            "중기 투자 추천 TOP 5 (3~6개월)",
             "60일 추세 강도 + 목표가 괴리 + 밸류 균형 중심",
             top_mid,
             "score_mid",
@@ -2794,32 +2886,32 @@ with tab7:
             "mid",
         )
         _render_rec_column(
-            c_short,
-            "단기 투자 추천 TOP 5 (1~4주)",
-            "과매도 눌림목(Z·StochRSI) + 단기 반등 모멘텀 중심",
-            top_short,
-            "score_short",
-            "reason_short",
-            "rec-card-short",
-            "short",
+            c_blend,
+            "3개월+ 통합 종합 TOP 5",
+            "장기 퀄리티(60%) + 중기 모멘텀(40%) 결합 후보",
+            top_blend,
+            "score_blend",
+            "reason_blend",
+            "rec-card-blend",
+            "blend",
         )
 
         st.write("")
-        st.markdown("##### 전체 유니버스 시계별 퀀트 스코어 비교표")
+        st.markdown("##### 전체 유니버스 중장기(3개월+) 퀀트 스코어 비교표")
         df_all = pd.DataFrame([
             {
                 "종목명": r["name"],
                 "섹터": r["sector"],
                 "현재가": f"{r['price']:,.0f}원" if r["is_kr"] else f"${r['price']:,.2f}",
                 "등락률": f"{r['chg_pct']:+.2f}%",
-                "장기점수": r["score_long"],
-                "중기점수": r["score_mid"],
-                "단기점수": r["score_short"],
+                "통합(3M+)": r["score_blend"],
+                "장기(1Y+)": r["score_long"],
+                "중기(3~6M)": r["score_mid"],
                 "PER": f"{r['per']:.1f}배" if _is_valid_num(r.get("per")) else "-",
                 "ROE": f"{r['roe']:.1f}%" if _is_valid_num(r.get("roe")) else "-",
                 "목표가 여력": f"{r['upside']:+.1f}%" if _is_valid_num(r.get("upside")) else "-",
                 "장기 핵심 사유": r["reason_long"],
             }
-            for r in sorted(scr_rows, key=lambda x: x["score_long"], reverse=True)
+            for r in sorted(scr_rows, key=lambda x: x["score_blend"], reverse=True)
         ])
         _render_df(df_all, hide_index=True)
