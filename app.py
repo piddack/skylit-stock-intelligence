@@ -502,19 +502,18 @@ _render_plotly(build_price_chart(market_data, chart_height=350, show_trade_lines
 if brief_mode:
     st.caption("VIP View · 차트까지 표시 중 (상세 탭은 끄면 확인 가능)")
 else:
-    tab1, tab2, tab3, tab4, tab5, tab6, tab7, tab8, tab9 = st.tabs([
-        "글로벌 수급",
-        "종목 수급",
-        "IB 컨센서스",
-        "거시·미시",
-        "뉴스",
-        "매수·매도 전략",
-        "추천 종목",
-        "인기 ETF",
-        "월배당 TOP 7",
-    ])
+    if "skylit_active_tab" not in st.session_state:
+        st.session_state["skylit_active_tab"] = None
+    tab_labels = ['글로벌 수급', '종목 수급', 'IB 컨센서스', '거시·미시', '뉴스', '매수·매도 전략', '추천 종목', '인기 ETF', '월배당 TOP 7']
+    cols = st.columns(len(tab_labels), gap="small")
+    for col, lbl in zip(cols, tab_labels):
+        is_sel = (st.session_state["skylit_active_tab"] == lbl)
+        if col.button(lbl, key=f"tab_btn_{lbl}", use_container_width=True, type="primary" if is_sel else "secondary"):
+            st.session_state["skylit_active_tab"] = None if is_sel else lbl
+            st.rerun()
+    active_tab = st.session_state["skylit_active_tab"]
 
-    with tab1:
+    if active_tab == "글로벌 수급":
         st.markdown('<div class="sub-card"><span class="tag-chip">SENTIMENT · VOLATILITY & BONDS</span><div class="tab-banner-title">나스닥 100 선물, CNN 공포·탐욕 지수, VIX 및 주요 채권 지표</div></div>', unsafe_allow_html=True)
         vix_series = fetch_vix_history("6mo")
         cnn_fg = fetch_cnn_fear_and_greed(vix_bonds["VIX"]["val"] if vix_bonds.get("VIX") else None, vix_series)
@@ -551,7 +550,7 @@ else:
         else:
             st.info("글로벌 업종·지역 ETF 데이터를 불러오지 못했습니다.")
 
-    with tab2:
+    elif active_tab == "종목 수급":
         st.markdown(f'<div class="sub-card"><span class="tag-chip">INVESTOR FLOWS</span><div class="tab-banner-title">{market_data["name"]} 외국인·기관 순매매 동향 및 5일 거래량 대비 수급 강도</div></div>', unsafe_allow_html=True)
         if market_data["is_kr"]:
             if kis_err:
@@ -600,7 +599,7 @@ else:
         else:
             st.info("미국/해외 직상장 종목은 국내 KRX 투자자별(외인·기관) 순매매 집계가 제공되지 않습니다. 1번 탭의 글로벌 업종·지역 ETF 자금 순환과 3번 탭의 월스트리트 애널리스트 컨센서스를 참고하세요.")
 
-    with tab3:
+    elif active_tab == "IB 컨센서스":
         st.markdown(f'<div class="sub-card"><span class="tag-chip">CONSENSUS & ANALYST RATINGS</span><div class="tab-banner-title">{market_data["name"]} 증권사 투자의견 · 목표주가 및 해외 IB 시각</div></div>', unsafe_allow_html=True)
         if market_data["is_kr"]:
             t_avg = kr_consensus.get("target_mean")
@@ -661,7 +660,7 @@ else:
         else:
             st.info("최근 21~30일 내 수집된 해외 IB 코멘트가 없습니다.")
 
-    with tab4:
+    elif active_tab == "거시·미시":
         st.markdown(f'<div class="sub-card"><span class="tag-chip">MACRO & MICRO FUNDAMENTALS</span><div class="tab-banner-title">{market_data["name"]} 거시 환경 및 밸류에이션(PER·PBR) 지표</div></div>', unsafe_allow_html=True)
         fx_d = vix_bonds.get("USDKRW")
         m_tiles = [
@@ -683,7 +682,7 @@ else:
             unsafe_allow_html=True,
         )
 
-    with tab5:
+    elif active_tab == "뉴스":
         nb = market_data.get("news_bundle") or {}
         st.markdown(
             f'<div class="news-verdict-box">'
@@ -731,7 +730,7 @@ else:
         with nc2:
             _render_news_col(nb.get("neg") or [], "neg")
 
-    with tab6:
+    elif active_tab == "매수·매도 전략":
         st.markdown(f'<div class="sub-card"><span class="tag-chip">TECHNICAL LEVELS & SCENARIOS</span><div class="tab-banner-title">{market_data["name"]} 기술적 매수·익절·손절 기준 및 시나리오</div></div>', unsafe_allow_html=True)
         st.markdown(f"<div class='sub-card' style='margin-bottom:12px;'><div style='font-size:0.95rem; font-weight:800; color:#0f172a;'>{tech['signal_title']}</div><div style='font-size:0.85rem; color:#334155; margin-top:4px;'>{tech['signal_desc']}</div></div>", unsafe_allow_html=True)
 
@@ -751,7 +750,7 @@ else:
         st.write("")
         _render_plotly(build_price_chart(market_data, chart_height=340, show_trade_lines=True), config=TOUCH_CHART_CONFIG, key="tab6_price_chart")
 
-    with tab7:
+    elif active_tab == "추천 종목":
         st.markdown(
             '<div class="sub-card"><span class="tag-chip">QUANT SCREENER · 3M+ MID / LONG</span>'
             '<div class="tab-banner-title">퀀트 추천 종목 (3개월+ 중기·장기·균형 TOP 5)</div>'
@@ -843,7 +842,7 @@ else:
             _render_df(df_scr)
             st.markdown("</div>", unsafe_allow_html=True)
 
-    with tab8:
+    elif active_tab == "인기 ETF":
         st.markdown(
             '<div class="sub-card"><span class="tag-chip">ACCOUNT ETF GUIDE · 6M TREND</span>'
             '<div class="tab-banner-title">계좌별 핵심 추천 5개 및 인기 ETF TOP 10</div>'
