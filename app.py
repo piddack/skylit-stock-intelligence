@@ -64,13 +64,13 @@ inject_styles()
 _, tog_col = st.columns([7.5, 2.5], vertical_alignment="center")
 with tog_col:
     brief_mode = st.toggle(
-        "Client View",
+        "VIP View",
         value=bool(st.session_state.get("skylit_brief_mode", False)),
         key="skylit_brief_mode",
-        help="고객 공유용 요약 화면",
+        help="VIP 공유용 요약 화면",
     )
 if brief_mode:
-    st.caption("Client View ON · 4-Factor 상세 숨김 및 하단 탭 요약")
+    st.caption("VIP View ON · 4-Factor 상세 숨김 및 하단 탭 요약")
 st.set_page_config(
     page_title="Skylit Stock Intelligence · Quant v3.5",
     layout="wide",
@@ -500,7 +500,7 @@ st.markdown(
 _render_plotly(build_price_chart(market_data, chart_height=350, show_trade_lines=True), config=TOUCH_CHART_CONFIG, key="top_daily_chart")
 
 if brief_mode:
-    st.info("Client View 활성 중입니다. 상단 핵심 요약·전략·일봉 차트 외 상세 탭은 아래에서 확인하세요.")
+    st.info("VIP View 활성 중입니다. 상단 핵심 요약·전략·일봉 차트 외 상세 탭은 아래에서 확인하세요.")
 tab1, tab2, tab3, tab4, tab5, tab6, tab7, tab8, tab9 = st.tabs([
     "1. VIX · 채권 & 글로벌 수급",
     "2. 종목 수급 (외국인·기관)",
