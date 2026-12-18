@@ -398,6 +398,27 @@ button[data-baseweb="tab"][aria-selected="true"] * {
 [data-testid="stHorizontalBlock"] > div {
     min-width: 0 !important;
 }
+/* SKYLIT_MID_LONG_LIGHT_FIX */
+.mid-long-grid {
+    background: transparent !important;
+    border: none !important;
+    gap: 12px !important;
+}
+.mid-long-box {
+    background: #f8fafc !important;
+    border: 1px solid #e2e8f0 !important;
+    border-radius: 10px !important;
+    color: #1e293b !important;
+    padding: 14px 16px !important;
+}
+.mid-long-box * {
+    color: #1e293b !important;
+}
+.mid-long-box strong,
+.mid-long-box b,
+.mid-long-box .title {
+    color: #0f172a !important;
+}
 </style>
 """,
         unsafe_allow_html=True,
