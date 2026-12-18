@@ -659,6 +659,39 @@ body.skylit-brief-mode .block-container {
 .stat-tile {
     will-change: border-color;
 }
+/* SKYLIT_TOGGLE_ALIGNMENT_FIX */
+/* st.toggle 스위치 노브 위치·히트박스 보호 */
+[data-testid="stToggle"],
+[data-testid="stToggle"] > label,
+[data-testid="stToggle"] label[data-baseweb="checkbox"] {
+    display: inline-flex !important;
+    align-items: center !important;
+    gap: 10px !important;
+    width: auto !important;
+    max-width: fit-content !important;
+    cursor: pointer !important;
+    user-select: none !important;
+}
+
+[data-testid="stToggle"] [role="switch"],
+[data-testid="stToggle"] input[type="checkbox"] {
+    flex: 0 0 auto !important;
+    margin: 0 !important;
+    position: relative !important;
+}
+
+/* 켜짐(aria-checked="true") 트랙 색상을 브랜드 1색(인디고/슬레이트)으로 통일 */
+[data-testid="stToggle"] [aria-checked="true"] > div:first-child,
+[data-testid="stToggle"] input:checked + div {
+    background-color: #3b5bdb !important;
+    border-color: #3b5bdb !important;
+}
+
+/* 노브(thumb)가 버튼 CSS의 width/transform 영향을 받지 않도록 격리 */
+[data-testid="stToggle"] [role="switch"] > div,
+[data-testid="stToggle"] [role="switch"] span {
+    box-sizing: border-box !important;
+}
 </style>
 """,
         unsafe_allow_html=True,
