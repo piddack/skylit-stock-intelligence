@@ -505,7 +505,9 @@ else:
     if "skylit_active_tab" not in st.session_state:
         st.session_state["skylit_active_tab"] = None
     tab_labels = ['글로벌 수급', '종목 수급', 'IB 컨센서스', '거시·미시', '뉴스', '매수·매도 전략', '추천 종목', '인기 ETF', '월배당 TOP 7']
-    cols = st.columns(len(tab_labels), gap="small")
+    row1 = st.columns(5, gap="small")
+    row2 = st.columns(4, gap="small")
+    cols = list(row1) + list(row2)
     for col, lbl in zip(cols, tab_labels):
         is_sel = (st.session_state["skylit_active_tab"] == lbl)
         if col.button(lbl, key=f"tab_btn_{lbl}", use_container_width=True, type="primary" if is_sel else "secondary"):
@@ -897,7 +899,7 @@ else:
                     })
                 _render_df(pd.DataFrame(rows_10))
 
-    with tab9:
+    if active_tab == "월배당 TOP 7":
         st.markdown(
             '<div class="sub-card"><span class="tag-chip">MONTHLY DIVIDEND · YIELD & TOTAL RETURN</span>'
             '<div class="tab-banner-title">월배당 ETF TOP 7 (분배율 + 토탈리턴 TR 검토)</div>'
