@@ -419,6 +419,60 @@ button[data-baseweb="tab"][aria-selected="true"] * {
 .mid-long-box .title {
     color: #0f172a !important;
 }
+/* SKYLIT_MOBILE_STACK_FIX */
+@media (max-width: 768px) {
+    html, body, .stApp, [data-testid="stAppViewContainer"] {
+        max-width: 100vw !important;
+        overflow-x: hidden !important;
+    }
+    [data-testid="stHorizontalBlock"] {
+        flex-direction: column !important;
+        gap: 10px !important;
+        width: 100% !important;
+    }
+    [data-testid="stHorizontalBlock"] > [data-testid="column"] {
+        width: 100% !important;
+        flex: 1 1 100% !important;
+        min-width: 100% !important;
+    }
+    /* 4열 미니 팩터 카드는 모바일에서 2x2 그리드로 전환 */
+    .mini-factor-grid,
+    [data-testid="stHorizontalBlock"]:has(.stat-tile) {
+        display: grid !important;
+        grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+        gap: 8px !important;
+    }
+    [data-testid="stHorizontalBlock"]:has(.stat-tile) > [data-testid="column"] {
+        min-width: 0 !important;
+        width: 100% !important;
+    }
+    /* 중장기 3열 박스도 모바일에서 1열 */
+    .mid-long-grid {
+        display: grid !important;
+        grid-template-columns: 1fr !important;
+        gap: 10px !important;
+    }
+    /* 상단 헤더 배지·메타 줄바꿈 */
+    .exec-header-bar, .hero-meta-row {
+        flex-wrap: wrap !important;
+        gap: 6px !important;
+    }
+    .sub-card, .acct-card, .pick5-card, .hero-card, .mid-long-box {
+        width: 100% !important;
+        max-width: 100% !important;
+        padding: 12px 14px !important;
+        box-sizing: border-box !important;
+    }
+    .sub-card *, .stat-tile *, .mid-long-box *, .hero-card * {
+        word-break: keep-all !important;
+        overflow-wrap: break-word !important;
+        white-space: normal !important;
+    }
+    .stButton > button {
+        width: 100% !important;
+        min-height: 42px !important;
+    }
+}
 </style>
 """,
         unsafe_allow_html=True,
