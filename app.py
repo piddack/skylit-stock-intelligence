@@ -512,7 +512,7 @@ for col, lbl in zip(cols, tab_labels):
     if col.button(lbl, key=f"tab_btn_{lbl}", use_container_width=True, type="primary" if is_sel else "secondary"):
         st.session_state["skylit_active_tab"] = None if is_sel else lbl
         st.rerun()
-active_tab = None if brief_mode else st.session_state["skylit_active_tab"]
+active_tab = st.session_state.get("skylit_active_tab")
 
 if active_tab == "글로벌 수급":
     st.markdown('<div class="sub-card"><span class="tag-chip">SENTIMENT · VOLATILITY & BONDS</span><div class="tab-banner-title">나스닥 100 선물, CNN 공포·탐욕 지수, VIX 및 주요 채권 지표</div></div>', unsafe_allow_html=True)
