@@ -678,6 +678,29 @@ button[data-testid="baseButton-primary"]:hover {
 [data-testid="stToggle"] [role="switch"] span {
     box-sizing: border-box !important;
 }
+/* SKYLIT_TOGGLE_BOX_V1 */
+[data-testid="stToggle"] {
+    background: #ffffff !important;
+    border: 1px solid #cbd5e1 !important;
+    border-radius: 999px !important;
+    padding: 5px 12px !important;
+    box-shadow: 0 1px 2px rgba(15, 23, 42, 0.05) !important;
+    width: fit-content !important;
+    margin-left: auto !important;
+}
+[data-testid="stToggle"] > label {
+    margin: 0 !important;
+    padding: 0 !important;
+    gap: 8px !important;
+    align-items: center !important;
+    white-space: nowrap !important;
+}
+[data-testid="stToggle"] p {
+    font-size: 0.82rem !important;
+    font-weight: 700 !important;
+    color: #0f172a !important;
+    margin: 0 !important;
+}
 </style>
 """,
         unsafe_allow_html=True,

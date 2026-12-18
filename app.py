@@ -61,9 +61,14 @@ from utils import (
 configure_page()
 inject_styles()
 # SKYLIT_BRIEF_MODE_TOGGLE
-brief_state = bool(st.session_state.get("skylit_brief_mode", False))
-active_cls = " is-active" if brief_state else ""
-box_left, box_right = st.columns([4.5, 1.5], vertical_alignment="center")
+_, tog_col = st.columns([7.2, 2.8], vertical_alignment="center")
+with tog_col:
+    brief_mode = st.toggle(
+        "Client View",
+        value=bool(st.session_state.get("skylit_brief_mode", False)),
+        key="skylit_brief_mode",
+        help="고객 공유용 요약 화면",
+    )
 with box_left:
     st.markdown(
         f'<div class="skylit-toggle-box{active_cls}">'
@@ -454,7 +459,7 @@ st.markdown(
     f'<div class="quant-audit-card">'
     f'<div style="display:flex; justify-content:space-between; align-items:flex-start; flex-wrap:wrap; gap:8px;">'
     f'<div><span class="quant-nav-pill">QUANT v3.5 · FACTOR CONTRIBUTION</span>'
-    f'<div class="quant-audit-heading-main" style="margin-top:6px;">4-Factor 퀀트 산출 및 팩터별 점수 기여도</div>'
+        f'<div class="quant-audit-heading-main" style="margin-top:6px;">4-Factor 퀀트 산출 및 팩터별 점수 기여도</div>'
     f'<div class="quant-audit-heading-sub">{html.escape(horizon)}</div></div>'
     f'<span style="font-size:0.76rem; color:#cbd5e1; font-family:\'JetBrains Mono\', monospace;">'
     f'기준(50점) + 순기여({quant_meta["total_net_from_50"]:+.1f}pt) = <b>{total_score}점</b> · ATR(14) {quant_meta["atr_pct"]:.2f}%</span></div>'
