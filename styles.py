@@ -702,6 +702,51 @@ button[data-testid="baseButton-primary"]:hover {
     margin: 0 !important;
 }
 /* SKYLIT_TAB_STRIP_V5 removed to prevent hero/grid overlap */
+
+/* SKYLIT_TAB_STRIP_V6_ANCHORED */
+div[data-testid="stMarkdown"]:has(#skylit-tab-strip-anchor) + div[data-testid="stHorizontalBlock"] {
+    display: flex !important;
+    flex-direction: row !important;
+    flex-wrap: nowrap !important;
+    overflow-x: auto !important;
+    overflow-y: hidden !important;
+    gap: 4px !important;
+    padding: 6px 6px 0 6px !important;
+    background: #e2e8f0 !important;
+    border: 1px solid #cbd5e1 !important;
+    border-radius: 10px 10px 0 0 !important;
+    scrollbar-width: thin !important;
+}
+div[data-testid="stMarkdown"]:has(#skylit-tab-strip-anchor) + div[data-testid="stHorizontalBlock"] > div[data-testid="column"],
+div[data-testid="stMarkdown"]:has(#skylit-tab-strip-anchor) + div[data-testid="stHorizontalBlock"] > div[data-testid="stColumn"] {
+    flex: 0 0 auto !important;
+    width: auto !important;
+    min-width: fit-content !important;
+}
+div[data-testid="stMarkdown"]:has(#skylit-tab-strip-anchor) + div[data-testid="stHorizontalBlock"] button {
+    width: auto !important;
+    min-width: fit-content !important;
+    white-space: nowrap !important;
+    padding: 7px 14px !important;
+    min-height: 36px !important;
+    border-radius: 8px 8px 0 0 !important;
+    border: 1px solid #cbd5e1 !important;
+    border-bottom: none !important;
+    font-weight: 600 !important;
+}
+div[data-testid="stMarkdown"]:has(#skylit-tab-strip-anchor) + div[data-testid="stHorizontalBlock"] > div:nth-child(odd) button[kind="secondary"] {
+    background: #e2e8f0 !important;
+    color: #1e293b !important;
+}
+div[data-testid="stMarkdown"]:has(#skylit-tab-strip-anchor) + div[data-testid="stHorizontalBlock"] > div:nth-child(even) button[kind="secondary"] {
+    background: #ffffff !important;
+    color: #1e293b !important;
+}
+div[data-testid="stMarkdown"]:has(#skylit-tab-strip-anchor) + div[data-testid="stHorizontalBlock"] button[kind="primary"] {
+    background: #0f172a !important;
+    color: #ffffff !important;
+    border-color: #0f172a !important;
+}
 </style>
 """,
         unsafe_allow_html=True,

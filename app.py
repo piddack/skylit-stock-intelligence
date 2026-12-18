@@ -505,6 +505,7 @@ if brief_mode:
 if "skylit_active_tab" not in st.session_state:
     st.session_state["skylit_active_tab"] = None
 tab_labels = ['글로벌 수급', '종목 수급', 'IB 컨센서스', '거시·미시', '뉴스', '매수·매도 전략', '추천 종목', '인기 ETF', '월배당 TOP 7']
+st.markdown('<div id="skylit-tab-strip-anchor"></div>', unsafe_allow_html=True)
 cols = st.columns(len(tab_labels))
 for col, lbl in zip(cols, tab_labels):
     is_sel = (st.session_state["skylit_active_tab"] == lbl)
