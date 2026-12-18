@@ -701,6 +701,42 @@ button[data-testid="baseButton-primary"]:hover {
     color: #0f172a !important;
     margin: 0 !important;
 }
+/* SKYLIT_TAB_STRIP_V2 */
+div[data-testid="stHorizontalBlock"]:has(button[kind="secondary"][data-testid^="stBaseButton"], button[kind="primary"][data-testid^="stBaseButton"]) {
+    gap: 6px !important;
+    border-bottom: 1px solid #cbd5e1 !important;
+    padding-bottom: 0 !important;
+    margin-bottom: 14px !important;
+    flex-wrap: nowrap !important;
+    overflow-x: auto !important;
+}
+div[data-testid="stHorizontalBlock"] button[data-testid^="stBaseButton"] {
+    border-radius: 8px 8px 0 0 !important;
+    border: 1px solid transparent !important;
+    border-bottom: 2px solid transparent !important;
+    padding: 8px 12px !important;
+    min-height: 38px !important;
+    font-size: 0.83rem !important;
+    font-weight: 600 !important;
+    white-space: nowrap !important;
+    box-shadow: none !important;
+}
+div[data-testid="stHorizontalBlock"] button[kind="secondary"][data-testid^="stBaseButton"] {
+    background: transparent !important;
+    color: #475569 !important;
+}
+div[data-testid="stHorizontalBlock"] button[kind="secondary"][data-testid^="stBaseButton"]:hover {
+    background: #f8fafc !important;
+    color: #0f172a !important;
+    border-color: #e2e8f0 #e2e8f0 #cbd5e1 !important;
+}
+div[data-testid="stHorizontalBlock"] button[kind="primary"][data-testid^="stBaseButton"] {
+    background: #ffffff !important;
+    color: #0f172a !important;
+    border-color: #cbd5e1 #cbd5e1 #ffffff !important;
+    border-bottom: 2px solid #0f172a !important;
+    margin-bottom: -1px !important;
+}
 </style>
 """,
         unsafe_allow_html=True,
