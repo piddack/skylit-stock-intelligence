@@ -271,6 +271,25 @@ button[data-baseweb="tab"][aria-selected="true"] *, button[data-baseweb="tab"][a
     word-break: keep-all !important;
     overflow-wrap: break-word !important;
 }
+/* SKYLIT_UNIFY_BODY_FONT */
+:root {
+    --skylit-sans: "Noto Sans KR", "Malgun Gothic", "Apple SD Gothic Neo", -apple-system, BlinkMacSystemFont, sans-serif;
+}
+[data-testid="stAppViewContainer"] .main,
+[data-testid="stAppViewContainer"] .main * {
+    font-family: var(--skylit-sans) !important;
+}
+[data-testid="stAppViewContainer"] .main code,
+[data-testid="stAppViewContainer"] .main pre,
+[data-testid="stAppViewContainer"] .main [data-testid="stCodeBlock"],
+[data-testid="stAppViewContainer"] .main [data-testid="stCodeBlock"] * {
+    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace !important;
+}
+.sub-card, .stat-tile, .mid-long-box, .mid-long-grid {
+    word-break: keep-all !important;
+    overflow-wrap: break-word !important;
+    line-height: 1.45 !important;
+}
 </style>
 """,
         unsafe_allow_html=True,
