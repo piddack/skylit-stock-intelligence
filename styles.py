@@ -761,53 +761,7 @@ div[data-testid="stHorizontalBlock"] button[data-testid^="stBaseButton"] {
     padding: 6px 12px !important;
     border-radius: 8px 8px 0 0 !important;
 }
-/* SKYLIT_TAB_STRIP_V5 */
-div[data-testid="stHorizontalBlock"]:has(button[data-testid^="stBaseButton"]) {
-    display: flex !important;
-    flex-direction: row !important;
-    flex-wrap: nowrap !important;
-    overflow-x: auto !important;
-    overflow-y: hidden !important;
-    gap: 3px !important;
-    padding: 4px 4px 0 4px !important;
-    background: #e2e8f0 !important;
-    border-radius: 10px 10px 0 0 !important;
-    border-bottom: 1px solid #cbd5e1 !important;
-    width: 100% !important;
-    max-width: 100% !important;
-}
-div[data-testid="stHorizontalBlock"]:has(button[data-testid^="stBaseButton"]) > div:is([data-testid="column"], [data-testid="stColumn"]) {
-    flex: 1 1 auto !important;
-    width: auto !important;
-    min-width: fit-content !important;
-    padding: 0 !important;
-}
-div[data-testid="stHorizontalBlock"]:has(button[data-testid^="stBaseButton"]) button[data-testid^="stBaseButton"] {
-    width: 100% !important;
-    min-width: fit-content !important;
-    white-space: nowrap !important;
-    padding: 7px 10px !important;
-    font-size: 0.8rem !important;
-    font-weight: 600 !important;
-    border-radius: 8px 8px 0 0 !important;
-    border: 1px solid #cbd5e1 !important;
-    border-bottom: none !important;
-    box-shadow: none !important;
-}
-/* 홀수/짝수 교대 색 (회색 / 흰색 계열) */
-div[data-testid="stHorizontalBlock"]:has(button[data-testid^="stBaseButton"]) > div:is([data-testid="column"], [data-testid="stColumn"]):nth-child(odd) button[kind="secondary"] {
-    background: #f1f5f9 !important;
-    color: #334155 !important;
-}
-div[data-testid="stHorizontalBlock"]:has(button[data-testid^="stBaseButton"]) > div:is([data-testid="column"], [data-testid="stColumn"]):nth-child(even) button[kind="secondary"] {
-    background: #ffffff !important;
-    color: #334155 !important;
-}
-div[data-testid="stHorizontalBlock"]:has(button[data-testid^="stBaseButton"]) button[kind="primary"] {
-    background: #0f172a !important;
-    color: #ffffff !important;
-    border-color: #0f172a !important;
-}
+/* SKYLIT_TAB_STRIP_V5 removed to prevent hero/grid overlap */
 </style>
 """,
         unsafe_allow_html=True,
