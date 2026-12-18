@@ -505,9 +505,7 @@ else:
     if "skylit_active_tab" not in st.session_state:
         st.session_state["skylit_active_tab"] = None
     tab_labels = ['글로벌 수급', '종목 수급', 'IB 컨센서스', '거시·미시', '뉴스', '매수·매도 전략', '추천 종목', '인기 ETF', '월배당 TOP 7']
-    row1 = st.columns(5, gap="small")
-    row2 = st.columns(4, gap="small")
-    cols = list(row1) + list(row2)
+    cols = st.columns(len(tab_labels), gap="small")
     for col, lbl in zip(cols, tab_labels):
         is_sel = (st.session_state["skylit_active_tab"] == lbl)
         if col.button(lbl, key=f"tab_btn_{lbl}", use_container_width=True, type="primary" if is_sel else "secondary"):

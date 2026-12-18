@@ -737,6 +737,30 @@ div[data-testid="stHorizontalBlock"] button[kind="primary"][data-testid^="stBase
     border-bottom: 2px solid #0f172a !important;
     margin-bottom: -1px !important;
 }
+/* SKYLIT_TAB_ROW_SCROLL_V4 */
+div[data-testid="stHorizontalBlock"]:has(button[key^="tab_btn_"]),
+div[data-testid="stHorizontalBlock"]:has(button[data-testid^="stBaseButton"][kind]) {
+    display: flex !important;
+    flex-direction: row !important;
+    flex-wrap: nowrap !important;
+    overflow-x: auto !important;
+    overflow-y: hidden !important;
+    gap: 6px !important;
+    scrollbar-width: thin !important;
+    -webkit-overflow-scrolling: touch !important;
+}
+div[data-testid="stHorizontalBlock"] > div[data-testid="column"] {
+    flex: 0 0 auto !important;
+    width: auto !important;
+    min-width: fit-content !important;
+}
+div[data-testid="stHorizontalBlock"] button[data-testid^="stBaseButton"] {
+    width: auto !important;
+    min-width: fit-content !important;
+    white-space: nowrap !important;
+    padding: 6px 12px !important;
+    border-radius: 8px 8px 0 0 !important;
+}
 </style>
 """,
         unsafe_allow_html=True,
