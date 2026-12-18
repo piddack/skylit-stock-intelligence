@@ -242,3 +242,6 @@ button[data-baseweb="tab"][aria-selected="true"] { background-color: #4f46e5 !im
 """,
         unsafe_allow_html=True,
     )
+
+
+APP_CSS = ""

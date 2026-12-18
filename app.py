@@ -9,12 +9,12 @@ import plotly.graph_objects as go
 import streamlit as st
 
 from charts import (
-    TOUCH_CHART_CONFIG,
     build_cnn_fear_greed_html,
     build_price_chart,
     build_vix_chart,
 )
 from config import (
+    TOUCH_CHART_CONFIG,
     ACCOUNT_PICKS_BY_KEY,
     ACCOUNT_POPULAR_ETFS_6M,
     KST_TZ,
@@ -27,25 +27,24 @@ from data_global import (
     fetch_global_flows,
     fetch_vix_bonds_and_fx,
     fetch_vix_history,
+    fetch_real_market_data,
 )
 from data_kr import (
     build_kr_consensus_bundle,
     fetch_kis_full_data,
     fetch_kospi200_futures,
     fetch_live_etf_names_map,
-    fetch_real_market_data,
     fetch_snapshot_prices_map,
-    is_kr_market_closed,
+    rank_monthly_dividend_top7,
+    resolve_ticker,
 )
 from quant_engine import (
     build_mid_long_term_view,
     compute_quant_scores,
-    rank_monthly_dividend_top7,
     run_quant_screener,
 )
-from styles import APP_CSS
+from styles import APP_CSS, _base_bar_layout, _stat_tile_html
 from utils import (
-    _base_bar_layout,
     _fmt_num,
     _get_query_param_admin,
     _is_valid_num,
@@ -53,10 +52,9 @@ from utils import (
     _safe_float,
     _safe_signed_float,
     _sanitize_url,
-    _stat_tile_html,
     get_secret_or_env,
     now_kst,
-    resolve_ticker,
+    is_kr_market_closed,
 )
 
 st.set_page_config(
@@ -155,7 +153,7 @@ def _sync_kr_market_price(market_data: dict, kis_price: dict | None, naver_fund:
             market_data["chg_pct"] = float(naver_fund["chg_pct"])
 
     if not market_data["hist"].empty:
-        from data_kr import build_technical_signals
+        from quant_engine import build_technical_signals
 
         market_data["hist"].loc[market_data["hist"].index[-1], "Close"] = market_data["price"]
         cs = market_data["hist"]["Close"].astype(float)
