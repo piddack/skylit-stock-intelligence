@@ -69,6 +69,8 @@ with tog_col:
         key="skylit_brief_mode",
         help="고객 공유용 요약 화면",
     )
+if brief_mode:
+    st.caption("Client View ON · 4-Factor 상세 숨김 및 하단 탭 요약")
 st.set_page_config(
     page_title="Skylit Stock Intelligence · Quant v3.5",
     layout="wide",
@@ -438,34 +440,35 @@ with h_right:
         )
 
 st.write("")
-st.markdown(
-    f'<div class="quant-audit-card">'
-    f'<div style="display:flex; justify-content:space-between; align-items:flex-start; flex-wrap:wrap; gap:8px;">'
-    f'<div><span class="quant-nav-pill">QUANT v3.5 · FACTOR CONTRIBUTION</span>'
-        f'<div class="quant-audit-heading-main" style="margin-top:6px;">4-Factor 퀀트 산출 및 팩터별 점수 기여도</div>'
-    f'<div class="quant-audit-heading-sub">{html.escape(horizon)}</div></div>'
-    f'<span style="font-size:0.76rem; color:#cbd5e1; font-family:\'JetBrains Mono\', monospace;">'
-    f'기준(50점) + 순기여({quant_meta["total_net_from_50"]:+.1f}pt) = <b>{total_score}점</b> · ATR(14) {quant_meta["atr_pct"]:.2f}%</span></div>'
-    f'<div class="quant-audit-grid">'
-    f'<div class="quant-audit-item"><div class="quant-audit-title"><span>① 수급·변동성 (tanh 정규화)</span><span>{q_scores["flow"]}점</span></div>'
-    f'<div class="quant-audit-contrib"><span>가중 {int(qw[0]*100)}% → <b>{w_pts["flow"]:.1f}점</b></span><span>중립대비 <b>{n_ctr["flow"]:+.1f}pt</b></span></div>'
-    f'<div class="quant-audit-metric">{quant_meta["flow_sub"]}</div>'
-    f'<div class="quant-audit-desc">5일 거래량 대비 외인·기관 순매수 비율(%), 연속 매수일수, Z-Score({tech["z_score"]:+.2f}σ) 및 VIX 결합 정규화</div></div>'
-    f'<div class="quant-audit-item"><div class="quant-audit-title"><span>② 컨센서스 (기대수익률 스케일)</span><span>{q_scores["ib"]}점</span></div>'
-    f'<div class="quant-audit-contrib"><span>가중 {int(qw[1]*100)}% → <b>{w_pts["ib"]:.1f}점</b></span><span>중립대비 <b>{n_ctr["ib"]:+.1f}pt</b></span></div>'
-    f'<div class="quant-audit-metric">{quant_meta["ib_sub"]}</div>'
-    f'<div class="quant-audit-desc">목표가 괴리율(±22% 기준 tanh 연속 함수) 및 애널리스트 매수·강력매수 비중 가중 결합</div></div>'
-    f'<div class="quant-audit-item"><div class="quant-audit-title"><span>③ 거시·ATR 보정 추세</span><span>{q_scores["macro"]}점</span></div>'
-    f'<div class="quant-audit-contrib"><span>가중 {int(qw[2]*100)}% → <b>{w_pts["macro"]:.1f}점</b></span><span>중립대비 <b>{n_ctr["macro"]:+.1f}pt</b></span></div>'
-    f'<div class="quant-audit-metric">{quant_meta["macro_sub"]}</div>'
-    f'<div class="quant-audit-desc">미 10년물 국채금리 편차, 10Y-3M 스프레드, 60일 이격도를 종목 고유 변동성(ATR)으로 표준화</div></div>'
-    f'<div class="quant-audit-item"><div class="quant-audit-title"><span>④ 미시 밸류 (이익수익률·로그PBR)</span><span>{q_scores["micro"]}점</span></div>'
-    f'<div class="quant-audit-contrib"><span>가중 {int(qw[3]*100)}% → <b>{w_pts["micro"]:.1f}점</b></span><span>중립대비 <b>{n_ctr["micro"]:+.1f}pt</b></span></div>'
-    f'<div class="quant-audit-metric">{quant_meta["micro_sub"]}</div>'
-    f'<div class="quant-audit-desc">PER 역수(이익수익률 E/P) 및 PBR 로그 스케일 정규화로 극단치 왜곡 방지</div></div>'
-    f'</div></div>',
-    unsafe_allow_html=True,
-)
+if not brief_mode:
+    st.markdown(
+        f'<div class="quant-audit-card">'
+        f'<div style="display:flex; justify-content:space-between; align-items:flex-start; flex-wrap:wrap; gap:8px;">'
+        f'<div><span class="quant-nav-pill">QUANT v3.5 · FACTOR CONTRIBUTION</span>'
+            f'<div class="quant-audit-heading-main" style="margin-top:6px;">4-Factor 퀀트 산출 및 팩터별 점수 기여도</div>'
+        f'<div class="quant-audit-heading-sub">{html.escape(horizon)}</div></div>'
+        f'<span style="font-size:0.76rem; color:#cbd5e1; font-family:\'JetBrains Mono\', monospace;">'
+        f'기준(50점) + 순기여({quant_meta["total_net_from_50"]:+.1f}pt) = <b>{total_score}점</b> · ATR(14) {quant_meta["atr_pct"]:.2f}%</span></div>'
+        f'<div class="quant-audit-grid">'
+        f'<div class="quant-audit-item"><div class="quant-audit-title"><span>① 수급·변동성 (tanh 정규화)</span><span>{q_scores["flow"]}점</span></div>'
+        f'<div class="quant-audit-contrib"><span>가중 {int(qw[0]*100)}% → <b>{w_pts["flow"]:.1f}점</b></span><span>중립대비 <b>{n_ctr["flow"]:+.1f}pt</b></span></div>'
+        f'<div class="quant-audit-metric">{quant_meta["flow_sub"]}</div>'
+        f'<div class="quant-audit-desc">5일 거래량 대비 외인·기관 순매수 비율(%), 연속 매수일수, Z-Score({tech["z_score"]:+.2f}σ) 및 VIX 결합 정규화</div></div>'
+        f'<div class="quant-audit-item"><div class="quant-audit-title"><span>② 컨센서스 (기대수익률 스케일)</span><span>{q_scores["ib"]}점</span></div>'
+        f'<div class="quant-audit-contrib"><span>가중 {int(qw[1]*100)}% → <b>{w_pts["ib"]:.1f}점</b></span><span>중립대비 <b>{n_ctr["ib"]:+.1f}pt</b></span></div>'
+        f'<div class="quant-audit-metric">{quant_meta["ib_sub"]}</div>'
+        f'<div class="quant-audit-desc">목표가 괴리율(±22% 기준 tanh 연속 함수) 및 애널리스트 매수·강력매수 비중 가중 결합</div></div>'
+        f'<div class="quant-audit-item"><div class="quant-audit-title"><span>③ 거시·ATR 보정 추세</span><span>{q_scores["macro"]}점</span></div>'
+        f'<div class="quant-audit-contrib"><span>가중 {int(qw[2]*100)}% → <b>{w_pts["macro"]:.1f}점</b></span><span>중립대비 <b>{n_ctr["macro"]:+.1f}pt</b></span></div>'
+        f'<div class="quant-audit-metric">{quant_meta["macro_sub"]}</div>'
+        f'<div class="quant-audit-desc">미 10년물 국채금리 편차, 10Y-3M 스프레드, 60일 이격도를 종목 고유 변동성(ATR)으로 표준화</div></div>'
+        f'<div class="quant-audit-item"><div class="quant-audit-title"><span>④ 미시 밸류 (이익수익률·로그PBR)</span><span>{q_scores["micro"]}점</span></div>'
+        f'<div class="quant-audit-contrib"><span>가중 {int(qw[3]*100)}% → <b>{w_pts["micro"]:.1f}점</b></span><span>중립대비 <b>{n_ctr["micro"]:+.1f}pt</b></span></div>'
+        f'<div class="quant-audit-metric">{quant_meta["micro_sub"]}</div>'
+        f'<div class="quant-audit-desc">PER 역수(이익수익률 E/P) 및 PBR 로그 스케일 정규화로 극단치 왜곡 방지</div></div>'
+        f'</div></div>',
+        unsafe_allow_html=True,
+    )
 
 st.markdown(
     f'<div class="mid-long-card">'
@@ -496,6 +499,8 @@ st.markdown(
 )
 _render_plotly(build_price_chart(market_data, chart_height=350, show_trade_lines=True), config=TOUCH_CHART_CONFIG, key="top_daily_chart")
 
+if brief_mode:
+    st.info("Client View 활성 중입니다. 상단 핵심 요약·전략·일봉 차트 외 상세 탭은 아래에서 확인하세요.")
 tab1, tab2, tab3, tab4, tab5, tab6, tab7, tab8, tab9 = st.tabs([
     "1. VIX · 채권 & 글로벌 수급",
     "2. 종목 수급 (외국인·기관)",
