@@ -473,6 +473,68 @@ button[data-baseweb="tab"][aria-selected="true"] * {
         min-height: 42px !important;
     }
 }
+/* SKYLIT_MOBILE_V3_HARDFIX */
+@media (max-width: 768px) {
+    /* 1. 버튼 텍스트 잘림 방지 */
+    .stButton > button,
+    .stButton > button * {
+        white-space: normal !important;
+        overflow: visible !important;
+        text-overflow: clip !important;
+        line-height: 1.25 !important;
+    }
+
+    /* 2. 히어로 카드 내부 가로 겹침(가격 + 집계대기) 세로 분리 */
+    .sub-card [style*="display:flex"],
+    .sub-card [style*="display: flex"],
+    .hero-card [style*="display:flex"],
+    .hero-card [style*="display: flex"] {
+        flex-wrap: wrap !important;
+        gap: 8px !important;
+        position: static !important;
+    }
+    .sub-card [style*="position:absolute"],
+    .sub-card [style*="position: absolute"] {
+        position: static !important;
+        margin-top: 8px !important;
+        width: 100% !important;
+    }
+
+    /* 3. stat-tile(4개 미니 팩터) 초슬림 세로 쪼개짐 방지 -> 2열 그리드 강제 */
+    [data-testid="stHorizontalBlock"] {
+        display: flex !important;
+        flex-direction: column !important;
+        width: 100% !important;
+        max-width: 100% !important;
+    }
+    [data-testid="stHorizontalBlock"] > [data-testid="stColumn"],
+    [data-testid="stHorizontalBlock"] > div {
+        width: 100% !important;
+        max-width: 100% !important;
+        min-width: 0 !important;
+        flex: 0 0 auto !important;
+    }
+
+    /* stat-tile이 들어간 행은 2열로 배치 */
+    [data-testid="stHorizontalBlock"]:has(.stat-tile) {
+        display: grid !important;
+        grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+        gap: 8px !important;
+    }
+    .stat-tile {
+        width: 100% !important;
+        min-width: 0 !important;
+        padding: 10px 12px !important;
+        box-sizing: border-box !important;
+    }
+    .stat-tile * {
+        white-space: normal !important;
+        word-break: keep-all !important;
+        overflow-wrap: break-word !important;
+        font-size: 0.78rem !important;
+        line-height: 1.35 !important;
+    }
+}
 </style>
 """,
         unsafe_allow_html=True,
