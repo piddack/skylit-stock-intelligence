@@ -260,20 +260,14 @@ button[data-baseweb="tab"][aria-selected="true"] *, button[data-baseweb="tab"][a
     white-space: nowrap;
 }
 /* SKYLIT_FORCE_KR_SANS */
-.sub-card, .sub-card *:not(code):not(pre),
-.stat-tile, .stat-tile *:not(code):not(pre),
-.pick5-card, .pick5-card *:not(code):not(pre),
-.mid-long-box, .mid-long-box *:not(code):not(pre),
-.mid-long-grid, .mid-long-grid *:not(code):not(pre),
-.acct-card, .acct-card *:not(code):not(pre),
-.div-top-card, .div-top-card *:not(code):not(pre),
-.tr-top-card, .tr-top-card *:not(code):not(pre),
-[data-testid="stMarkdownContainer"] div[style*="border"],
-[data-testid="stMarkdownContainer"] div[style*="border"] *:not(code):not(pre) {
-    font-family: 'Noto Sans KR', 'Pretendard', -apple-system, BlinkMacSystemFont, 'Malgun Gothic', sans-serif !important;
-    letter-spacing: -0.015em !important;
+[data-testid="stAppViewContainer"] .main .block-container div:not([data-testid="stCodeBlock"]):not(pre):not(code),
+[data-testid="stAppViewContainer"] .main .block-container span:not(code),
+[data-testid="stAppViewContainer"] .main .block-container p:not(code) {
+    font-family: 'Noto Sans KR', 'Pretendard', 'Malgun Gothic', -apple-system, sans-serif !important;
 }
-.sub-card, .stat-tile, .mid-long-box, .mid-long-grid {
+[data-testid="stAppViewContainer"] .main .block-container .sub-card,
+[data-testid="stAppViewContainer"] .main .block-container .stat-tile,
+[data-testid="stAppViewContainer"] .main .block-container .mid-long-box {
     word-break: keep-all !important;
     overflow-wrap: break-word !important;
 }
