@@ -603,6 +603,62 @@ button[data-testid="baseButton-primary"]:hover {
 .pick5-card:hover {
     border-color: #cbd5e1 !important;
 }
+/* SKYLIT_EXEC_V3_3_4_5_POLISH */
+/* 3. 차트 & 테이블 크롬 다이어트 */
+[data-testid="stPlotlyChart"] {
+    border: 1px solid var(--exec-line) !important;
+    border-radius: 14px !important;
+    background: #ffffff !important;
+    padding: 8px 10px 4px 10px !important;
+    overflow: hidden !important;
+}
+[data-testid="stPlotlyChart"] .modebar-container {
+    opacity: 0.25;
+    transition: opacity 140ms ease;
+}
+[data-testid="stPlotlyChart"]:hover .modebar-container {
+    opacity: 0.9;
+}
+[data-testid="stDataFrame"] th,
+[data-testid="stDataFrame"] td,
+.stTable th,
+.stTable td {
+    border-right: none !important;
+    font-variant-numeric: tabular-nums !important;
+}
+
+/* 4. Client View(Executive Brief) 모드: 디버그·내부 메타 숨김 및 캡처 여백 확보 */
+body.skylit-brief-mode .quant-debug-meta,
+body.skylit-brief-mode .engine-badge-detail,
+body.skylit-brief-mode [data-testid="stDeployButton"],
+body.skylit-brief-mode #MainMenu,
+body.skylit-brief-mode footer {
+    display: none !important;
+}
+body.skylit-brief-mode .block-container {
+    max-width: 1140px !important;
+    padding-top: 1.5rem !important;
+    padding-bottom: 2.5rem !important;
+}
+
+/* 5. 마이크로 인터랙션 & CLS 방지 스켈레톤 */
+@keyframes skylitPulse {
+    0% { background-position: 200% 0; }
+    100% { background-position: -200% 0; }
+}
+.skylit-skeleton {
+    border-radius: 12px;
+    background: linear-gradient(90deg, #eef2f6 25%, #f8fafc 50%, #eef2f6 75%);
+    background-size: 200% 100%;
+    animation: skylitPulse 1.3s ease-in-out infinite;
+    min-height: 120px;
+}
+[data-testid="stVerticalBlockBorderWrapper"] > div,
+.sub-card,
+.pick5-card,
+.stat-tile {
+    will-change: border-color;
+}
 </style>
 """,
         unsafe_allow_html=True,

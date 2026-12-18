@@ -60,6 +60,19 @@ from utils import (
 )
 configure_page()
 inject_styles()
+# SKYLIT_BRIEF_MODE_TOGGLE
+brief_mode = st.toggle("Executive Brief (Client View)", value=False, key="skylit_brief_mode")
+if brief_mode:
+    st.components.v1.html(
+        "<script>window.parent.document.body.classList.add('skylit-brief-mode');</script>",
+        height=0,
+    )
+else:
+    st.components.v1.html(
+        "<script>window.parent.document.body.classList.remove('skylit-brief-mode');</script>",
+        height=0,
+    )
+
 
 
 st.set_page_config(
