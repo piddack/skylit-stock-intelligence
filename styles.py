@@ -738,7 +738,7 @@ div[data-testid="stHorizontalBlock"] button[kind="primary"][data-testid^="stBase
     margin-bottom: -1px !important;
 }
 /* SKYLIT_TAB_ROW_SCROLL_V4 */
-div[data-testid="stHorizontalBlock"]:has(button[key^="tab_btn_"]),
+div[data-testid="stHorizontalBlock"]:has(button[data-testid^="stBaseButton"]),
 div[data-testid="stHorizontalBlock"]:has(button[data-testid^="stBaseButton"][kind]) {
     display: flex !important;
     flex-direction: row !important;
@@ -749,7 +749,7 @@ div[data-testid="stHorizontalBlock"]:has(button[data-testid^="stBaseButton"][kin
     scrollbar-width: thin !important;
     -webkit-overflow-scrolling: touch !important;
 }
-div[data-testid="stHorizontalBlock"] > div[data-testid="column"] {
+div[data-testid="stHorizontalBlock"] > div:is([data-testid="column"], [data-testid="stColumn"]) {
     flex: 0 0 auto !important;
     width: auto !important;
     min-width: fit-content !important;
@@ -762,7 +762,7 @@ div[data-testid="stHorizontalBlock"] button[data-testid^="stBaseButton"] {
     border-radius: 8px 8px 0 0 !important;
 }
 /* SKYLIT_TAB_STRIP_V5 */
-div[data-testid="stHorizontalBlock"]:has(button[key^="tab_btn_"]) {
+div[data-testid="stHorizontalBlock"]:has(button[data-testid^="stBaseButton"]) {
     display: flex !important;
     flex-direction: row !important;
     flex-wrap: nowrap !important;
@@ -776,13 +776,13 @@ div[data-testid="stHorizontalBlock"]:has(button[key^="tab_btn_"]) {
     width: 100% !important;
     max-width: 100% !important;
 }
-div[data-testid="stHorizontalBlock"]:has(button[key^="tab_btn_"]) > div[data-testid="column"] {
+div[data-testid="stHorizontalBlock"]:has(button[data-testid^="stBaseButton"]) > div:is([data-testid="column"], [data-testid="stColumn"]) {
     flex: 1 1 auto !important;
     width: auto !important;
     min-width: fit-content !important;
     padding: 0 !important;
 }
-div[data-testid="stHorizontalBlock"]:has(button[key^="tab_btn_"]) button[data-testid^="stBaseButton"] {
+div[data-testid="stHorizontalBlock"]:has(button[data-testid^="stBaseButton"]) button[data-testid^="stBaseButton"] {
     width: 100% !important;
     min-width: fit-content !important;
     white-space: nowrap !important;
@@ -795,15 +795,15 @@ div[data-testid="stHorizontalBlock"]:has(button[key^="tab_btn_"]) button[data-te
     box-shadow: none !important;
 }
 /* 홀수/짝수 교대 색 (회색 / 흰색 계열) */
-div[data-testid="stHorizontalBlock"]:has(button[key^="tab_btn_"]) > div[data-testid="column"]:nth-child(odd) button[kind="secondary"] {
+div[data-testid="stHorizontalBlock"]:has(button[data-testid^="stBaseButton"]) > div:is([data-testid="column"], [data-testid="stColumn"]):nth-child(odd) button[kind="secondary"] {
     background: #f1f5f9 !important;
     color: #334155 !important;
 }
-div[data-testid="stHorizontalBlock"]:has(button[key^="tab_btn_"]) > div[data-testid="column"]:nth-child(even) button[kind="secondary"] {
+div[data-testid="stHorizontalBlock"]:has(button[data-testid^="stBaseButton"]) > div:is([data-testid="column"], [data-testid="stColumn"]):nth-child(even) button[kind="secondary"] {
     background: #ffffff !important;
     color: #334155 !important;
 }
-div[data-testid="stHorizontalBlock"]:has(button[key^="tab_btn_"]) button[kind="primary"] {
+div[data-testid="stHorizontalBlock"]:has(button[data-testid^="stBaseButton"]) button[kind="primary"] {
     background: #0f172a !important;
     color: #ffffff !important;
     border-color: #0f172a !important;
