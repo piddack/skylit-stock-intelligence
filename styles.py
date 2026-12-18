@@ -259,31 +259,25 @@ button[data-baseweb="tab"][aria-selected="true"] *, button[data-baseweb="tab"][a
 .acct-badge, .mid-long-badge, .mid-long-tag, .div-rate-pill, .tr-rate-pill {
     white-space: nowrap;
 }
-/* SKYLIT_FORCE_KR_SANS */
-[data-testid="stAppViewContainer"] .main .block-container div:not([data-testid="stCodeBlock"]):not(pre):not(code),
-[data-testid="stAppViewContainer"] .main .block-container span:not(code),
-[data-testid="stAppViewContainer"] .main .block-container p:not(code) {
-    font-family: 'Noto Sans KR', 'Pretendard', 'Malgun Gothic', -apple-system, sans-serif !important;
-}
-[data-testid="stAppViewContainer"] .main .block-container .sub-card,
-[data-testid="stAppViewContainer"] .main .block-container .stat-tile,
-[data-testid="stAppViewContainer"] .main .block-container .mid-long-box {
-    word-break: keep-all !important;
-    overflow-wrap: break-word !important;
-}
-/* SKYLIT_UNIFY_BODY_FONT */
+/* SKYLIT_GLOBAL_KR_FONT */
 :root {
-    --skylit-sans: "Noto Sans KR", "Malgun Gothic", "Apple SD Gothic Neo", -apple-system, BlinkMacSystemFont, sans-serif;
+    --skylit-sans: "Noto Sans KR", "Pretendard", "Malgun Gothic", "Apple SD Gothic Neo", -apple-system, BlinkMacSystemFont, sans-serif;
 }
-[data-testid="stAppViewContainer"] .main,
-[data-testid="stAppViewContainer"] .main * {
+.stApp,
+[data-testid="stAppViewContainer"],
+[data-testid="stAppViewContainer"] div:not(pre):not(code):not([data-testid="stCodeBlock"]),
+[data-testid="stAppViewContainer"] span:not(code),
+[data-testid="stAppViewContainer"] p:not(code),
+[data-testid="stMarkdownContainer"],
+[data-testid="stMarkdownContainer"] * {
     font-family: var(--skylit-sans) !important;
+    letter-spacing: normal !important;
 }
-[data-testid="stAppViewContainer"] .main code,
-[data-testid="stAppViewContainer"] .main pre,
-[data-testid="stAppViewContainer"] .main [data-testid="stCodeBlock"],
-[data-testid="stAppViewContainer"] .main [data-testid="stCodeBlock"] * {
-    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace !important;
+[data-testid="stAppViewContainer"] code,
+[data-testid="stAppViewContainer"] pre,
+[data-testid="stCodeBlock"],
+[data-testid="stCodeBlock"] * {
+    font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace !important;
 }
 .sub-card, .stat-tile, .mid-long-box, .mid-long-grid {
     word-break: keep-all !important;
