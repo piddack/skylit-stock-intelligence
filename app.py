@@ -61,22 +61,22 @@ from utils import (
 configure_page()
 inject_styles()
 # SKYLIT_BRIEF_MODE_TOGGLE
-view_mode = st.segmented_control(
-    "View Mode",
-    options=["Quant Detail", "Client View"],
-    default="Quant Detail",
-    key="skylit_view_mode",
-)
-brief_mode = (view_mode == "Client View")
-if brief_mode:
-    st.components.v1.html(
-        "<script>window.parent.document.body.classList.add('skylit-brief-mode');</script>",
-        height=0,
+brief_state = bool(st.session_state.get("skylit_brief_mode", False))
+active_cls = " is-active" if brief_state else ""
+box_left, box_right = st.columns([4.5, 1.5], vertical_alignment="center")
+with box_left:
+    st.markdown(
+        f'<div class="skylit-toggle-box{active_cls}">'
+        f'<div><div class="skylit-toggle-box-title">Executive Brief (Client View)</div>'
+        f'<div class="skylit-toggle-box-desc">고객 공유용 요약 화면 · 다시 눌러 해제</div></div></div>',
+        unsafe_allow_html=True,
     )
-else:
-    st.components.v1.html(
-        "<script>window.parent.document.body.classList.remove('skylit-brief-mode');</script>",
-        height=0,
+with box_right:
+    brief_mode = st.toggle(
+        "Client View",
+        value=brief_state,
+        key="skylit_brief_mode",
+        label_visibility="collapsed",
     )
 
 
