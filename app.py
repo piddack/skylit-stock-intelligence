@@ -61,7 +61,7 @@ from utils import (
 configure_page()
 inject_styles()
 # SKYLIT_BRIEF_MODE_TOGGLE
-_, tog_col = st.columns([7.2, 2.8], vertical_alignment="center")
+_, tog_col = st.columns([7.5, 2.5], vertical_alignment="center")
 with tog_col:
     brief_mode = st.toggle(
         "Client View",
@@ -69,23 +69,6 @@ with tog_col:
         key="skylit_brief_mode",
         help="고객 공유용 요약 화면",
     )
-with box_left:
-    st.markdown(
-        f'<div class="skylit-toggle-box{active_cls}">'
-        f'<div><div class="skylit-toggle-box-title">Executive Brief (Client View)</div>'
-        f'<div class="skylit-toggle-box-desc">고객 공유용 요약 화면 · 다시 눌러 해제</div></div></div>',
-        unsafe_allow_html=True,
-    )
-with box_right:
-    brief_mode = st.toggle(
-        "Client View",
-        value=brief_state,
-        key="skylit_brief_mode",
-        label_visibility="collapsed",
-    )
-
-
-
 st.set_page_config(
     page_title="Skylit Stock Intelligence · Quant v3.5",
     layout="wide",
