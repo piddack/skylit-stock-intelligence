@@ -1,3 +1,6 @@
+from styles import configure_page, inject_styles, _stat_tile_html, _base_bar_layout
+from styles import _base_bar_layout
+from styles import configure_page, inject_styles, _stat_tile_html
 from concurrent.futures import ThreadPoolExecutor
 import html
 import inspect
@@ -43,7 +46,6 @@ from quant_engine import (
     compute_quant_scores,
     run_quant_screener,
 )
-from styles import APP_CSS, _base_bar_layout, _stat_tile_html
 from utils import (
     _fmt_num,
     _get_query_param_admin,
@@ -56,6 +58,9 @@ from utils import (
     now_kst,
     is_kr_market_closed,
 )
+configure_page()
+inject_styles()
+
 
 st.set_page_config(
     page_title="Skylit Stock Intelligence · Quant v3.5",
@@ -171,7 +176,6 @@ def _sync_kr_market_price(market_data: dict, kis_price: dict | None, naver_fund:
     return f'<span class="closed-badge">장마감 종가{dt_lbl}</span>'
 
 
-st.markdown(APP_CSS, unsafe_allow_html=True)
 
 # ---------------- 비밀 키 & URL 기반 관리자 사이드바 ----------------
 secret_finnhub = get_secret_or_env("FINNHUB_API_KEY")

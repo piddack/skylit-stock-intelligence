@@ -187,8 +187,11 @@ html, body, [class*="css"] { font-family: 'Inter', -apple-system, BlinkMacSystem
 .mid-long-box { background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 12px; padding: 12px 14px; }
 .mid-long-box-title { font-size: 0.78rem; font-weight: 800; color: #1e293b; margin-bottom: 5px; }
 .mid-long-box-body { font-size: 0.83rem; color: #334155; line-height: 1.52; }
-button[data-baseweb="tab"] { font-weight: 700 !important; font-size: 0.84rem !important; padding: 9px 10px !important; border-radius: 10px !important; }
-button[data-baseweb="tab"][aria-selected="true"] { background-color: #4f46e5 !important; color: #ffffff !important; }
+button[data-baseweb="tab"] { color: #1e293b !important; background-color: #f8fafc !important; border: 1px solid #cbd5e1 !important; opacity: 1 !important; font-weight: 700 !important; font-size: 0.84rem !important; padding: 9px 10px !important; border-radius: 10px !important; }
+button[data-baseweb="tab"] *, button[data-baseweb="tab"] p, button[data-baseweb="tab"] span { color: #1e293b !important; opacity: 1 !important; }
+[data-baseweb="tab-list"] { flex-wrap: wrap !important; gap: 6px !important; }
+button[data-baseweb="tab"][aria-selected="true"] { background-color: #4f46e5 !important; border-color: #4f46e5 !important; color: #ffffff !important; }
+button[data-baseweb="tab"][aria-selected="true"] *, button[data-baseweb="tab"][aria-selected="true"] p, button[data-baseweb="tab"][aria-selected="true"] span { color: #ffffff !important; }
 .sub-card { background: #ffffff; border: 1px solid #e2e8f0; border-radius: 16px; padding: 16px 20px; box-shadow: 0 4px 14px rgba(15, 23, 42, 0.04); margin-bottom: 14px; }
 .pick5-card { background: #ffffff; border: 1px solid #cbd5e1; border-left: 5px solid #0f172a; border-radius: 14px; padding: 14px 18px; margin-bottom: 14px; box-shadow: 0 3px 12px rgba(15, 23, 42, 0.04); }
 .pick5-title { font-size: 0.96rem; font-weight: 800; color: #0f172a; margin-bottom: 8px; }
