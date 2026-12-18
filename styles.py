@@ -385,6 +385,19 @@ button[data-baseweb="tab"][aria-selected="true"] * {
         padding: 6px 9px !important;
     }
 }
+/* SKYLIT_HERO_GRID_FIX */
+.hero-card {
+    border-radius: 14px !important;
+    padding: 14px 12px !important;
+    min-width: 0 !important;
+}
+.hero-card * {
+    word-break: keep-all !important;
+    overflow-wrap: break-word !important;
+}
+[data-testid="stHorizontalBlock"] > div {
+    min-width: 0 !important;
+}
 </style>
 """,
         unsafe_allow_html=True,

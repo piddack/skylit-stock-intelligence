@@ -391,7 +391,8 @@ with h_left:
         ("거시(Macro)", "macro", q_scores["macro"], f"비중 {int(qw[2]*100)}%"),
         ("미시(Micro)", "micro", q_scores["micro"], f"비중 {int(qw[3]*100)}%"),
     ]
-    for col_b, (lbl, fkey, sc, w_lbl) in zip(st.columns(4), mini_items):
+    mini_cols = st.columns(2) if False else st.columns(4)
+for col_b, (lbl, fkey, sc, w_lbl) in zip(mini_cols, mini_items):
         nc_val = n_ctr[fkey]
         wp_val = w_pts[fkey]
         c_cls = "contrib-pos" if nc_val > 0 else ("contrib-neg" if nc_val < 0 else "contrib-neu")
@@ -405,7 +406,7 @@ with h_left:
 
 with h_right:
     deg = int(max(0, min(100, total_score)) * 3.6)
-    r_col, t_col = st.columns([0.85, 2.15])
+    r_col, t_col = st.columns([1.05, 1.95])
     with r_col:
         st.markdown(
             f'<div class="hero-card" style="text-align:center; display:flex; flex-direction:column; justify-content:center;">'
