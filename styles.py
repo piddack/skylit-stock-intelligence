@@ -535,6 +535,74 @@ button[data-baseweb="tab"][aria-selected="true"] * {
         line-height: 1.35 !important;
     }
 }
+/* SKYLIT_EXEC_V3_1_2_PALETTE_HERO */
+:root {
+    --exec-accent: #3b5bdb;
+    --exec-accent-soft: rgba(59, 91, 219, 0.10);
+    --exec-ink: #0f172a;
+    --exec-muted: #64748b;
+    --exec-line: #e2e8f0;
+    --exec-pos: #0f766e;
+    --exec-neg: #be123c;
+}
+
+/* 1. 브랜드 1색 통일: 조회/액션 버튼은 딥네이비 또는 인디고로 고정 */
+.stButton > button,
+.stButton > button[kind="primary"],
+.stButton > button[kind="secondary"],
+button[data-testid="baseButton-primary"],
+button[data-testid="baseButton-secondary"] {
+    background: #0f172a !important;
+    color: #f8fafc !important;
+    border: 1px solid #1e293b !important;
+    border-radius: 10px !important;
+    font-weight: 600 !important;
+    transition: background-color 120ms ease, border-color 120ms ease !important;
+}
+.stButton > button:hover,
+button[data-testid="baseButton-primary"]:hover {
+    background: var(--exec-accent) !important;
+    border-color: var(--exec-accent) !important;
+}
+
+/* 과한 칩/배지 색감 차분하게 정리 */
+.hero-meta-row .badge,
+.hero-meta-row [class*="badge"],
+.sub-card [class*="pill"] {
+    background: #f1f5f9 !important;
+    color: #334155 !important;
+    border: 1px solid #cbd5e1 !important;
+}
+
+/* 2. 히어로 스캔 3초: '집계 대기'를 독립 박스 대신 캡션형으로 다운그레이드 */
+.hero-status-caption,
+.wait-badge,
+[data-testid="stMarkdownContainer"] .집계대기 {
+    display: inline-flex !important;
+    align-items: center !important;
+    gap: 6px !important;
+    padding: 3px 8px !important;
+    border-radius: 6px !important;
+    background: #f8fafc !important;
+    border: 1px solid #e2e8f0 !important;
+    color: #64748b !important;
+    font-size: 0.74rem !important;
+    font-weight: 500 !important;
+    box-shadow: none !important;
+    position: static !important;
+}
+
+/* 카드 hover 시 보더 명도만 미세 반응 */
+.sub-card,
+.acct-card,
+.pick5-card,
+.stat-tile {
+    transition: border-color 120ms ease, background-color 120ms ease !important;
+}
+.sub-card:hover,
+.pick5-card:hover {
+    border-color: #cbd5e1 !important;
+}
 </style>
 """,
         unsafe_allow_html=True,
