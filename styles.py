@@ -627,20 +627,6 @@ button[data-testid="baseButton-primary"]:hover {
     font-variant-numeric: tabular-nums !important;
 }
 
-/* 4. Client View(Executive Brief) 모드: 디버그·내부 메타 숨김 및 캡처 여백 확보 */
-body.skylit-brief-mode .quant-debug-meta,
-body.skylit-brief-mode .engine-badge-detail,
-body.skylit-brief-mode [data-testid="stDeployButton"],
-body.skylit-brief-mode #MainMenu,
-body.skylit-brief-mode footer {
-    display: none !important;
-}
-body.skylit-brief-mode .block-container {
-    max-width: 1140px !important;
-    padding-top: 1.5rem !important;
-    padding-bottom: 2.5rem !important;
-}
-
 /* 5. 마이크로 인터랙션 & CLS 방지 스켈레톤 */
 @keyframes skylitPulse {
     0% { background-position: 200% 0; }

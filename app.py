@@ -61,7 +61,13 @@ from utils import (
 configure_page()
 inject_styles()
 # SKYLIT_BRIEF_MODE_TOGGLE
-brief_mode = st.toggle("Executive Brief (Client View)", value=False, key="skylit_brief_mode")
+view_mode = st.segmented_control(
+    "View Mode",
+    options=["Quant Detail", "Client View"],
+    default="Quant Detail",
+    key="skylit_view_mode",
+)
+brief_mode = (view_mode == "Client View")
 if brief_mode:
     st.components.v1.html(
         "<script>window.parent.document.body.classList.add('skylit-brief-mode');</script>",
