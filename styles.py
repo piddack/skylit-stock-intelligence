@@ -259,30 +259,131 @@ button[data-baseweb="tab"][aria-selected="true"] *, button[data-baseweb="tab"][a
 .acct-badge, .mid-long-badge, .mid-long-tag, .div-rate-pill, .tr-rate-pill {
     white-space: nowrap;
 }
-/* SKYLIT_GLOBAL_KR_FONT */
+/* SKYLIT_HYBRID_EXECUTIVE_V1 */
 :root {
-    --skylit-sans: "Noto Sans KR", "Pretendard", "Malgun Gothic", "Apple SD Gothic Neo", -apple-system, BlinkMacSystemFont, sans-serif;
+    --exec-sans: "Pretendard", "Noto Sans KR", -apple-system, BlinkMacSystemFont, "Malgun Gothic", sans-serif;
+    --exec-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+    --exec-bg: #f4f6f9;
+    --exec-surface: #ffffff;
+    --exec-ink: #0f172a;
+    --exec-muted: #64748b;
+    --exec-line: #e2e8f0;
+    --exec-dark-bg: #0b101b;
+    --exec-dark-surface: #111827;
+    --exec-dark-line: rgba(148, 163, 184, 0.22);
+    --exec-accent: #4f46e5;
+    --exec-pos: #059669;
+    --exec-neg: #e11d48;
 }
+
 .stApp,
-[data-testid="stAppViewContainer"],
+[data-testid="stAppViewContainer"] {
+    background: var(--exec-bg) !important;
+    color: var(--exec-ink) !important;
+    font-family: var(--exec-sans) !important;
+}
+
 [data-testid="stAppViewContainer"] div:not(pre):not(code):not([data-testid="stCodeBlock"]),
 [data-testid="stAppViewContainer"] span:not(code),
-[data-testid="stAppViewContainer"] p:not(code),
-[data-testid="stMarkdownContainer"],
-[data-testid="stMarkdownContainer"] * {
-    font-family: var(--skylit-sans) !important;
-    letter-spacing: normal !important;
+[data-testid="stAppViewContainer"] p:not(code) {
+    font-family: var(--exec-sans) !important;
 }
-[data-testid="stAppViewContainer"] code,
-[data-testid="stAppViewContainer"] pre,
-[data-testid="stCodeBlock"],
-[data-testid="stCodeBlock"] * {
-    font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace !important;
+
+/* 숫자 세로 정렬(가격, 수익률, 점수, ATR) */
+[data-testid="stMetricValue"],
+[data-testid="stMetricDelta"],
+.mono,
+.stat-tile-val-sm,
+.div-rate-pill,
+.tr-rate-pill {
+    font-family: var(--exec-mono) !important;
+    font-variant-numeric: tabular-nums !important;
 }
-.sub-card, .stat-tile, .mid-long-box, .mid-long-grid {
+
+/* 메인 카드: 과한 그림자 대신 얇은 헤어라인 + 넉넉한 호흡 */
+.sub-card,
+.acct-card,
+.div-top-card,
+.tr-top-card {
+    background: var(--exec-surface) !important;
+    border: 1px solid var(--exec-line) !important;
+    border-radius: 14px !important;
+    box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04) !important;
+    padding: 18px 20px !important;
     word-break: keep-all !important;
     overflow-wrap: break-word !important;
-    line-height: 1.45 !important;
+}
+
+.stat-tile {
+    background: #f8fafc !important;
+    border: 1px solid var(--exec-line) !important;
+    border-radius: 12px !important;
+    padding: 14px 16px !important;
+    word-break: keep-all !important;
+    overflow-wrap: break-word !important;
+}
+
+.pick5-card {
+    background: var(--exec-surface) !important;
+    border: 1px solid var(--exec-line) !important;
+    border-left: 4px solid var(--exec-accent) !important;
+    border-radius: 12px !important;
+    padding: 16px 18px !important;
+}
+
+/* 다크 팩터/터미널 영역 대비 강화 */
+.mid-long-box,
+.mid-long-grid {
+    background: var(--exec-dark-surface) !important;
+    border-color: var(--exec-dark-line) !important;
+    color: #e2e8f0 !important;
+    word-break: keep-all !important;
+    overflow-wrap: break-word !important;
+}
+
+/* 탭 네비게이션: 세그먼트형으로 정리 */
+[data-baseweb="tab-list"] {
+    gap: 6px !important;
+    flex-wrap: wrap !important;
+    border-bottom: 1px solid var(--exec-line) !important;
+    padding-bottom: 6px !important;
+}
+
+button[data-baseweb="tab"] {
+    background: var(--exec-surface) !important;
+    color: #334155 !important;
+    border: 1px solid var(--exec-line) !important;
+    border-radius: 9px !important;
+    padding: 8px 12px !important;
+    font-weight: 600 !important;
+    font-size: 0.84rem !important;
+    opacity: 1 !important;
+}
+
+button[data-baseweb="tab"][aria-selected="true"] {
+    background: var(--exec-dark-bg) !important;
+    color: #f8fafc !important;
+    border-color: var(--exec-dark-bg) !important;
+}
+
+button[data-baseweb="tab"][aria-selected="true"] * {
+    color: #f8fafc !important;
+}
+
+/* 모바일(<= 768px) 여백 및 오버플로우 방지 */
+@media (max-width: 768px) {
+    .block-container {
+        padding-left: 0.85rem !important;
+        padding-right: 0.85rem !important;
+    }
+    .sub-card, .acct-card, .pick5-card {
+        padding: 14px 14px !important;
+        border-radius: 12px !important;
+    }
+    button[data-baseweb="tab"] {
+        font-size: 0.78rem !important;
+        padding: 6px 9px !important;
+    }
 }
 </style>
 """,
