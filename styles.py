@@ -94,6 +94,8 @@ def inject_styles():
         """
 <style>
 @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;700&display=swap');
+@import url('https://cdn.jsdelivr.net/gh/orioncactus/pretendard/dist/web/static/pretendard.css');
+@import url('https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700;800&display=swap');
 html, body, [class*="css"] { font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif; }
 .stApp { background: linear-gradient(180deg, #f3f6fb 0%, #eef2f8 100%); color: #0f172a; }
 [data-testid="stAppViewContainer"] .main .block-container,
@@ -241,6 +243,22 @@ button[data-baseweb="tab"][aria-selected="true"] *, button[data-baseweb="tab"][a
 .tr-top-card { background: #ffffff; border: 1px solid #e2e8f0; border-left: 5px solid #4f46e5; border-radius: 14px; padding: 14px 16px; margin-bottom: 10px; box-shadow: 0 3px 10px rgba(15, 23, 42, 0.03); }
 .div-rate-pill { background: #ecfdf5; color: #047857; border: 1px solid #a7f3d0; font-family: 'JetBrains Mono', monospace; font-size: 0.78rem; font-weight: 800; padding: 2px 9px; border-radius: 999px; }
 .tr-rate-pill { background: #eef2ff; color: #3730a3; border: 1px solid #c7d2fe; font-family: 'JetBrains Mono', monospace; font-size: 0.78rem; font-weight: 800; padding: 2px 9px; border-radius: 999px; }
+/* SKYLIT_KR_BOX_FIX */
+.sub-card, .stat-tile, .pick5-card, .mid-long-box, .mid-long-grid, .mid-long-box-body,
+.acct-card, .div-top-card, .tr-top-card {
+    font-family: 'Pretendard', 'Noto Sans KR', 'Inter', -apple-system, BlinkMacSystemFont, sans-serif !important;
+    letter-spacing: -0.01em !important;
+    word-break: keep-all;
+    overflow-wrap: break-word;
+}
+.sub-card *, .stat-tile *, .pick5-card *, .mid-long-box *,
+.acct-card *, .div-top-card *, .tr-top-card * {
+    letter-spacing: normal !important;
+    line-height: 1.45;
+}
+.acct-badge, .mid-long-badge, .mid-long-tag, .div-rate-pill, .tr-rate-pill {
+    white-space: nowrap;
+}
 </style>
 """,
         unsafe_allow_html=True,
