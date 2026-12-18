@@ -1,50 +1,181 @@
 from concurrent.futures import ThreadPoolExecutor
 import html
+import inspect
+import os
+import re
+
 import pandas as pd
 import plotly.graph_objects as go
 import streamlit as st
 
-from charts import build_cnn_fear_greed_html, build_price_chart, build_vix_chart
-from config import ACCOUNT_PICKS_BY_KEY, ACCOUNT_POPULAR_ETFS_6M, MONTHLY_DIVIDEND_TOP_7, TOUCH_CHART_CONFIG
+from charts import (
+    TOUCH_CHART_CONFIG,
+    build_cnn_fear_greed_html,
+    build_price_chart,
+    build_vix_chart,
+)
+from config import (
+    ACCOUNT_PICKS_BY_KEY,
+    ACCOUNT_POPULAR_ETFS_6M,
+    KST_TZ,
+    MONTHLY_DIVIDEND_TOP_7,
+    REGION_ETFS,
+    SECTOR_ETFS,
+)
 from data_global import (
-    _sync_kr_market_price,
     fetch_cnn_fear_and_greed,
     fetch_global_flows,
-    fetch_real_market_data,
     fetch_vix_bonds_and_fx,
     fetch_vix_history,
 )
 from data_kr import (
     build_kr_consensus_bundle,
-    compute_6m_total_return_pct,
     fetch_kis_full_data,
     fetch_kospi200_futures,
     fetch_live_etf_names_map,
+    fetch_real_market_data,
     fetch_snapshot_prices_map,
-    rank_monthly_dividend_top7,
-    resolve_ticker,
+    is_kr_market_closed,
 )
 from quant_engine import (
-    _fetch_screener_ticker_meta,
     build_mid_long_term_view,
     compute_quant_scores,
+    rank_monthly_dividend_top7,
     run_quant_screener,
 )
-from styles import (
+from styles import APP_CSS
+from utils import (
     _base_bar_layout,
-    _render_df,
-    _render_pick5_box,
-    _render_plotly,
-    _render_primary_button,
+    _fmt_num,
+    _get_query_param_admin,
+    _is_valid_num,
+    _normalize_ymd,
+    _safe_float,
+    _safe_signed_float,
+    _sanitize_url,
     _stat_tile_html,
-    configure_page,
-    inject_styles,
+    get_secret_or_env,
+    now_kst,
+    resolve_ticker,
 )
-from utils import _fmt_num, _get_query_param_admin, _is_valid_num, _normalize_ymd, _safe_float, _safe_signed_float, _sanitize_url, get_secret_or_env, is_kr_market_closed, now_kst
 
-configure_page()
-inject_styles()
+st.set_page_config(
+    page_title="Skylit Stock Intelligence · Quant v3.5",
+    layout="wide",
+    initial_sidebar_state="collapsed",
+)
 
+
+def _supports_width_param(fn) -> bool:
+    try:
+        return "width" in inspect.signature(fn).parameters
+    except Exception:
+        return False
+
+
+_HAS_CHART_WIDTH = _supports_width_param(st.plotly_chart)
+_HAS_DF_WIDTH = _supports_width_param(st.dataframe)
+_HAS_BTN_WIDTH = _supports_width_param(st.button)
+
+
+def _render_plotly(fig: go.Figure, config: dict, key: str):
+    if _HAS_CHART_WIDTH:
+        st.plotly_chart(fig, width="stretch", config=config, key=key)
+    else:
+        st.plotly_chart(fig, use_container_width=True, config=config, key=key)
+
+
+def _render_df(df: pd.DataFrame, hide_index: bool = True):
+    if df is None or df.empty:
+        return
+    if _HAS_DF_WIDTH:
+        st.dataframe(df, width="stretch", hide_index=hide_index)
+    else:
+        st.dataframe(df, use_container_width=True, hide_index=hide_index)
+
+
+def _render_primary_button(label: str, key: str | None = None) -> bool:
+    kw = {"type": "primary"}
+    if key is not None:
+        kw["key"] = key
+    if _HAS_BTN_WIDTH:
+        kw["width"] = "stretch"
+    else:
+        kw["use_container_width"] = True
+    return st.button(label, **kw)
+
+
+def _render_pick5_box(title: str, picks: list[tuple[str, str]]):
+    items_html = "".join(
+        f"<li><b>{html.escape(name)}</b>: {html.escape(reason)}</li>"
+        for name, reason in picks
+    )
+    st.markdown(
+        f"<div class='pick5-card'><div class='pick5-title'>{html.escape(title)}</div>"
+        f"<ul class='pick5-list'>{items_html}</ul></div>",
+        unsafe_allow_html=True,
+    )
+
+
+def _sync_kr_market_price(market_data: dict, kis_price: dict | None, naver_fund: dict, kst_dt) -> str:
+    if not market_data["is_kr"]:
+        return ""
+    closed = is_kr_market_closed(kst_dt, naver_fund)
+    kis_curr = _safe_float(kis_price.get("stck_prpr")) if isinstance(kis_price, dict) else None
+    kis_chg = _safe_signed_float(kis_price.get("prdy_vrss")) if isinstance(kis_price, dict) else None
+    kis_rate = _safe_signed_float(kis_price.get("prdy_ctrt")) if isinstance(kis_price, dict) else None
+
+    cl = market_data["hist"]["Close"].astype(float)
+    last_c = float(cl.iloc[-1]) if len(cl) >= 1 else None
+    prev_c = float(cl.iloc[-2]) if len(cl) >= 2 else last_c
+
+    if kis_curr is not None:
+        market_data["price"] = kis_curr
+        if kis_chg is not None:
+            market_data["chg"] = kis_chg
+            base = kis_curr - kis_chg
+            market_data["chg_pct"] = (
+                kis_rate
+                if kis_rate is not None
+                else ((kis_chg / base * 100.0) if base > 0 else 0.0)
+            )
+        elif prev_c and prev_c > 0:
+            market_data["chg"] = kis_curr - prev_c
+            market_data["chg_pct"] = (market_data["chg"] / prev_c) * 100.0
+    elif closed and last_c is not None:
+        market_data["price"] = last_c
+        if prev_c and prev_c > 0:
+            market_data["chg"] = last_c - prev_c
+            market_data["chg_pct"] = (market_data["chg"] / prev_c) * 100.0
+    elif naver_fund.get("price") is not None:
+        market_data["price"] = float(naver_fund["price"])
+        if naver_fund.get("chg") is not None:
+            market_data["chg"] = float(naver_fund["chg"])
+        if naver_fund.get("chg_pct") is not None:
+            market_data["chg_pct"] = float(naver_fund["chg_pct"])
+
+    if not market_data["hist"].empty:
+        from data_kr import build_technical_signals
+
+        market_data["hist"].loc[market_data["hist"].index[-1], "Close"] = market_data["price"]
+        cs = market_data["hist"]["Close"].astype(float)
+        market_data["ma20_series"] = cs.rolling(20, min_periods=1).mean()
+        market_data["ma60_series"] = cs.rolling(60, min_periods=1).mean()
+        market_data["ma20"] = float(market_data["ma20_series"].iloc[-1])
+        market_data["ma60"] = float(market_data["ma60_series"].iloc[-1])
+        market_data["tech"] = build_technical_signals(
+            cs, market_data["ma20"], market_data["ma60"], market_data["low_52w"], market_data["hist"]
+        )
+
+    if not closed:
+        return '<span class="live-dot-badge">장중 실시간</span>'
+    dt_lbl = f" ({market_data['hist'].index[-1].strftime('%m/%d')})" if not market_data["hist"].empty else ""
+    return f'<span class="closed-badge">장마감 종가{dt_lbl}</span>'
+
+
+st.markdown(APP_CSS, unsafe_allow_html=True)
+
+# ---------------- 비밀 키 & URL 기반 관리자 사이드바 ----------------
 secret_finnhub = get_secret_or_env("FINNHUB_API_KEY")
 secret_kis_key = get_secret_or_env("KIS_APP_KEY")
 secret_kis_secret = get_secret_or_env("KIS_APP_SECRET")
@@ -78,8 +209,17 @@ with ThreadPoolExecutor(max_workers=2) as ex:
     k200_fut = f_k2.result()
 
 nq_d = vix_bonds.get("NQ")
-nq_badge = f'<span class="{"nq-pill-pos" if nq_d["chg"] >= 0 else "nq-pill-neg"}">NQ=F {nq_d["val"]:,.2f} ({nq_d["pct"]:+.2f}%)</span>' if nq_d else '<span class="meta-pill">NQ=F -</span>'
-k200_badge = f'<span class="{"nq-pill-pos" if k200_fut["chg"] >= 0 else "nq-pill-neg"}">K200선물 {k200_fut["val"]:,.2f} ({k200_fut["pct"]:+.2f}%)</span>' if k200_fut else '<span class="meta-pill">K200선물 -</span>'
+if nq_d:
+    nq_cls = "nq-pill-pos" if nq_d["chg"] >= 0 else "nq-pill-neg"
+    nq_badge = f'<span class="{nq_cls}">NQ=F {nq_d["val"]:,.2f} ({nq_d["pct"]:+.2f}%)</span>'
+else:
+    nq_badge = '<span class="meta-pill">NQ=F -</span>'
+
+if k200_fut:
+    k200_cls = "nq-pill-pos" if k200_fut["chg"] >= 0 else "nq-pill-neg"
+    k200_badge = f'<span class="{k200_cls}">K200선물 {k200_fut["val"]:,.2f} ({k200_fut["pct"]:+.2f}%)</span>'
+else:
+    k200_badge = '<span class="meta-pill">K200선물 -</span>'
 
 st.markdown(
     f'<div class="top-nav"><div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">'
@@ -98,7 +238,12 @@ if "selected_query" not in st.session_state:
 
 s1, s2, s3 = st.columns([3.4, 1.3, 1.2])
 with s1:
-    user_query = st.text_input("종목 검색", key="selected_query", label_visibility="collapsed", placeholder="한글 종목명·우선주·ETF 또는 티커 입력 (예: 삼성전자, 현대차2우B, 한미반도체, NVDA, SCHD)")
+    user_query = st.text_input(
+        "종목 검색",
+        key="selected_query",
+        label_visibility="collapsed",
+        placeholder="한글 종목명·우선주·ETF 또는 티커 입력 (예: 삼성전자, 현대차2우B, 한미반도체, NVDA, SCHD)",
+    )
 with s2:
     horizon = st.selectbox("투자 시계 (3개월 이상)", ["중기 (3~6개월)", "장기 (1년+)"], index=1, label_visibility="collapsed")
 with s3:
@@ -138,13 +283,14 @@ if market_data["is_kr"]:
     frgn_qty, src_note, is_final = None, "", False
     if not closed:
         if n_qty is not None and n_ymd == today_ymd:
-            frgn_qty, src_note = n_qty, f"KRX 잠정{f' {n_tm}집계' if n_tm else ''}"
+            tm_txt = f" {n_tm}집계" if n_tm else ""
+            frgn_qty, src_note = n_qty, f"KRX 잠정{tm_txt}"
         elif k_qty is not None and k_ymd == today_ymd:
             frgn_qty, src_note = k_qty, "KIS 잠정"
         elif k_intra is not None and abs(k_intra) > 0:
             frgn_qty, src_note = k_intra, "KIS 실시간추정"
     else:
-        for q_v, d_v, s_lbl in [(n_qty, n_ymd, "NAVER"), (k_qty, k_ymd, "KIS")]:
+        for q_v, d_v in [(n_qty, n_ymd), (k_qty, k_ymd)]:
             if q_v is not None and d_v == today_ymd:
                 frgn_qty, src_note, is_final = q_v, f"{today_mmdd} 확정", True
                 break
@@ -154,17 +300,40 @@ if market_data["is_kr"]:
                     frgn_qty, src_note, is_final = q_v, f"{d_v[4:6]}/{d_v[6:8]} 확정·당일미반영", True
                     break
 
-    badge_h = '<span class="closed-badge">장마감 확정</span>' if (closed and is_final) else ('<span class="closed-badge">장마감</span>' if closed else '<span class="live-dot-badge">장중 잠정</span>')
+    if closed and is_final:
+        badge_h = '<span class="closed-badge">장마감 확정</span>'
+    elif closed:
+        badge_h = '<span class="closed-badge">장마감</span>'
+    else:
+        badge_h = '<span class="live-dot-badge">장중 잠정</span>'
+
     if frgn_qty is not None:
         qi = int(round(frgn_qty))
         eok = (qi * market_data["price"]) / 1e8 if market_data["price"] > 0 else 0.0
-        sub_t = f"약 {eok:+,.0f}억 · {'순매수' if qi > 0 else ('순매도' if qi < 0 else '보합')} ({src_note})" if abs(eok) >= 1 else f"{'순매수' if qi > 0 else ('순매도' if qi < 0 else '보합')} ({src_note})"
-        right_box_html = f'<div class="ext-price-box"><div class="ext-price-lbl">{badge_h}<span>외국인 순매매</span></div><div class="ext-price-val {"frgn-buy" if qi > 0 else ("frgn-sell" if qi < 0 else "")}">{qi:+,d}주</div><div class="ext-price-sub">{sub_t}</div></div>'
+        dir_txt = "순매수" if qi > 0 else ("순매도" if qi < 0 else "보합")
+        sub_t = f"약 {eok:+,.0f}억 · {dir_txt} ({src_note})" if abs(eok) >= 1 else f"{dir_txt} ({src_note})"
+        val_cls = "frgn-buy" if qi > 0 else ("frgn-sell" if qi < 0 else "")
+        right_box_html = (
+            f'<div class="ext-price-box"><div class="ext-price-lbl">{badge_h}<span>외국인 순매매</span></div>'
+            f'<div class="ext-price-val {val_cls}">{qi:+,d}주</div><div class="ext-price-sub">{sub_t}</div></div>'
+        )
     else:
-        right_box_html = f'<div class="ext-price-box"><div class="ext-price-lbl">{badge_h}<span>외국인 순매매</span></div><div class="ext-price-val" style="color:#64748b;">집계 대기</div><div class="ext-price-sub">09:30 첫 장중잠정 집계 전</div></div>'
+        right_box_html = (
+            f'<div class="ext-price-box"><div class="ext-price-lbl">{badge_h}<span>외국인 순매매</span></div>'
+            f'<div class="ext-price-val" style="color:#64748b;">집계 대기</div>'
+            f'<div class="ext-price-sub">09:30 첫 장중잠정 집계 전</div></div>'
+        )
 else:
     ext = market_data.get("ext_est")
-    right_box_html = f'<div class="ext-price-box"><div class="ext-price-lbl">{ext["label"]}</div><div><span class="ext-price-val">{ext["price"]:{fmt}}{unit}</span><span class="{"ext-chg-pos" if ext["diff"] >= 0 else "ext-chg-neg"}">({ext["pct"]:+.2f}%)</span></div></div>' if ext else ""
+    if ext:
+        ext_cls = "ext-chg-pos" if ext["diff"] >= 0 else "ext-chg-neg"
+        right_box_html = (
+            f'<div class="ext-price-box"><div class="ext-price-lbl">{ext["label"]}</div>'
+            f'<div><span class="ext-price-val">{ext["price"]:{fmt}}{unit}</span>'
+            f'<span class="{ext_cls}">({ext["pct"]:+.2f}%)</span></div></div>'
+        )
+    else:
+        right_box_html = ""
 
 per_val = (_safe_float(kis_price.get("per")) if isinstance(kis_price, dict) else None) or naver_fund.get("per") or market_data.get("per")
 fwd_per_val = naver_fund.get("est_per") or market_data.get("forward_per") or per_val
@@ -182,9 +351,21 @@ top_drv = quant_meta["top_driver"]
 ml_view = build_mid_long_term_view(market_data, q_scores, total_score, quant_meta, fmt, unit)
 
 t_mean_active = kr_consensus.get("target_mean") if market_data["is_kr"] else market_data.get("target_mean")
-upside_str = f" (컨센서스 목표가 여력 {((t_mean_active / market_data['price'] - 1) * 100):+.1f}%)" if (t_mean_active and market_data["price"] > 0) else ""
-cons_buy = f"1차({tech['buy_1']:{fmt}}{unit})·2차({tech['buy_2']:{fmt}}{unit}) 분할 매집 유리" if (tech["z_score"] <= -1.5 and total_score >= 65) else (f"추격 매수보다 20일선({market_data['ma20']:{fmt}}{unit}) 또는 1차 매수가({tech['buy_1']:{fmt}}{unit}) 부근 눌림목 분할 접근" if market_data["price"] >= market_data["ma20"] else f"반등 확인 후 20일선({market_data['ma20']:{fmt}}{unit}) 안착 또는 1차 매수가({tech['buy_1']:{fmt}}{unit}) 지지 시 분할 매집")
-cons_sell = f"1차 익절 {tech['sell_1']:{fmt}}{unit}·2차 {tech['sell_2']:{fmt}}{unit} 단계적 비중 조절, 손절·관망 기준 {tech['stop_ref']:{fmt}}{unit} 이탈 시 리스크 관리{upside_str}"
+upside_str = (
+    f" (컨센서스 목표가 여력 {((t_mean_active / market_data['price'] - 1) * 100):+.1f}%)"
+    if (t_mean_active and market_data["price"] > 0)
+    else ""
+)
+if tech["z_score"] <= -1.5 and total_score >= 65:
+    cons_buy = f"1차({tech['buy_1']:{fmt}}{unit})·2차({tech['buy_2']:{fmt}}{unit}) 분할 매집 유리"
+elif market_data["price"] >= market_data["ma20"]:
+    cons_buy = f"추격 매수보다 20일선({market_data['ma20']:{fmt}}{unit}) 또는 1차 매수가({tech['buy_1']:{fmt}}{unit}) 부근 눌림목 분할 접근"
+else:
+    cons_buy = f"반등 확인 후 20일선({market_data['ma20']:{fmt}}{unit}) 안착 또는 1차 매수가({tech['buy_1']:{fmt}}{unit}) 지지 시 분할 매집"
+cons_sell = (
+    f"1차 익절 {tech['sell_1']:{fmt}}{unit}·2차 {tech['sell_2']:{fmt}}{unit} 단계적 비중 조절, "
+    f"손절·관망 기준 {tech['stop_ref']:{fmt}}{unit} 이탈 시 리스크 관리{upside_str}"
+)
 
 mkt_tag = market_data["ticker"].split(".")[-1] if "." in market_data["ticker"] else "US"
 h_left, h_right = st.columns([1.05, 1.35])
@@ -201,9 +382,10 @@ with h_left:
         unsafe_allow_html=True,
     )
     st.write("")
+    ib_lbl = "국내·IB 컨센" if market_data["is_kr"] else "해외IB 컨센"
     mini_items = [
         ("수급·변동성", "flow", q_scores["flow"], f"비중 {int(qw[0]*100)}%"),
-        ("국내·IB 컨센" if market_data["is_kr"] else "해외IB 컨센", "ib", q_scores["ib"], f"비중 {int(qw[1]*100)}%"),
+        (ib_lbl, "ib", q_scores["ib"], f"비중 {int(qw[1]*100)}%"),
         ("거시(Macro)", "macro", q_scores["macro"], f"비중 {int(qw[2]*100)}%"),
         ("미시(Micro)", "micro", q_scores["micro"], f"비중 {int(qw[3]*100)}%"),
     ]
@@ -227,7 +409,8 @@ with h_right:
             f'<div class="hero-card" style="text-align:center; display:flex; flex-direction:column; justify-content:center;">'
             f'<div style="font-size:0.82rem; font-weight:700; color:#475569; margin-bottom:10px;">퀀트 종합 매력도</div>'
             f'<div class="score-ring" style="background: conic-gradient(#4f46e5 {deg}deg, #e2e8f0 0deg);"><div class="score-ring-inner">'
-            f'<div style="font-size:1.55rem; font-weight:800; color:#0f172a; line-height:1;">{total_score}</div><div style="font-size:0.7rem; color:#64748b; margin-top:2px;">/ 100점</div></div></div>'
+            f'<div style="font-size:1.55rem; font-weight:800; color:#0f172a; line-height:1;">{total_score}</div>'
+            f'<div style="font-size:0.7rem; color:#64748b; margin-top:2px;">/ 100점</div></div></div>'
             f'<div><span class="stance-pill">{stance_label}</span></div>'
             f'<div class="quant-badge-box">Quant v3.5 · 비중 {w_str}<br>최대견인: {top_drv[0]} ({top_drv[4]:+.1f}pt)</div></div>',
             unsafe_allow_html=True,
@@ -235,9 +418,12 @@ with h_right:
     with t_col:
         st.markdown(
             f'<div class="hero-card">'
-            f'<div class="thesis-pos"><div style="font-size:0.82rem; font-weight:800; color:#15803d; margin-bottom:4px;">핵심 상승 동력 (Quant Core Thesis)</div><div style="font-size:0.86rem; color:#1e293b; line-height:1.48;">{core_thesis}</div></div>'
-            f'<div class="thesis-neg"><div style="font-size:0.82rem; font-weight:800; color:#b91c1c; margin-bottom:4px;">핵심 경계 리스크 (Quant Key Risk)</div><div style="font-size:0.86rem; color:#1e293b; line-height:1.48;">{key_risk}</div></div>'
-            f'<div class="conservative-box"><div style="font-size:0.8rem; font-weight:800; color:#0f172a; margin-bottom:4px;">보수적 매수 · 매도 요약</div><div style="font-size:0.84rem; color:#1e293b; line-height:1.48;"><b>매수:</b> {cons_buy}<br><b>매도·방어:</b> {cons_sell}</div></div></div>',
+            f'<div class="thesis-pos"><div style="font-size:0.82rem; font-weight:800; color:#15803d; margin-bottom:4px;">핵심 상승 동력 (Quant Core Thesis)</div>'
+            f'<div style="font-size:0.86rem; color:#1e293b; line-height:1.48;">{core_thesis}</div></div>'
+            f'<div class="thesis-neg"><div style="font-size:0.82rem; font-weight:800; color:#b91c1c; margin-bottom:4px;">핵심 경계 리스크 (Quant Key Risk)</div>'
+            f'<div style="font-size:0.86rem; color:#1e293b; line-height:1.48;">{key_risk}</div></div>'
+            f'<div class="conservative-box"><div style="font-size:0.8rem; font-weight:800; color:#0f172a; margin-bottom:4px;">보수적 매수 · 매도 요약</div>'
+            f'<div style="font-size:0.84rem; color:#1e293b; line-height:1.48;"><b>매수:</b> {cons_buy}<br><b>매도·방어:</b> {cons_sell}</div></div></div>',
             unsafe_allow_html=True,
         )
 
@@ -248,7 +434,8 @@ st.markdown(
     f'<div><span class="quant-nav-pill">QUANT v3.5 · FACTOR CONTRIBUTION</span>'
     f'<div class="quant-audit-heading-main" style="margin-top:6px;">4-Factor 퀀트 산출 및 팩터별 점수 기여도</div>'
     f'<div class="quant-audit-heading-sub">{html.escape(horizon)}</div></div>'
-    f'<span style="font-size:0.76rem; color:#cbd5e1; font-family:\'JetBrains Mono\', monospace;">기준(50점) + 순기여({quant_meta["total_net_from_50"]:+.1f}pt) = <b>{total_score}점</b> · ATR(14) {quant_meta["atr_pct"]:.2f}%</span></div>'
+    f'<span style="font-size:0.76rem; color:#cbd5e1; font-family:\'JetBrains Mono\', monospace;">'
+    f'기준(50점) + 순기여({quant_meta["total_net_from_50"]:+.1f}pt) = <b>{total_score}점</b> · ATR(14) {quant_meta["atr_pct"]:.2f}%</span></div>'
     f'<div class="quant-audit-grid">'
     f'<div class="quant-audit-item"><div class="quant-audit-title"><span>① 수급·변동성 (tanh 정규화)</span><span>{q_scores["flow"]}점</span></div>'
     f'<div class="quant-audit-contrib"><span>가중 {int(qw[0]*100)}% → <b>{w_pts["flow"]:.1f}점</b></span><span>중립대비 <b>{n_ctr["flow"]:+.1f}pt</b></span></div>'
@@ -378,233 +565,407 @@ with tab2:
             ir_r = quant_meta.get("inst_vol_ratio_pct")
             c_m1, c_m2, c_m3, c_m4 = st.columns(4)
             with c_m1:
-                st.markdown(_stat_tile_html("외국인 5일 누적", f"{f_sum5:+,d}주", f"거래량 대비 {fr_r:+.2f}%" if fr_r is not None else "집계 기준", "5일 평균 거래량 대비 순매수 강도"), unsafe_allow_html=True)
+                st.markdown(_stat_tile_html("5일 누적 외국인 순매수", f"{f_sum5:+,d}주", f"거래량 대비 {fr_r:+.2f}%" if fr_r is not None else "일별 합산", "플러스면 단기 외인 수급 유입 우위"), unsafe_allow_html=True)
             with c_m2:
-                st.markdown(_stat_tile_html("기관 5일 누적", f"{o_sum5:+,d}주", f"거래량 대비 {ir_r:+.2f}%" if ir_r is not None else "집계 기준", "연기금·투신 등 기관 누적 수급"), unsafe_allow_html=True)
+                st.markdown(_stat_tile_html("5일 누적 기관 순매수", f"{o_sum5:+,d}주", f"거래량 대비 {ir_r:+.2f}%" if ir_r is not None else "일별 합산", "외국인·기관 동반 순매수 시 추세 신뢰도 상승"), unsafe_allow_html=True)
             with c_m3:
-                st.markdown(_stat_tile_html("외국인 소진율", _fmt_num(frgn_rate, "%"), "NAVER/KIS 기준", "높을수록 외인 수급 탄력 민감"), unsafe_allow_html=True)
+                st.markdown(_stat_tile_html("외국인 소진율", f"{frgn_rate:.2f}%" if _is_valid_num(frgn_rate) else "-", "KRX 공시 기준", "높을수록 외국인 수급 민감도 상승"), unsafe_allow_html=True)
             with c_m4:
-                st.markdown(_stat_tile_html("수급·변동성 점수", f"{q_scores['flow']}점", f"중립대비 {n_ctr['flow']:+.1f}pt", quant_meta["flow_sub"]), unsafe_allow_html=True)
+                st.markdown(_stat_tile_html("퀀트 수급 점수", f"{q_scores['flow']}점", f"중립대비 {n_ctr['flow']:+.1f}pt", quant_meta["flow_sub"]), unsafe_allow_html=True)
             st.write("")
             _render_df(df_f)
             fig_fl = go.Figure()
-            fig_fl.add_trace(go.Bar(x=df_f["일자"], y=df_f["외국인 순매수(주)"], name="외국인", marker_color="#4f46e5"))
-            fig_fl.add_trace(go.Bar(x=df_f["일자"], y=df_f["기관 순매수(주)"], name="기관", marker_color="#0ea5e9"))
+            fig_fl.add_trace(go.Bar(x=df_f["일자"], y=df_f["외국인 순매수(주)"], name="외국인 순매수(주)", marker_color="#4f46e5"))
+            fig_fl.add_trace(go.Bar(x=df_f["일자"], y=df_f["기관 순매수(주)"], name="기관 순매수(주)", marker_color="#10b981"))
             fig_fl.update_layout(**_base_bar_layout(height=270, barmode="group"))
-            _render_plotly(fig_fl, config=TOUCH_CHART_CONFIG, key="kr_flow_bar")
+            _render_plotly(fig_fl, config=TOUCH_CHART_CONFIG, key="kr_flow_chart")
         else:
-            st.info("일별 외국인·기관 순매매 데이터가 아직 집계되지 않았습니다.")
+            st.info("현재 조회된 국내 수급 일별 데이터가 없습니다.")
     else:
-        st.info("미국·글로벌 종목은 거래소별 실시간 투자자 주체 수급 대신 상대거래량(Vol Ratio), VIX 및 뉴스·IB 플로우를 반영합니다.")
+        st.info("미국/해외 직상장 종목은 국내 KRX 투자자별(외인·기관) 순매매 집계가 제공되지 않습니다. 1번 탭의 글로벌 업종·지역 ETF 자금 순환과 3번 탭의 월스트리트 애널리스트 컨센서스를 참고하세요.")
 
 with tab3:
-    st.markdown(f'<div class="sub-card"><span class="tag-chip">CONSENSUS & IB RESEARCH</span><div class="tab-banner-title">{market_data["name"]} 국내 증권사·해외 IB 컨센서스 및 목표주가</div></div>', unsafe_allow_html=True)
+    st.markdown(f'<div class="sub-card"><span class="tag-chip">CONSENSUS & ANALYST RATINGS</span><div class="tab-banner-title">{market_data["name"]} 증권사 투자의견 · 목표주가 및 해외 IB 시각</div></div>', unsafe_allow_html=True)
     if market_data["is_kr"]:
-        t_m, t_h, t_l = kr_consensus.get("target_mean"), kr_consensus.get("target_high"), kr_consensus.get("target_low")
-        up_m = ((float(t_m) / market_data["price"] - 1.0) * 100.0) if (_is_valid_num(t_m) and market_data["price"] > 0) else None
-        c1, c2, c3, c4 = st.columns(4)
-        with c1:
-            st.markdown(_stat_tile_html("컨센서스 의견", str(kr_consensus.get("recomm_label") or "매수 우위"), f"집계 {kr_consensus.get('analyst_cnt') or 0}건", "국내 리서치·KIS 의견 기준"), unsafe_allow_html=True)
-        with c2:
-            st.markdown(_stat_tile_html("평균 목표주가", f"{float(t_m):,.0f}원" if _is_valid_num(t_m) else "-", f"괴리 여력 {up_m:+.1f}%" if up_m is not None else "목표가 미집계", "현재가 대비 중장기 기대 여력"), unsafe_allow_html=True)
-        with c3:
-            st.markdown(_stat_tile_html("목표가 밴드", f"{float(t_l):,.0f}~{float(t_h):,.0f}원" if (_is_valid_num(t_l) and _is_valid_num(t_h)) else "-", "최저~최고 범위", "증권사 간 시각 편차 확인"), unsafe_allow_html=True)
-        with c4:
-            st.markdown(_stat_tile_html("컨센서스 점수", f"{q_scores['ib']}점", f"중립대비 {n_ctr['ib']:+.1f}pt", quant_meta["ib_sub"]), unsafe_allow_html=True)
+        t_avg = kr_consensus.get("target_mean")
+        t_hi = kr_consensus.get("target_high")
+        t_lo = kr_consensus.get("target_low")
+        cnts = kr_consensus.get("counts") or {}
+        buy_n = int(cnts.get("강력매수") or 0) + int(cnts.get("매수") or 0)
+        hold_n = int(cnts.get("중립/보유") or 0)
+        sell_n = int(cnts.get("비중축소/매도") or 0)
+        tot_n = max(1, buy_n + hold_n + sell_n)
+        up_pct = ((t_avg / market_data["price"] - 1.0) * 100.0) if (t_avg and market_data["price"] > 0) else None
+
+        cc1, cc2, cc3, cc4 = st.columns(4)
+        with cc1:
+            st.markdown(_stat_tile_html("종합 투자의견", str(kr_consensus.get("recomm_label") or "매수 우위"), f"집계 {kr_consensus.get('analyst_cnt', 0)}건", "매수·적극매수 비중이 높을수록 컨센서스 긍정적"), unsafe_allow_html=True)
+        with cc2:
+            st.markdown(_stat_tile_html("평균 목표주가", _fmt_num(t_avg, "원", ",.0f"), f"괴리 여력 {up_pct:+.1f}%" if up_pct is not None else "목표가 집계 중", "현재가 대비 상승 여력 참고 지표"), unsafe_allow_html=True)
+        with cc3:
+            st.markdown(_stat_tile_html("목표가 밴드 (최저~최고)", f"{_fmt_num(t_lo, '원', ',.0f')} ~ {_fmt_num(t_hi, '원', ',.0f')}", "리포트·컨센서스 기준", "증권사 간 목표가 편차 점검"), unsafe_allow_html=True)
+        with cc4:
+            st.markdown(_stat_tile_html("의견 분포 (매수/중립/축소)", f"{buy_n} / {hold_n} / {sell_n}", f"매수 비율 {buy_n / tot_n * 100:.0f}%", f"퀀트 컨센서스 {q_scores['ib']}점 ({n_ctr['ib']:+.1f}pt)"), unsafe_allow_html=True)
+
         st.write("")
         reps = kr_consensus.get("reports") or []
         if reps:
-            df_r = pd.DataFrame(reps)
-            if "목표주가" in df_r.columns:
-                df_r["목표주가"] = df_r["목표주가"].apply(lambda x: f"{float(x):,.0f}원" if _is_valid_num(x) else "-")
-            _render_df(df_r)
+            _render_df(pd.DataFrame([{
+                "증권사": r.get("증권사", "-"),
+                "투자의견": r.get("투자의견", "-"),
+                "목표주가": _fmt_num(r.get("목표주가"), "원", ",.0f"),
+                "리포트 제목": r.get("리포트 제목", "-"),
+                "발행일": r.get("발행일", "-"),
+            } for r in reps]))
+        else:
+            st.info("최근 등록된 국내 증권사 리포트 목록이 없습니다.")
     else:
         info = market_data.get("_info") or {}
-        t_m = _safe_float(info.get("targetMeanPrice"))
-        up_m = ((float(t_m) / market_data["price"] - 1.0) * 100.0) if (_is_valid_num(t_m) and market_data["price"] > 0) else None
-        c1, c2, c3, c4 = st.columns(4)
-        with c1:
-            st.markdown(_stat_tile_html("투자의견", str(info.get("recommendationKey") or "N/A").upper(), f"애널리스트 {info.get('numberOfAnalystOpinions') or '-'}명", "Finnhub·Yahoo 기준"), unsafe_allow_html=True)
-        with c2:
-            st.markdown(_stat_tile_html("평균 목표가", f"${float(t_m):,.2f}" if _is_valid_num(t_m) else "-", f"괴리 여력 {up_m:+.1f}%" if up_m is not None else "목표가 미집계", "현재가 대비 기대 여력"), unsafe_allow_html=True)
-        with c3:
-            th, tl = _safe_float(info.get("targetHighPrice")), _safe_float(info.get("targetLowPrice"))
-            st.markdown(_stat_tile_html("목표가 레인지", f"${tl:,.2f}~${th:,.2f}" if (_is_valid_num(tl) and _is_valid_num(th)) else "-", "최저~최고", "해외 IB 목표가 분포"), unsafe_allow_html=True)
-        with c4:
-            st.markdown(_stat_tile_html("컨센서스 점수", f"{q_scores['ib']}점", f"중립대비 {n_ctr['ib']:+.1f}pt", quant_meta["ib_sub"]), unsafe_allow_html=True)
+        t_avg = _safe_float(info.get("targetMeanPrice"))
+        t_hi = _safe_float(info.get("targetHighPrice"))
+        t_lo = _safe_float(info.get("targetLowPrice"))
+        rec_k = str(info.get("recommendationKey") or "N/A").upper()
+        n_op = int(_safe_float(info.get("numberOfAnalystOpinions")) or 0)
+        up_pct = ((t_avg / market_data["price"] - 1.0) * 100.0) if (t_avg and market_data["price"] > 0) else None
+        cc1, cc2, cc3, cc4 = st.columns(4)
+        with cc1:
+            st.markdown(_stat_tile_html("월스트리트 컨센서스", rec_k, f"애널리스트 {n_op}명" if n_op > 0 else "컨센서스 요약", "BUY/STRONG_BUY 우위 시 긍정적"), unsafe_allow_html=True)
+        with cc2:
+            st.markdown(_stat_tile_html("평균 목표주가", _fmt_num(t_avg, unit, fmt), f"괴리 여력 {up_pct:+.1f}%" if up_pct is not None else "목표가 미제공", "현재가 대비 예상 상승/하락 여력"), unsafe_allow_html=True)
+        with cc3:
+            st.markdown(_stat_tile_html("목표가 레인지", f"{_fmt_num(t_lo, unit, fmt)} ~ {_fmt_num(t_hi, unit, fmt)}", "Low ~ High", "목표가 상·하단 폭 확인"), unsafe_allow_html=True)
+        with cc4:
+            st.markdown(_stat_tile_html("퀀트 컨센서스 점수", f"{q_scores['ib']}점", f"중립대비 {n_ctr['ib']:+.1f}pt", quant_meta["ib_sub"]), unsafe_allow_html=True)
 
     st.write("")
-    gib = market_data.get("global_ib_reports") or []
-    st.markdown('<div class="sub-card"><span class="tag-chip">GLOBAL IB NEWS</span><div class="tab-banner-title">해외 IB 코멘트·리포트 요약</div></div>', unsafe_allow_html=True)
-    if gib:
-        _render_df(pd.DataFrame(gib))
+    st.markdown('<div class="sub-card"><span class="tag-chip">GLOBAL IB HEADLINES</span><div class="tab-banner-title">해외 IB · 글로벌 리서치 주요 코멘트</div></div>', unsafe_allow_html=True)
+    gib_list = market_data.get("global_ib_reports") or []
+    if gib_list:
+        _render_df(pd.DataFrame(gib_list))
     else:
         st.info("최근 21~30일 내 수집된 해외 IB 코멘트가 없습니다.")
 
 with tab4:
-    st.markdown(f'<div class="sub-card"><span class="tag-chip">MACRO & MICRO METRICS</span><div class="tab-banner-title">{market_data["name"]} 밸류에이션·추세·거시 지표</div></div>', unsafe_allow_html=True)
+    st.markdown(f'<div class="sub-card"><span class="tag-chip">MACRO & MICRO FUNDAMENTALS</span><div class="tab-banner-title">{market_data["name"]} 거시 환경 및 밸류에이션(PER·PBR) 지표</div></div>', unsafe_allow_html=True)
+    fx_d = vix_bonds.get("USDKRW")
     m_tiles = [
-        ("PER (후행)", _fmt_num(per_val, "x", ",.1f"), "이익 대비 주가 수준", "업종 평균·추정 PER과 비교"),
-        ("추정/선행 PER", _fmt_num(fwd_per_val, "x", ",.1f"), "이익수익률(E/P) 산출 기준", "낮을수록 밸류 매력 우위"),
-        ("PBR", _fmt_num(pbr_val, "x", ",.2f"), "순자산 대비 주가 수준", "ROE 대비 적정성 점검"),
-        ("52주 최고·최저", f"{market_data['high_52w']:{fmt}} / {market_data['low_52w']:{fmt}}", unit, "현재 위치 및 이격 확인"),
-        ("60일선 괴리율", f"{quant_meta['g60_pct']:+.2f}%", f"ATR보정 {quant_meta['norm_trend_60']:+.2f}σ", "중기 추세 유지 여부"),
-        ("미 10년물 / VIX", f"{quant_meta['y10']:.2f}% / {quant_meta['vix_val']:.1f}", f"거시 {q_scores['macro']} · 미시 {q_scores['micro']}", "금리·변동성 환경"),
+        ("원/달러 환율 (USDKRW=X)", f"{fx_d['val']:,.2f}원" if fx_d else "-", f"전일비 {fx_d['chg']:+.2f} ({fx_d['pct']:+.2f}%)" if fx_d else "조회 대기", "환율 상승 시 외국인 수급·수입비용 변수 점검"),
+        ("미국 10년물 금리", f"{us10_d['val']:.2f}%" if us10_d else "-", f"10Y-3M {spr_val:+.2f}%p" if spr_val is not None else "국채 스프레드 확인", "금리 레벨 및 변동성이 성장주 멀티플에 영향"),
+        ("PER / 추정 PER", f"{_fmt_num(per_val, '배', '.2f')} / {_fmt_num(fwd_per_val, '배', '.2f')}", "후행 / 추정 기준", "동종 업종 및 이익성장률 대비 적정성 점검"),
+        ("PBR / 52주 위치", f"{_fmt_num(pbr_val, '배', '.2f')}", f"52주 최고 {_fmt_num(market_data['high_52w'], unit, fmt)} · 최저 {_fmt_num(market_data['low_52w'], unit, fmt)}", "자산가치 대비 할인·할증 수준 확인"),
     ]
-    for c_box, (lbl, v_s, s_s, g_s) in zip(st.columns(6), m_tiles):
+    for c_box, (lbl, v_s, s_s, g_s) in zip(st.columns(4), m_tiles):
         with c_box:
             st.markdown(_stat_tile_html(lbl, v_s, s_s, g_s), unsafe_allow_html=True)
+    st.write("")
+    st.markdown(
+        f'<div class="sub-card"><div style="font-size:0.92rem; font-weight:800; color:#0f172a; margin-bottom:6px;">퀀트 거시·미시 점수 해석</div>'
+        f'<div style="font-size:0.85rem; color:#334155; line-height:1.55;">'
+        f'• <b>거시·추세 ({q_scores["macro"]}점, 중립대비 {n_ctr["macro"]:+.1f}pt):</b> {quant_meta["macro_sub"]}<br>'
+        f'• <b>미시 밸류 ({q_scores["micro"]}점, 중립대비 {n_ctr["micro"]:+.1f}pt):</b> {quant_meta["micro_sub"]}'
+        f'</div></div>',
+        unsafe_allow_html=True,
+    )
 
 with tab5:
     nb = market_data.get("news_bundle") or {}
-    st.markdown(f'<div class="news-verdict-box"><div style="font-size:0.78rem; font-weight:800; color:#4338ca;">뉴스 온도 요약 · {html.escape(str(nb.get("dominant") or "혼조"))}</div><div style="font-size:0.9rem; color:#0f172a; margin-top:4px;">{nb.get("summary_line") or ""}</div></div>', unsafe_allow_html=True)
-    nl, nr = st.columns(2)
-    for col_n, bucket_key, heading in [(nl, "pos", "긍정 · 호재 재료 TOP 10"), (nr, "neg", "부정 · 악재 및 경계 재료 TOP 10")]:
-        with col_n:
-            st.markdown(f'<div class="sub-card"><div class="tab-banner-title" style="margin-top:0;">{heading}</div>', unsafe_allow_html=True)
-            items = nb.get(bucket_key) or []
-            if not items:
-                st.info("표시할 뉴스가 없습니다.")
-            for it in items:
-                ko_t = html.escape(str(it.get("ko_title") or it.get("title") or ""))
-                orig_t = html.escape(str(it.get("title") or ""))
-                src_t = html.escape(str(it.get("source") or ""))
-                dt_t = html.escape(str(it.get("pub_date") or ""))
-                safe_u = _sanitize_url(it.get("url") or "")
-                title_h = f'<a class="news-link" href="{safe_u}" target="_blank" rel="noopener noreferrer">{ko_t}</a><a class="news-ext-pill" href="{safe_u}" target="_blank" rel="noopener noreferrer">원문</a>' if safe_u else ko_t
-                orig_h = f'<div class="news-item-orig">{orig_t}</div>' if (orig_t and orig_t != ko_t) else ""
-                st.markdown(f'<div class="news-item"><div class="news-item-title">{title_h}</div>{orig_h}<div class="news-item-orig">{src_t} · {dt_t}</div></div>', unsafe_allow_html=True)
-            st.markdown("</div>", unsafe_allow_html=True)
+    st.markdown(
+        f'<div class="news-verdict-box">'
+        f'<div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:6px;">'
+        f'<span class="tag-chip" style="margin:0;">NEWS SENTIMENT · {market_data["name"]}</span>'
+        f'<span style="font-size:0.82rem; font-weight:800; color:#3730a3;">{nb.get("dominant", "최근 뉴스 분석")}</span></div>'
+        f'<div style="font-size:0.88rem; color:#1e293b; line-height:1.52;">{nb.get("summary_line", "")}</div></div>',
+        unsafe_allow_html=True,
+    )
+
+    def _render_news_col(items: list[dict], kind: str):
+        header_lbl = "긍정 · 호재 뉴스 TOP 10" if kind == "pos" else "부정 · 악재 및 리스크 뉴스 TOP 10"
+        st.markdown(f"<div class='sub-card'><div style='font-size:0.95rem; font-weight:800; color:#0f172a; margin-bottom:10px;'>{header_lbl}</div>", unsafe_allow_html=True)
+        if not items:
+            st.info("표시할 뉴스가 없습니다.")
+        for idx, it in enumerate(items[:10], 1):
+            ko_t = html.escape(str(it.get("ko_title") or it.get("title") or ""))
+            orig_t = str(it.get("title") or "")
+            src_s = html.escape(str(it.get("source") or ""))
+            dt_s = html.escape(str(it.get("pub_date") or ""))
+            u_safe = _sanitize_url(str(it.get("url") or ""))
+            if u_safe:
+                esc_u = html.escape(u_safe)
+                title_html = (
+                    f"<a class='news-link' href='{esc_u}' target='_blank' rel='noopener noreferrer'>{idx}. {ko_t}</a>"
+                    f"<a class='news-ext-pill' href='{esc_u}' target='_blank' rel='noopener noreferrer'>원문↗</a>"
+                )
+            else:
+                title_html = f"{idx}. {ko_t}"
+            orig_html = (
+                f"<div class='news-item-orig'>원문: {html.escape(orig_t)}</div>"
+                if (it.get("is_foreign") and orig_t and orig_t != it.get("ko_title"))
+                else ""
+            )
+            st.markdown(
+                f"<div class='news-item'><div class='news-item-title'>{title_html}</div>"
+                f"<div class='news-item-orig'>{src_s} · {dt_s}</div>{orig_html}</div>",
+                unsafe_allow_html=True,
+            )
+        st.markdown("</div>", unsafe_allow_html=True)
+
+    nc1, nc2 = st.columns(2)
+    with nc1:
+        _render_news_col(nb.get("pos") or [], "pos")
+    with nc2:
+        _render_news_col(nb.get("neg") or [], "neg")
 
 with tab6:
-    st.markdown(f'<div class="sub-card"><span class="tag-chip">TECHNICAL SCENARIOS</span><div class="tab-banner-title">{tech["signal_title"]}</div><div style="font-size:0.86rem; color:#334155; margin-top:6px;">{tech["signal_desc"]}</div></div>', unsafe_allow_html=True)
-    t_cols = st.columns(7)
-    levels = [
-        ("1차 매수", tech["buy_1"], "볼린저 하단·단기 지지", "tech-card-buy"),
-        ("2차 매수", tech["buy_2"], "20일선 눌림목", "tech-card-buy"),
-        ("3차 매수", tech["buy_3"], "60일선·방어 지지", "tech-card-buy"),
-        ("1차 익절", tech["sell_1"], "단기 반등 목표", "tech-card-sell"),
-        ("2차 익절", tech["sell_2"], "볼린저 상단 근접", "tech-card-sell"),
-        ("3차 익절", tech["sell_3"], "추세 확장 목표", "tech-card-sell"),
-        ("손절·관망", tech["stop_ref"], "추세 훼손 기준", "tech-card-stop"),
+    st.markdown(f'<div class="sub-card"><span class="tag-chip">TECHNICAL LEVELS & SCENARIOS</span><div class="tab-banner-title">{market_data["name"]} 기술적 매수·익절·손절 기준 및 시나리오</div></div>', unsafe_allow_html=True)
+    st.markdown(f"<div class='sub-card' style='margin-bottom:12px;'><div style='font-size:0.95rem; font-weight:800; color:#0f172a;'>{tech['signal_title']}</div><div style='font-size:0.85rem; color:#334155; margin-top:4px;'>{tech['signal_desc']}</div></div>", unsafe_allow_html=True)
+
+    t_cards = [
+        ("tech-card-buy", "1차 분할 매수", f"{tech['buy_1']:{fmt}}{unit}", "단기 지지·눌림 진입"),
+        ("tech-card-buy", "2차 분할 매수", f"{tech['buy_2']:{fmt}}{unit}", "20일선·볼린저 하단권"),
+        ("tech-card-buy", "3차 분할 매수", f"{tech['buy_3']:{fmt}}{unit}", "60일선·중장기 지지권"),
+        ("tech-card-sell", "1차 목표·익절", f"{tech['sell_1']:{fmt}}{unit}", "단기 반등·중심선 부근"),
+        ("tech-card-sell", "2차 목표·익절", f"{tech['sell_2']:{fmt}}{unit}", "볼린저 상단(+2σ) 근접"),
+        ("tech-card-sell", "3차 목표·익절", f"{tech['sell_3']:{fmt}}{unit}", "상단 돌파·과열 구간"),
+        ("tech-card-stop", "손절·관망 기준", f"{tech['stop_ref']:{fmt}}{unit}", "지지 이탈 시 비중 축소"),
     ]
-    for c_t, (lbl, val, sub, cls) in zip(t_cols, levels):
-        with c_t:
-            st.markdown(f'<div class="tech-target-card {cls}"><div class="tech-target-lbl">{lbl}</div><div class="tech-target-val">{val:{fmt}}{unit}</div><div class="tech-target-sub">{sub}</div></div>', unsafe_allow_html=True)
+    for c_box, (cls_c, lbl_c, val_c, sub_c) in zip(st.columns(7), t_cards):
+        with c_box:
+            st.markdown(f"<div class='tech-target-card {cls_c}'><div class='tech-target-lbl'>{lbl_c}</div><div class='tech-target-val'>{val_c}</div><div class='tech-target-sub'>{sub_c}</div></div>", unsafe_allow_html=True)
+
+    st.write("")
+    _render_plotly(build_price_chart(market_data, chart_height=340, show_trade_lines=True), config=TOUCH_CHART_CONFIG, key="tab6_price_chart")
 
 with tab7:
-    st.markdown('<div class="sub-card"><span class="tag-chip">QUANT SCREENER · 3M+</span><div class="tab-banner-title">퀀트 유니버스 스크리너 (국내 20종목 · 미국 20종목)</div><div style="font-size:0.84rem; color:#475569; margin-top:4px;">6대 전략 섹터 가중치, ROE·영업이익률, 밸류에이션 및 60·120일 추세를 반영해 중장기·블렌드 점수를 산출합니다.</div></div>', unsafe_allow_html=True)
-    sc_l, sc_r, sc_b = st.columns([1.2, 1.2, 1.0])
-    with sc_l:
-        mkt_choice = st.radio("시장 선택", ["국내 (KR 20)", "미국 (US 20)"], horizontal=True, key="screener_mkt_choice")
-    with sc_r:
-        rank_axis = st.selectbox("정렬 기준", ["중장기 블렌드(60L+40M)", "장기 퀄리티·가치", "중기 추세·모멘텀"], key="screener_axis_choice")
-    with sc_b:
+    st.markdown(
+        '<div class="sub-card"><span class="tag-chip">QUANT SCREENER · 3M+ MID / LONG</span>'
+        '<div class="tab-banner-title">퀀트 추천 종목 (3개월+ 중기·장기·균형 TOP 5)</div>'
+        '<div style="font-size:0.84rem; color:#475569; margin-top:4px;">'
+        '국내 유니버스는 <b>반도체·우주·방산·조선·자동차·로봇</b> 전략 섹터와 밸류·퀄리티·추세를 결합하고, '
+        '미국 유니버스는 <b>60/120일 추세·ROE/이익성장·목표가 여력·밸류에이션</b>을 결합해 산출합니다.'
+        '</div></div>',
+        unsafe_allow_html=True,
+    )
+
+    sc_mkt_col, sc_btn_col = st.columns([2.2, 1.0])
+    with sc_mkt_col:
+        sc_market_choice = st.radio(
+            "스크리너 시장 선택",
+            ["국내 주식 (KR · 6대 전략섹터 가중)", "미국 주식 (US · 추세·퀄리티·목표가)"],
+            horizontal=True,
+            key="screener_market_choice",
+        )
+    with sc_btn_col:
         if st.button("퀀트 유니버스 재계산", key="refresh_screener_btn"):
             run_quant_screener.clear()
-            _fetch_screener_ticker_meta.clear()
-            st.rerun()
 
-    mkt_key = "KR" if mkt_choice.startswith("국내") else "US"
-    with st.spinner("유니버스 퀀트 점수 계산 중..."):
-        rows_sc = run_quant_screener(mkt_key)
+    mkt_code = "KR" if sc_market_choice.startswith("국내") else "US"
+    with st.spinner("유니버스 20개 종목의 추세·밸류·목표가·섹터 팩터 계산 중..."):
+        scr_rows = run_quant_screener(mkt_code)
 
-    if rows_sc:
-        sort_key = "score_blend" if rank_axis.startswith("중장기") else ("score_long" if rank_axis.startswith("장기") else "score_mid")
-        reason_key = "reason_blend" if rank_axis.startswith("중장기") else ("reason_long" if rank_axis.startswith("장기") else "reason_mid")
-        card_cls = "rec-card-blend" if rank_axis.startswith("중장기") else ("rec-card-long" if rank_axis.startswith("장기") else "rec-card-mid")
-        ranked = sorted(rows_sc, key=lambda x: (x[sort_key], x["score_long"], x["score_mid"]), reverse=True)
+    if not scr_rows:
+        st.warning("스크리너 데이터를 불러오지 못했습니다. 잠시 후 다시 시도해 주세요.")
+    else:
+        top_long = sorted(scr_rows, key=lambda x: (x["score_long"], x["score_blend"]), reverse=True)[:5]
+        top_mid = sorted(scr_rows, key=lambda x: (x["score_mid"], x["score_blend"]), reverse=True)[:5]
+        top_blend = sorted(scr_rows, key=lambda x: (x["score_blend"], x["score_long"]), reverse=True)[:5]
 
-        top_picks = [(f"{r['name']} ({r['ticker']})", r[reason_key]) for r in ranked[:5]]
-        _render_pick5_box(f"{mkt_choice} · {rank_axis} TOP 5 요약", top_picks)
+        def _fmt_scr_price(r: dict) -> str:
+            return f"{r['price']:,.0f}원" if r["is_kr"] else f"${r['price']:,.2f}"
 
-        for idx, r in enumerate(ranked[:10], start=1):
-            p_fmt = ",.0f" if r["is_kr"] else ",.2f"
-            p_unit = "원" if r["is_kr"] else " USD"
+        def _render_rec_column(col_obj, title: str, badge_txt: str, items: list[dict], mode_key: str, card_cls: str):
+            score_field = {"long": "score_long", "mid": "score_mid", "blend": "score_blend"}[mode_key]
+            reason_field = {"long": "reason_long", "mid": "reason_mid", "blend": "reason_blend"}[mode_key]
+            with col_obj:
+                st.markdown(
+                    f"<div class='sub-card' style='padding:12px 15px; margin-bottom:10px;'>"
+                    f"<span class='tag-chip' style='margin:0;'>{badge_txt}</span>"
+                    f"<div style='font-size:0.98rem; font-weight:800; color:#0f172a; margin-top:5px;'>{title}</div></div>",
+                    unsafe_allow_html=True,
+                )
+                for idx, it in enumerate(items, 1):
+                    sc_v = it[score_field]
+                    roe_s = f"ROE {it['roe']:.1f}%" if _is_valid_num(it["roe"]) else "ROE -"
+                    per_s = f"PER {it['per']:.1f}x" if (_is_valid_num(it["per"]) and float(it["per"]) > 0) else "PER -"
+                    up_s = f"여력 {it['upside']:+.1f}%" if _is_valid_num(it["upside"]) else f"60D {it['g60']:+.1f}%"
+                    px_s = _fmt_scr_price(it)
+                    st.markdown(
+                        f"<div class='rec-card {card_cls}'>"
+                        f"<div style='display:flex; justify-content:space-between; align-items:center; gap:6px;'>"
+                        f"<div><span class='rec-rank-pill'>TOP {idx}</span>"
+                        f"<strong style='font-size:0.94rem; color:#0f172a;'>{html.escape(it['name'])}</strong> "
+                        f"<span style='font-size:0.74rem; color:#64748b; font-family:\"JetBrains Mono\",monospace;'>{html.escape(it['ticker'])}</span></div>"
+                        f"<span class='rec-score-pill'>{sc_v}점</span></div>"
+                        f"<div class='rec-metrics'>{px_s} ({it['chg_pct']:+.2f}%) · {html.escape(it['sector'])}<br>{roe_s} · {per_s} · {up_s}</div>"
+                        f"<div class='rec-reason'>{html.escape(it[reason_field])}</div></div>",
+                        unsafe_allow_html=True,
+                    )
+                    if st.button(f"{it['name']} 상세 분석 보기", key=f"sel_rec_{mkt_code}_{mode_key}_{it['ticker']}"):
+                        st.session_state["_pending_selected_query"] = it["name"] if it["is_kr"] else it["ticker"]
+                        st.rerun()
+
+        c_l, c_m, c_b = st.columns(3)
+        _render_rec_column(c_l, "장기 (1년+) 추천 TOP 5", "LONG-TERM 1Y+", top_long, "long", "rec-card-long")
+        _render_rec_column(c_m, "중기 (3~6개월) 추천 TOP 5", "MID-TERM 3~6M", top_mid, "mid", "rec-card-mid")
+        _render_rec_column(c_b, "중장기 균형 추천 TOP 5", "BALANCED 3M~1Y+", top_blend, "blend", "rec-card-blend")
+
+        st.write("")
+        st.markdown('<div class="sub-card"><div style="font-size:0.95rem; font-weight:800; color:#0f172a; margin-bottom:8px;">전체 유니버스 퀀트 스코어 비교표</div>', unsafe_allow_html=True)
+        df_scr = pd.DataFrame([{
+            "종목명": r["name"],
+            "티커": r["ticker"],
+            "섹터": r["sector"],
+            "현재가": _fmt_scr_price(r),
+            "장기(1Y+)": r["score_long"],
+            "중기(3~6M)": r["score_mid"],
+            "균형": r["score_blend"],
+            "60일 괴리": f"{r['g60']:+.1f}%",
+            "120일 괴리": f"{r['g120']:+.1f}%",
+            "ROE": f"{r['roe']:.1f}%" if _is_valid_num(r["roe"]) else "-",
+            "PER": f"{r['per']:.1f}x" if (_is_valid_num(r["per"]) and float(r["per"]) > 0) else "-",
+            "목표가 여력": f"{r['upside']:+.1f}%" if _is_valid_num(r["upside"]) else "-",
+        } for r in sorted(scr_rows, key=lambda x: x["score_blend"], reverse=True)])
+        _render_df(df_scr)
+        st.markdown("</div>", unsafe_allow_html=True)
+
+with tab8:
+    st.markdown(
+        '<div class="sub-card"><span class="tag-chip">ACCOUNT ETF GUIDE · 6M TREND</span>'
+        '<div class="tab-banner-title">계좌별 핵심 추천 5개 및 인기 ETF TOP 10</div>'
+        '<div style="font-size:0.84rem; color:#475569; margin-top:4px;">'
+        '계좌 탭(<b>ISA · 연금저축 · IRP · 일반 증권 계좌</b>)을 누르면 해당 계좌의 <b>핵심 추천 5개</b>와 '
+        '<b>인기 ETF 10개 리스트</b>가 함께 표시됩니다.'
+        '</div></div>',
+        unsafe_allow_html=True,
+    )
+
+    all_acct_syms = tuple(dict.fromkeys([
+        *(t for picks in ACCOUNT_PICKS_BY_KEY.values() for t, _ in picks),
+        *(item["ticker"] for blk in ACCOUNT_POPULAR_ETFS_6M for item in blk["popular_etfs"]),
+    ]))
+    with st.spinner("계좌별 ETF 시세·6개월 수익률 및 종목명 확인 중..."):
+        acct_snap_map = fetch_snapshot_prices_map(all_acct_syms)
+        live_etf_names = fetch_live_etf_names_map(all_acct_syms)
+
+    acct_tabs = st.tabs(["ISA", "연금저축", "IRP", "일반 증권 계좌"])
+    for atab, blk in zip(acct_tabs, ACCOUNT_POPULAR_ETFS_6M):
+        with atab:
+            akey = blk["account_key"]
+            picks5 = ACCOUNT_PICKS_BY_KEY.get(akey, [])
+            _render_pick5_box(f"{akey} 계좌 핵심 추천 TOP 5", picks5)
+
             st.markdown(
-                f'<div class="rec-card {card_cls}"><div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px;">'
-                f'<div><span class="rec-rank-pill">#{idx}</span><strong style="font-size:1.0rem; color:#0f172a;">{html.escape(r["name"])}</strong> <span style="color:#64748b; font-size:0.82rem;">{html.escape(r["ticker"])} · {html.escape(r["sector"])}</span></div>'
-                f'<span class="rec-score-pill">점수 {r[sort_key]}점 (장기 {r["score_long"]} · 중기 {r["score_mid"]})</span></div>'
-                f'<div class="rec-metrics">현재가 {r["price"]:{p_fmt}}{p_unit} ({r["chg_pct"]:+.2f}%) · 60D {r["g60"]:+.1f}% · 120D {r["g120"]:+.1f}%'
-                f'{" · PER " + f"{r[\"per\"]:.1f}x" if _is_valid_num(r["per"]) else ""}'
-                f'{" · ROE " + f"{r[\"roe\"]:.1f}%" if _is_valid_num(r["roe"]) else ""}'
-                f'{" · 목표여력 " + f"{r[\"upside\"]:+.1f}%" if _is_valid_num(r["upside"]) else ""}</div>'
-                f'<div class="rec-reason">{html.escape(r[reason_key])}</div></div>',
+                f"<div class='acct-card'><span class='acct-badge'>{html.escape(akey)} · TOP 10</span>"
+                f"<div style='font-size:1.0rem; font-weight:800; color:#0f172a;'>{html.escape(blk['account_title'])}</div>"
+                f"<div style='font-size:0.82rem; color:#3730a3; font-weight:600; margin-top:4px;'>세제·규정 포인트: {html.escape(blk['tax_benefit'])}</div>"
+                f"<div style='font-size:0.82rem; color:#475569; margin-top:4px;'>{html.escape(blk['strategy_note'])}</div></div>",
                 unsafe_allow_html=True,
             )
 
-        pick_labels = [f"{r['name']} ({r['ticker']})" for r in ranked]
-        sel_pick = st.selectbox("추천 종목 바로 조회", pick_labels, key="screener_jump_select")
-        if st.button("선택 종목 메인 대시보드에서 열기", key="screener_jump_btn"):
-            chosen = ranked[pick_labels.index(sel_pick)]
-            st.session_state["_pending_selected_query"] = chosen["name"]
-            st.rerun()
-    else:
-        st.info("스크리너 데이터를 불러오지 못했습니다.")
-
-with tab8:
-    st.markdown('<div class="sub-card"><span class="tag-chip">ACCOUNT ETFs · 6M</span><div class="tab-banner-title">계좌별 인기 ETF (ISA · 연금저축 · IRP · 일반증권)</div></div>', unsafe_allow_html=True)
-    acct_names = [a["account_key"] for a in ACCOUNT_POPULAR_ETFS_6M]
-    acct_sel = st.radio("계좌 선택", acct_names, horizontal=True, key="acct_tab_radio")
-    acct_obj = next((a for a in ACCOUNT_POPULAR_ETFS_6M if a["account_key"] == acct_sel), ACCOUNT_POPULAR_ETFS_6M[0])
-
-    _render_pick5_box(f"{acct_sel} 계좌 핵심 추천 5선", ACCOUNT_PICKS_BY_KEY.get(acct_sel, []))
-    st.markdown(f'<div class="sub-card"><div style="font-size:0.86rem; color:#1e293b;"><b>세제 혜택:</b> {html.escape(acct_obj["tax_benefit"])}<br><b>운용 팁:</b> {html.escape(acct_obj["strategy_note"])}</div></div>', unsafe_allow_html=True)
-
-    syms_acct = tuple(e["ticker"] for e in acct_obj["popular_etfs"])
-    with st.spinner("계좌별 ETF 실시간 시세·6개월 수익률 집계 중..."):
-        snap_map = fetch_snapshot_prices_map(syms_acct)
-        live_names = fetch_live_etf_names_map(syms_acct)
-
-    acct_rows = []
-    for i, e in enumerate(acct_obj["popular_etfs"], start=1):
-        sym = e["ticker"]
-        sn = snap_map.get(sym) or {}
-        pr = sn.get("price")
-        is_kr_e = sn.get("is_kr", sym.endswith((".KS", ".KQ")))
-        p_str = f"{pr:,.0f}원" if (_is_valid_num(pr) and is_kr_e) else (f"${pr:,.2f}" if _is_valid_num(pr) else "-")
-        chg_s = f"{sn['chg_pct']:+.2f}%" if _is_valid_num(sn.get("chg_pct")) else "-"
-        r6_s = f"{sn['ret_6m_pct']:+.1f}%" if _is_valid_num(sn.get("ret_6m_pct")) else "-"
-        acct_rows.append({
-            "순위": i,
-            "ETF명": live_names.get(sym) or e["etf"],
-            "티커": sym,
-            "분류": e["category"],
-            "현재가": p_str,
-            "일간": chg_s,
-            "6M 수익": r6_s,
-            "편입 이유": e["why"],
-        })
-    _render_df(pd.DataFrame(acct_rows))
+            rows_10 = []
+            for rank_i, it in enumerate(blk["popular_etfs"], 1):
+                sym = it["ticker"]
+                sn = acct_snap_map.get(sym) or {}
+                px = sn.get("price")
+                c6m = sn.get("ret_6m_pct")
+                is_kr_etf = sn.get("is_kr", sym.endswith((".KS", ".KQ")))
+                px_str = f"{px:,.0f}원" if (px is not None and is_kr_etf) else (f"${px:,.2f}" if px is not None else "-")
+                c6m_str = f"{c6m:+.2f}%" if c6m is not None else "-"
+                disp_etf_name = live_etf_names.get(sym) or it["etf"]
+                rows_10.append({
+                    "순위": f"{rank_i}위",
+                    "ETF명": disp_etf_name,
+                    "티커": sym,
+                    "유형": it["category"],
+                    "현재가": px_str,
+                    "6개월 추이": c6m_str,
+                    "선호 배경 및 활용 포인트": it["why"],
+                })
+            _render_df(pd.DataFrame(rows_10))
 
 with tab9:
-    st.markdown('<div class="sub-card"><span class="tag-chip">MONTHLY DIVIDEND · TR</span><div class="tab-banner-title">월배당 TOP 7 (분배율 + 6개월 토탈리턴 종합 랭킹)</div><div style="font-size:0.84rem; color:#475569; margin-top:4px;">명목 분배율뿐 아니라 6개월 가격 변동과 배당을 합산한 토탈리턴(TR)을 함께 반영합니다.</div></div>', unsafe_allow_html=True)
-    if st.button("분배율·TR 재계산", key="refresh_div_tr_btn"):
-        compute_6m_total_return_pct.clear()
-        fetch_snapshot_prices_map.clear()
-        fetch_live_etf_names_map.clear()
-        st.rerun()
+    st.markdown(
+        '<div class="sub-card"><span class="tag-chip">MONTHLY DIVIDEND · YIELD & TOTAL RETURN</span>'
+        '<div class="tab-banner-title">월배당 ETF TOP 7 (분배율 + 토탈리턴 TR 검토)</div>'
+        '<div style="font-size:0.84rem; color:#475569; margin-top:4px;">'
+        '단순 분배율만 보고 진입하면 기초자산 하락 시 원금 손실이 분배금을 앞설 수 있으므로, '
+        '<b>분배율 수준</b>과 <b>토탈리턴(TR, 가격 변동+분배금 합산 총수익률)</b>을 함께 검토해 <b>TOP 7</b>으로 정리했습니다.'
+        '</div></div>',
+        unsafe_allow_html=True,
+    )
 
-    with st.spinner("월배당 TOP 7 6개월 TR 및 시세 집계 중..."):
-        ranked_div = rank_monthly_dividend_top7(MONTHLY_DIVIDEND_TOP_7)
-        div_syms = tuple(x["ticker"] for x in ranked_div)
-        div_snap = fetch_snapshot_prices_map(div_syms)
-        div_names = fetch_live_etf_names_map(div_syms)
-
-    for rank_i, item in enumerate(ranked_div, start=1):
-        sym = item["ticker"]
-        nm = div_names.get(sym) or item["name"]
-        sn = div_snap.get(sym) or {}
-        pr = sn.get("price")
-        pr_str = f"{pr:,.0f}원" if _is_valid_num(pr) else "-"
-        tr_val = item.get("actual_6m_tr_pct")
-        tr_str = f"{tr_val:+.2f}%" if _is_valid_num(tr_val) else "집계대기"
-        card_cls = "tr-top-card" if rank_i <= 2 else "div-top-card"
+    c_w1, c_w2, c_w3 = st.columns([1.3, 1.3, 1.0])
+    with c_w1:
+        tr_weight_pct = st.slider("토탈리턴(TR) 반영 비중 (%)", min_value=20, max_value=80, value=50, step=5, key="mdiv_tr_weight")
+    with c_w2:
         st.markdown(
-            f'<div class="rec-card {card_cls}"><div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px;">'
-            f'<div><span class="rec-rank-pill">#{rank_i}</span><strong style="font-size:1.0rem; color:#0f172a;">{html.escape(nm)}</strong> <span style="color:#64748b; font-size:0.82rem;">{html.escape(sym)} · {html.escape(item["strategy"])}</span></div>'
-            f'<div style="display:flex; gap:6px; flex-wrap:wrap;"><span class="div-rate-pill">{html.escape(item["rate_label"])}</span><span class="tr-rate-pill">6M TR {tr_str} · 종합 {item["combo_score"]}점</span></div></div>'
-            f'<div class="rec-metrics">현재가 {pr_str} · 판정: {html.escape(item["verdict"])} ({html.escape(item["tr_calc_mode"])})</div>'
-            f'<div class="rec-reason">{html.escape(item["note"])}</div></div>',
+            f"<div class='stat-tile' style='padding:10px 14px;'>"
+            f"<div class='stat-tile-lbl'>분배율 반영 비중</div>"
+            f"<div class='stat-tile-val-sm'>{100 - tr_weight_pct}%</div>"
+            f"<div class='stat-tile-sub'>TR {tr_weight_pct}% : 분배율 {100 - tr_weight_pct}%</div></div>",
             unsafe_allow_html=True,
         )
+    with c_w3:
+        if st.button("분배율·TR 재계산", key="refresh_mdiv_top7_btn"):
+            st.cache_data.clear()
+
+    weighted_items = [
+        {
+            **item,
+            "tr_weight": tr_weight_pct / 100.0,
+            "rate_weight": (100 - tr_weight_pct) / 100.0,
+        }
+        for item in MONTHLY_DIVIDEND_TOP_7
+    ]
+
+    with st.spinner("월배당 TOP 7 종목의 분배율 및 토탈리턴(TR) 검토 중..."):
+        mdiv_top7 = rank_monthly_dividend_top7(weighted_items)
+        mdiv_syms = tuple(x["ticker"] for x in mdiv_top7)
+        mdiv_snap = fetch_snapshot_prices_map(mdiv_syms)
+        mdiv_names = fetch_live_etf_names_map(mdiv_syms)
+
+    for idx, item in enumerate(mdiv_top7, 1):
+        sym = item["ticker"]
+        sn = mdiv_snap.get(sym) or {}
+        px = sn.get("price")
+        px_str = f"{px:,.0f}원" if px is not None else "-"
+        tr_val = item.get("actual_6m_tr_pct")
+        tr_str = f"{tr_val:+.2f}%" if _is_valid_num(tr_val) else "집계 확인 필요"
+        disp_mdiv_name = mdiv_names.get(sym) or item["name"]
+
+        st.markdown(
+            f"<div class='div-top-card'>"
+            f"<div style='display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;'>"
+            f"<div><span class='rec-rank-pill'>TOP {idx}</span>"
+            f"<strong style='font-size:0.96rem; color:#0f172a;'>{html.escape(disp_mdiv_name)}</strong> "
+            f"<span style='font-size:0.75rem; color:#64748b; font-family:\"JetBrains Mono\",monospace;'>{html.escape(sym)}</span></div>"
+            f"<div style='display:flex; align-items:center; gap:6px; flex-wrap:wrap;'>"
+            f"<span class='div-rate-pill'>{html.escape(item['rate_label'])}</span>"
+            f"<span class='tr-rate-pill'>6M TR {html.escape(tr_str)}</span>"
+            f"<span class='rec-score-pill'>종합 {item['combo_score']}점</span></div></div>"
+            f"<div class='rec-metrics'>현재가 {px_str} · {html.escape(item['strategy'])} · 검토: <b>{html.escape(item['verdict'])}</b> ({html.escape(item['tr_calc_mode'])})</div>"
+            f"<div class='rec-reason'>{html.escape(item['note'])}</div></div>",
+            unsafe_allow_html=True,
+        )
+
+    st.write("")
+    st.markdown('<div class="sub-card"><div style="font-size:0.95rem; font-weight:800; color:#0f172a; margin-bottom:8px;">월배당 TOP 7 분배율 · TR 비교표</div>', unsafe_allow_html=True)
+    df_mdiv7 = pd.DataFrame([{
+        "순위": f"{i}위",
+        "종목명": mdiv_names.get(it["ticker"]) or it["name"],
+        "티커": it["ticker"],
+        "분배율 수준": it["rate_label"],
+        "6개월 TR": f"{it['actual_6m_tr_pct']:+.2f}%" if _is_valid_num(it["actual_6m_tr_pct"]) else "-",
+        "TR 점수": it["tr_score"],
+        "분배율 점수": it["rate_score"],
+        "종합 점수": it["combo_score"],
+        "검토 요약": it["verdict"],
+    } for i, it in enumerate(mdiv_top7, 1)])
+    _render_df(df_mdiv7)
+    st.markdown("</div>", unsafe_allow_html=True)
+
+st.markdown(
+    "<div style='text-align:center; color:#64748b; font-size:0.78rem; padding:14px 0 6px 0;'>"
+    "※ 본 화면의 퀀트 점수·목표가·기술적 기준가·계좌별 ETF 및 월배당 TOP 7은 참고용 데이터이며, 실제 투자 판단과 책임은 투자자 본인에게 있습니다."
+    "</div>",
+    unsafe_allow_html=True,
+)
