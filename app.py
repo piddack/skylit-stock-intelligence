@@ -502,7 +502,7 @@ st.markdown(
     f'<div><span class="tag-chip">DAILY CHART &amp; INDICATORS</span><div class="tab-banner-title">{market_data["name"]} ({market_data["ticker"]}) 일간 차트 · 이평선·볼린저·타점</div></div>'
     f'<div class="chart-meta-stack">'
     f'<span>20일선 {market_data["ma20"]:{fmt}}{unit} · 60일선 {market_data["ma60"]:{fmt}}{unit}</span>'
-    f'<span>Z-Score {tech["z_score"]:+.2f}σ · StochRSI {tech["stoch_rsi"]:.1f} · ATR {tech["atr_pct"]:.2f}%</span>'
+    f'<span>Z-Score {tech["z_score"]:+.2f}σ · StochRSI {tech["stoch_rsi"]:.1f} · ATR {tech["atr_pct"]:.2f}%</span>' if not brief_mode else ''
     f'</div></div></div>',
     unsafe_allow_html=True,
 )
