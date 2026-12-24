@@ -664,6 +664,8 @@ elif active_tab == "IB 컨센서스":
 elif active_tab == "거시·미시":
     st.markdown(f'<div class="sub-card"><span class="tag-chip">MACRO & MICRO FUNDAMENTALS</span><div class="tab-banner-title">{market_data["name"]} 거시 환경 및 밸류에이션(PER·PBR) 지표</div></div>', unsafe_allow_html=True)
     fx_d = vix_bonds.get("USDKRW")
+    us10_d = vix_bonds.get("US10Y")
+    spr_val = vix_bonds.get("spread_10y_3m")
     m_tiles = [
         ("원/달러 환율 (USDKRW=X)", f"{fx_d['val']:,.2f}원" if fx_d else "-", f"전일비 {fx_d['chg']:+.2f} ({fx_d['pct']:+.2f}%)" if fx_d else "조회 대기", "환율 상승 시 외국인 수급·수입비용 변수 점검"),
         ("미국 10년물 금리", f"{us10_d['val']:.2f}%" if us10_d else "-", f"10Y-3M {spr_val:+.2f}%p" if spr_val is not None else "국채 스프레드 확인", "금리 레벨 및 변동성이 성장주 멀티플에 영향"),
