@@ -72,7 +72,7 @@ with tog_col:
 if brief_mode:
     st.caption("VIP View ON · 4-Factor 상세 숨김 및 하단 탭 요약")
 st.set_page_config(
-    page_title="Skylit Stock Intelligence · Quant v3.5",
+    page_title="Skylit Quant Lab · Quant v3.5",
     layout="wide",
     initial_sidebar_state="collapsed",
 )
