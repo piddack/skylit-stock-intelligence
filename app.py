@@ -234,7 +234,7 @@ else:
 
 st.markdown(
     f'<div class="top-nav"><div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">'
-    f'<span class="brand-title">Skylit Stock Intelligence</span>'
+    f'<span class="brand-title">Skylit Quant Lab</span>'
     f'<span class="quant-nav-pill">QUANT ENGINE v3.5 · 3M+ MID/LONG</span>'
     f'<span class="live-pill">KIS · FINNHUB · NAVER</span></div>'
     f'<div class="meta-group">{nq_badge}{k200_badge}<div class="meta-pill">기준: {kst_now}</div></div></div>',
